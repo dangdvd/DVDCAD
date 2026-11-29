@@ -127,10 +127,15 @@
   #dvdStart .st-empty b{display:block;color:#e6eaf0;font-size:16px;margin-bottom:4px}`;
   document.head.appendChild(css);
 
+  // v6q: DVDCAD nhúng trong trang khác (dvd-host.js: window.DVD_HOST.home) — nút quay về trang chủ
+  const HOME = (() => { const H = window.DVD_HOST; if(!H || !H.home) return null; try{ const u = new URL(String(H.home), location.href); if(!/^https?:$/.test(u.protocol)) return null; return { url: u.href, label: String(H.homeLabel || 'trang chủ') }; }catch(_){ return null; } })();
+  if(HOME){ const c2 = document.createElement('style'); c2.textContent = '#dvdStart .st-home{margin:-4px 0 10px;color:#9fd0ff}'; document.head.appendChild(c2);
+    DVDCmd.register(['VETRANGCHU', 'HOSTHOME'], 'Về ' + HOME.label + ' (trang chứa DVDCAD)', () => { location.href = HOME.url; }, {}); }
   const page = document.createElement('div'); page.id = 'dvdStart';
   page.innerHTML =
     '<aside class="st-side">' +
       '<div class="st-brand"><img src="./icon-192.png" alt=""><div><b translate="no">DVDCAD</b><small id="stVer">Bản vẽ DWG / DXF</small></div></div>' +
+      (HOME ? '<button class="st-btn st-home" data-a="home" title="' + esc(HOME.url) + '"><span>‹ Về ' + esc(HOME.label) + '</span></button>' : '') +
       '<div class="st-new"><button class="st-btn" data-a="new" title="Bản vẽ mới theo mẫu mặc định (Ctrl+N)">' + ico('NEW') + '<span>Bản vẽ mới</span></button><button class="st-btn st-dd" data-a="newmenu" title="Chọn mẫu bản vẽ">▾</button></div>' +
       '<button class="st-btn" data-a="open" title="Mở bản vẽ (Ctrl+O)">' + ico('OPEN') + '<span>Mở…</span></button>' +
       '<button class="st-btn" data-a="drive" id="stDrive">' + ico('DRIVE') + '<span>Mở từ Google Drive</span></button>' +
@@ -217,7 +222,8 @@
     sample: () => { try{ loadSample(); }catch(_){} },
     help: () => DVDCmd.showHelp(),
     guide: () => { try{ window.open('./HUONG-DAN-LENH.md', '_blank'); }catch(_){} },
-    addin: () => { try{ window.open('./ADDIN-API.md', '_blank'); }catch(_){} }
+    addin: () => { try{ window.open('./ADDIN-API.md', '_blank'); }catch(_){} },
+    home: () => { if(HOME) location.href = HOME.url; }
   };
   page.addEventListener('click', e => {
     const a = e.target.closest('[data-a]'); if(a && ACTS[a.dataset.a]){ ACTS[a.dataset.a]({ currentTarget: a }); return; }

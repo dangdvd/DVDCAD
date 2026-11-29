@@ -256,7 +256,7 @@
         const ld = loaded.get(x.name); return '<tr style="border-top:1px solid rgba(255,255,255,.08)"><td translate="no" style="padding:4px 4px">' + esc(x.name) + '<div style="color:#7c8696;font-size:11px">' + (x.size / 1024).toFixed(1) + ' KB' + (ld ? ' · đã nạp' : '') + '</div></td><td>' + (x.type === 'js' ? 'JavaScript' : 'AutoLISP') + '</td><td translate="no" style="max-width:180px;white-space:normal;color:#9fd0ff">' + esc(ld && ld.cmds.length ? ld.cmds.join(' ') : '—') + '</td><td style="text-align:center"><input type="checkbox" data-st="' + i + '"' + (x.startup ? ' checked' : '') + ' style="width:auto"></td><td style="white-space:nowrap"><button type="button" data-run="' + i + '">Nạp lại</button> <button type="button" data-rm="' + i + '">Gỡ</button></td></tr>'; }).join('') + '</table>' : '<div style="color:#7c8696;padding:8px 0">Chưa có add-in nào. Bấm "Nạp file…" hoặc cài add-in mẫu bên dưới.</div>';
       root.querySelectorAll('[data-st]').forEach(b => b.onchange = () => { const l2 = list(); l2[+b.dataset.st].startup = b.checked; save(l2); });
       root.querySelectorAll('[data-run]').forEach(b => b.onclick = async () => { await run(list()[+b.dataset.run]); render(); });
-      root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const l2 = list(); const it = l2.splice(+b.dataset.rm, 1)[0]; save(l2); log('Đã gỡ "' + it.name + '" khỏi danh sách (lệnh đã nạp vẫn dùng được tới khi mở lại app).'); render(); });
+      root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const l2 = list(); const it = l2.splice(+b.dataset.rm, 1)[0]; save(l2); if(it && it.host) A.hostAddinOff(it.name, true); log('Đã gỡ "' + it.name + '" khỏi danh sách (lệnh đã nạp vẫn dùng được tới khi mở lại app).'); render(); });
     };
     A.dialog({ title: 'Nạp ứng dụng (APPLOAD)', wide: true, noOk: true, cancelText: 'Đóng',
       html: '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button type="button" id="adFile">＋ Nạp file… (.lsp, .js, .dcl, .zip)</button><button type="button" id="adDir">＋ Nạp cả thư mục…</button><button type="button" id="adSup">Thư mục hỗ trợ</button><button type="button" id="adUrl">＋ Nạp từ đường link…</button><button type="button" id="adCon">Bảng LISP (VLISP)</button><button type="button" id="adDoc">Hướng dẫn viết add-in</button></div>'
@@ -274,7 +274,7 @@
           try{ const t = await (await fetch(url)).text(); const name = baseName(url.split('?')[0]) || 'addin.lsp'; const ok = await confirmTrust([name]); if(!ok) return; await addFile(name, t, ok.startup); render(); }catch(err){ say('Không tải được: ' + (err.message || err)); } };
         r.querySelector('#adCon').onclick = () => { DVDCmd.run('VLISP'); };
         r.querySelector('#adDoc').onclick = () => { DVDCmd.run('ADDINAPI'); };
-        r.querySelectorAll('[data-smp]').forEach(b => b.onclick = async () => { const s = SAMPLES[+b.dataset.smp]; try{ const t = await (await fetch(s.file)).text(); await addFile(baseName(s.file), t, true); render(); }catch(err){ say('Không tải được add-in mẫu: ' + (err.message || err)); } });
+        r.querySelectorAll('[data-smp]').forEach(b => b.onclick = async () => { const s = SAMPLES[+b.dataset.smp]; try{ const t = await (await fetch(s.file)).text(); A.hostAddinOff(baseName(s.file), false); await addFile(baseName(s.file), t, true); render(); }catch(err){ say('Không tải được add-in mẫu: ' + (err.message || err)); } });
       } });
   }
   plain(['APPLOAD', 'AP'], 'Nạp ứng dụng: add-in AutoLISP (.lsp) / JavaScript (.js), Startup Suite, add-in mẫu', appload);
@@ -300,6 +300,18 @@
 
   /* ---------------- Startup Suite ---------------- */
   window.DVDAddins = { list, save, add: addFile, run, sourceOf, refreshRibbon, API, loaded };
-  const suite = async () => { for(const it of list()) if(it.startup) await run(it); };
+  // v6q: add-in do trang chủ nạp sẵn (dvd-host.js: window.DVD_HOST.addins) — lần đầu cài vào danh sách (tự nạp khi mở app), mỗi lần mở lấy bản mới nhất của trang chủ;
+  // người dùng gỡ trong APPLOAD thì ghi nhớ, không nạp lại (cài lại bằng "Add-in mẫu" / Nạp file)
+  const HOFF = 'dvd:host-addin-off:';
+  async function hostAddins(){ const H = window.DVD_HOST; const fs = H && Array.isArray(H.addins) ? H.addins : []; if(!fs.length) return;
+    for(const f of fs){ const name = baseName(String(f).split('?')[0]); if(!name || typeOf(name) !== 'js' && typeOf(name) !== 'lsp') continue;
+      let off = false; try{ off = localStorage.getItem(HOFF + name) === '1'; }catch(_){} if(off) continue;
+      let code = null; try{ const r = await fetch(String(f), { cache: 'no-cache' }); if(r.ok) code = await r.text(); }catch(_){}
+      const l = list(), it = l.find(x => x.name === name);
+      if(it){ if(it.host && code != null && it.code !== code){ it.code = code; it.size = code.length; save(l); } continue; }
+      if(code == null){ log('Không tải được add-in của trang chủ: ' + f); continue; }
+      l.push({ name, type: typeOf(name), code, startup: true, added: Date.now(), size: code.length, host: 1 }); save(l); } }
+  A.hostAddinOff = (name, off) => { try{ if(off) localStorage.setItem(HOFF + name, '1'); else localStorage.removeItem(HOFF + name); }catch(_){} };
+  const suite = async () => { try{ await hostAddins(); }catch(err){ console.warn('host add-in', err); } for(const it of list()) if(it.startup) await run(it); };
   setTimeout(async () => { refreshRibbon(); if(window.DVDLisp && DVDLisp.startup) await DVDLisp.startup(suite); else await suite(); }, 0);
 })();

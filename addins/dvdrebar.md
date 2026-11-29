@@ -28,7 +28,7 @@ Hộp thoại thông số dựng từ mô tả của lõi (`describe`): thẻ (t
 
 ## Địa chỉ trang DVD Rebar
 
-Mặc định `http://localhost:5288/?nhung=dvdcad` (chạy DVD Rebar web trên máy). Đổi bằng nút ⚙ trên bảng hoặc `DVDREBAR` › Địa chỉ. Lõi chạy ngầm dùng cùng địa chỉ với `?nhung=api`.
+Mặc định `http://localhost:5288/?nhung=dvdcad` (chạy DVD Rebar web trên máy); DVDCAD chạy nhúng ở `/cad/` của trang DVD Rebar: `/?nhung=dvdcad` cùng nguồn (xem "Chạy ở `/cad/`"). Đổi bằng nút ⚙ trên bảng hoặc `DVDREBAR` › Địa chỉ. Lõi chạy ngầm dùng cùng địa chỉ với `?nhung=api`.
 
 ## Lưu trong bản vẽ (định dạng phiên bản 1 — để bước 3 ánh xạ với bản AutoCAD)
 
@@ -134,6 +134,59 @@ Bảng nổi (bước 1) gửi thêm `{ type: "dvdrebar.ready", v: 1 }` và `{ t
 
 An toàn: DVDCAD chỉ nhận gói từ đúng khung (bảng / lõi) và đúng nguồn (origin) của địa chỉ đã cấu hình, chỉ gửi tới nguồn đó (không dùng `"*"`); trang DVD Rebar chỉ bắt tay với nguồn trong danh sách cho phép của nó (máy cục bộ, `https://dangdvd.github.io`, `dvdpm.net`).
 
+## Vòng X3 — thép rời, sửa từng thanh như AutoCAD (giao thức `proto` 2)
+
+Khi lõi DVD Rebar trả `proto: 2` (bắt tay `dvdrebar.ready` / `hello`), `DVDVEDAM` / `DVDVECOT` / `DVDVEMONGCOC` / `DVDVE` / `DVDQUANLY › Chèn…` **chèn thực thể rời** (gói v3) thay cho khối `DVDR_…` — như DVD Rebar bản AutoCAD vẽ. Lõi cũ (`proto` 1) hoặc `DVDCHEDO › Khoi` (cấu hình ⚙): khối như trước; cấu kiện đã chèn thành khối giữ nguyên cách của nó.
+
+| Lệnh / thao tác | Việc |
+|---|---|
+| chèn (gói v3) | Mỗi thực thể của gói thành một đối tượng DVDCAD: thanh (LWPOLYLINE / LINE), đường rải, nhãn đoạn, kích thước thật `DVD_1-25`, tag = INSERT `DVD_TAG2` có thuộc tính MARK / DESC / DESC2. Đối tượng thép mang **XDATA `DVDRebar` của chính DVD Rebar bản AutoCAD** (dưới). Cả cấu kiện = **GROUP** `DVDR_<loại>_<tên>` + XDATA nhóm của lõi. Dữ liệu cấu kiện (XML) vẫn ở `dx.dvdrebar`, bản ghi có `loose: { group, at: [dx, dy], v: 3, n }` (độ dời toạ độ lõi → bản vẽ) |
+| nhấp đúp thanh / tag / đường rải (T2) · `DVDSUATHANH` | Hộp sửa thanh: mô tả của lõi (`describeBar`) + Φ, số lượng, khoảng cách (thanh rải) → `editBar` → áp `{ add, modify, erase }` (thanh, tag, chiều dài cắt) — một bước UNDO. Nhấp đúp chặn sửa chữ / thuộc tính mặc định của DVDCAD chỉ trên đối tượng thép |
+| kéo nắm / `STRETCH` / lệnh đổi hình thanh (T3) | Thanh đổi hình (không phải dời / chép nguyên khối) → `editBar { edit: { path, closed } }` → áp vào **cùng bước UNDO** với lệnh kéo |
+| `COPY` / `MIRROR` / `ARRAY` (T4) | Bản chép của thanh / tag / đường rải (DVDCAD báo kèm đối tượng nguồn) → `copyBars { op }` → bản thể hiện (CPYD) hay thanh đếm theo Cài đặt; tag chép cùng thanh trỏ bản chép — cùng bước UNDO với lệnh chép |
+| `DVDCHEPTHEP` | Chọn cách tính cho lần chép kế tiếp (`HienThi` / `ThongKe`) rồi chạy `COPY` (đối tượng chọn sẵn dùng luôn) — `settings.copyMode` gửi lõi. Mặc định của mọi lần chép: ⚙ › "Thép chép bằng COPY…" (trống = Cài đặt của DVD Rebar) |
+| `ERASE` / `OOPS` (T5) | Thanh gốc bị xoá → `copyBars { op: 'ERASE' }` (bản chép nhận thay, tag trỏ sang); `OOPS` → `op: 'OOPS'` (trả lại). `U` của `ERASE` trả cả thanh lẫn liên kết (một bước) |
+| `DVDTHONGTINTHEP` | Thông tin từng thanh chọn (`describeBar`, ≤ 12 thanh) + số hình thể hiện trỏ về / thanh gốc còn hay đã xoá → `ChonGoc` (chọn thanh gốc) · `ChonBanSao` · `Thoat` |
+| `DVDTHONGKE` (T7) | Bản vẽ có thanh rời: thống kê **đọc thanh trên bản vẽ** (`scheduleBars`, lõi bỏ hình thể hiện) + cấu kiện kiểu khối / nạp từ AutoCAD (tính theo thông số như trước), gộp một bảng |
+| `DVDSUA` cấu kiện rời | Vẽ lại cả nhóm tại chỗ (cùng độ dời) — thanh sửa tay chưa giữ (X4, T6) |
+| `DVDCHEDO` | Cách chèn cấu kiện mới: `Roi` (mặc định) / `Khoi` |
+
+Mọi thay đổi do lõi trả được áp trong **một** `A.commit` và gộp vào bước UNDO của lệnh người dùng (`{ op: 'multi', steps: [lệnh, add-in] }`) nếu bước đó còn ở đỉnh khi lõi trả lời (T10). Thay đổi do chính add-in áp không bị coi là thao tác của người dùng (không gọi lõi lặp).
+
+### XDATA `DVDRebar` trên từng đối tượng (như AutoCAD — bản vẽ đi hai chiều)
+
+`[[1000, "TYPE"], [1000, <loại>], [1000, <khoá>], [<mã>, <giá trị>], …]` — loại `REBAR` (thanh: `V`, `MARK`, `DIA` 1040, `GRADE`, `KIND`, `COUNT` 1071, `SPACING`, `DISTLEN`, `MEMBER`, `MEMBERCOUNT`, `EXTRA`, `FIXED`, `DETAIL` 1070, `SRC` / `DIST` 1005, `CPYD`, `COPYOK`, `ADPT`…), `DIST` (đường rải: `REBAR` 1005), `TAG` (`REBAR`, `LEADER`, `TK0…` 1005, `STYLE`, `SIDE`…), `BARLBL` (`REBAR`). Khối chèn (tag): XDATA của INSERT. 1005 = handle đối tượng khác của bản vẽ: lõi đánh handle tạm (`1000`, `1001`…) → add-in đổi sang handle chưa dùng (≥ `100000`), DVDCAD đánh lại khi lưu và đổi mọi 1005 theo. Tên ứng dụng `DVDRebar` (không phân biệt hoa thường như AutoCAD) — `DVDREBARWEB` chỉ còn cho khối / hình nạp kiểu cũ.
+
+### Giao thức `proto` 2 (add-in gọi; lõi web cài)
+
+Như proto 1 (`{ type: "dvdrebar.rpc", v: 1, id, method, params }` → `{ id, ok, result | error }`, kiểm nguồn). `hello` / `dvdrebar.ready` trả `proto: 2`, `methods` có các tên dưới; add-in chỉ gọi tên có trong `methods`.
+
+- **Mục (`item`)** = một đối tượng thép trên bản vẽ: `{ handle, xdata, geom, src?, erased? }` — `handle` hex (`DVDCAD.handleOf`, hoặc handle add-in vừa gán), `xdata` = danh sách DVDCAD `[[mã, giá trị]…]` ở trên, `geom` = thực thể dạng `DrawEnt.ToJson` của lõi (toạ độ bản vẽ, góc radian): LINE / LWPOLYLINE (`pts`, `bulges`, `closed`), CIRCLE, TEXT (`pts`, `text`, `height`, `rotation`, `just`), INSERT (`block`, `pts` = điểm chèn, `scale`, `rotation`, `attrs [{ tag, text, at, just, height }]`), DIMENSION (`pts` = gióng 1, 2, đường kích thước, `text`, `style`, `value`); `src` = handle đối tượng nguồn của bản chép; `erased: true` = đối tượng vừa bị xoá (không còn trên bản vẽ).
+- **Kết quả sửa** = `{ add: [thực thể v3 (`DrawEnt.ToJsonV3`: + `handle` tạm, `xdata` { app, type, pairs })], modify: [{ handle, xdata?, geom? }], erase: [handle], standards?, message?, cutLength? }` — `modify.xdata` nhận cả dạng `{ app, type, pairs: [[khoá, mã, giá trị]] }` lẫn danh sách DVDCAD; `modify.geom` có thể chỉ một phần (vd `{ attrs }` cho tag, `{ pts, bulges }` cho thanh) — phần còn lại giữ như cũ. 1005 trong `add` / `modify` trỏ handle tạm của `add` được đổi theo.
+
+| `method` | `params` (add-in gửi) | `result` |
+|---|---|---|
+| `render` | `{ kind, xml, v: 3 }` | `{ name, counts, packet }` — gói v3: v2 + `handle` / `xdata` mỗi thực thể, `groups [{ name, xdata, ents: [handle] }]`, `links [{ bar, source, tags, dists, details, labels }]` (add-in chưa dùng `links`). Tính là xuất |
+| `copyBars` | `{ op: 'COPY' \| 'MIRROR' \| 'ARRAY' \| 'ERASE' \| 'OOPS', command, items: [mọi đối tượng thép trên bản vẽ + đối tượng vừa xoá], appended: [handle bản chép], erased: [handle], unerased: [handle], settings?: { copyMode } }` | kết quả sửa (`RebarCopyCore.Apply` trên `RecorderRebarStore` dựng từ `items`) |
+| `editBar` | `{ handle, xdata, geom, edit: { dia?, count?, spacing?, path?: [[x, y, bulge]…], closed? }, context: [mọi đối tượng thép] }` | kết quả sửa + `cutLength`, `message` (`BarEditCore.Apply`). Tính là xuất |
+| `scheduleBars` | `{ items: [{ handle, xdata, geom }] (mọi thanh REBAR), title, packet?, csv? }` | cùng dạng `schedule` (`members, totalKg, totalText, groups, byDia, failed, notes, denied?, packet?, csv?`) — `ScheduleFromBars.Build` |
+| `describeBar` | `{ xdata, geom, handle }` | `{ title?, lines: [chữ VN như DVDTHONGTINTHEP], dia?, count?, spacing?, cutLength?, detail?, source? }` — `dia` / `count` / `spacing` điền sẵn hộp sửa (không có: đọc từ XDATA) |
+
+`settings.copyMode`: chữ lựa chọn của Cài đặt › Chi tiết thép › "Thép chép bằng lệnh AutoCAD" (`Thể hiện, không thống kê` / `Thống kê thêm như trước`; không gửi = Cài đặt của lõi).
+
+Lõi giả `tools/e2e/fakecore/` trả lời đúng khuôn trên (luật liên kết rút gọn, chỉ để kiểm đường đi dữ liệu của add-in) — `node tools/e2e/run.mjs --fake-core [--fixtures <thư mục gói mẫu>]`.
+
+## Chạy ở `/cad/` cạnh DVD Rebar web (cùng nguồn)
+
+`tools/build-cad.ps1` dựng DVDCAD vào thư mục `cad/` (mặc định `%LOCALAPPDATA%\DVDRebar_work\dvdcad_cad_pub\cad`; chỉ tệp chạy + `LICENSE` + `SOURCE.txt` = nơi lấy mã nguồn GPL, mỗi tệp ≤ 25 MiB) và ghi `dvd-host.js`:
+`window.DVD_HOST = { home: '/', homeLabel: 'DVD Rebar', addins: ['addins/dvdrebar.js'], config: { dvdrebar: { url: '/?nhung=dvdcad' } } }` →
+
+- trang Bắt đầu có nút **‹ Về DVD Rebar** (lệnh `VETRANGCHU`); service worker phạm vi `/cad/`, bộ đệm `dvdcad-<bản>:/cad/` (chỉ xoá bộ đệm cũ của chính nó — không đụng bộ đệm của trang chủ);
+- add-in DVD Rebar **nạp sẵn** lần đầu (vào danh sách APPLOAD, tự nạp khi mở, mỗi lần mở lấy bản mới của trang chủ); gỡ trong APPLOAD → không nạp lại (cài lại: APPLOAD › Add-in mẫu);
+- trang DVD Rebar mặc định = cùng nguồn `/?nhung=dvdcad` (lõi `/?nhung=api`) — **dùng chung tài khoản đã đăng nhập** ở trang web (cùng `localStorage`); chưa đăng nhập: `DVDREBAR` mở bảng có trang đăng nhập.
+
+Tiêu đề HTTP cho `/cad/*` (CSP riêng: `'unsafe-inline'`, `'unsafe-eval'`, `'wasm-unsafe-eval'`, Google Drive, bản đồ…): `tools/cad-headers.txt` (khối `_headers` của Cloudflare Pages). Trang chủ cần: cho phép chính nguồn của nó bắt tay `dvdcad.hello` (danh sách nguồn của chế độ nhúng), `frame-ancestors 'self'`, service worker của trang chủ không trả trang của nó cho `/cad/*` và không xoá bộ đệm `dvdcad-…`.
+
 ## Kiểm đầu–cuối (`tools/e2e/run.mjs`, 30/11)
 
 Khung kiểm chung của DVDCAD (Edge headless qua CDP, xem `ADDIN-API.md` › Kiểm đầu–cuối) có thêm các bài của add-in khi cho biết lõi DVD Rebar bản web và máy chủ bản quyền thử (không có trong repo này):
@@ -160,3 +213,10 @@ Trình tự: đăng nhập bản quyền thử trên trang DVD Rebar (cùng trì
 Kết quả 30/11 (lõi = bản phát hành web vòng 8 trước Đợt 167, máy chủ bản quyền thử cục bộ, tài khoản thử có bản quyền): **8/8 đạt** cùng 11/11 bài bộ máy. `DVDSUA` đổi nhịp 4200 6000 3600 → 4200 6000 4800: hình dài 14 700 → 15 900 mm, `U` trả đúng; `DVDCHENCAD`: 53 kích thước kiểu `DVD_1-25`, 62 khối tag + thuộc tính; `DVDTHONGKE` 249,15 kg (204 đối tượng bảng); `DVDNAPBANVE` `Mat bang ket cau.dwg`: 12 cấu kiện, 10 liên kết hình gốc. Tệp DXF / DWG 2018 lưu sau các lệnh trên mở bằng AutoCAD 2022: AUDIT 0 lỗi, kiểu kích thước `DVD_1-25` còn trên mọi kích thước, XDATA `DVDREBARWEB` còn.
 
 Ghi nhận (có từ trước, để vòng X3 / X4): khi DVDCAD đọc lại DXF của chính nó, chữ rỗng / chỉ dấu cách bị bỏ, vài chữ ngắn trong khối `DVDR_…` đổi (≈ 3 % chữ của khối); kích thước có chữ ghi đè là dấu cách (21 / 53 kích thước của D1) mất định nghĩa DIMENSION (thành nét + chữ) ở lần lưu thứ hai.
+
+### Kết quả vòng X3 (30/11, lõi giả proto 2 + gói hình mẫu D1 / C1 / M1 của lõi thật)
+
+`node tools/e2e/run.mjs --fake-core --fixtures <gói mẫu> --cad-dir <bản dựng build-cad.ps1>`: **37/37 đạt** (11 bài bộ máy, 8 bài add-in cũ ở chế độ khối, 16 bài X3, 2 bài `/cad/`).
+T1 D1 / C1 / M1 rời: 827 / 582 / 508 đối tượng, 75 / 26 / 49 đối tượng thép mang XDATA `DVDRebar` (thanh, tag `DVD_TAG2` có thuộc tính, đường rải, nhãn đoạn), 1005 trỏ được 308/308, ba nhóm có XDATA; T2 nhấp đúp (D1) / `DVDSUATHANH` chọn sẵn (C1, M1): Φ + tag đổi, một `U` trả lại; T3 kéo nắm đầu thanh → `editBar{path}`, một `U`; T4 COPY thanh + tag (cả ba), MIRROR, `-ARRAY`, `DVDCHEPTHEP ThongKe`; T5 ERASE → bản chép nhận thay + tag trỏ sang, `U` một bước, OOPS trả lại; `DVDTHONGTINTHEP` ChonGoc; T7 thống kê từ thanh (bản thể hiện không tính, bản chép thống kê làm tổng tăng); lưu DXF 2018 / DWG 2018 → mở lại: cùng số đối tượng thép theo loại, 1005 325/325, ba nhóm, `DVDSUATHANH` vẫn chạy. `/cad/`: CSP của `tools/cad-headers.txt` 0 vi phạm, service worker phạm vi `/cad/`, bộ đệm `dvdcad-v6q1:/cad/`, add-in nạp sẵn + gỡ được, lõi cùng nguồn.
+AutoCAD 2022 (accoreconsole, `tools/e2e/acad/check.ps1 -Filter "x3*"`): 4 tệp (DXF / DWG trước và sau khi sửa thanh) AUDIT 0 lỗi; `(entget e '("DVDRebar"))` đọc được 53 LWPOLYLINE + 3 LINE REBAR, 91 INSERT TAG, 9 DIST, 5 BARLBL; 1005 trỏ được 325/325; ba GROUP mang XDATA `DVDRebar`.
+Chưa: chạy lại với lõi thật proto 2 (nhánh web đang cài); `ARRAY` liên kết (mảng kiểu mới) chưa kiểm — dùng `-ARRAY`; T6 (vẽ lại giữ thanh sửa tay) là X4; DXF đi một vòng vẫn bỏ chữ rỗng (≈ 5 đối tượng của M1).

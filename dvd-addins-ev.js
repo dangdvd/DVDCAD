@@ -89,11 +89,15 @@
       try{ if(r !== false && ch && ch.rep && A.lastAdded && A.lastAdded.length) A.lastAdded = A.lastAdded.map(e => { const f = ch.rep.find(x => x[0] === e); return f ? f[1] : e; }); }catch(_){}
       return r; }; }
   // lệnh: gom tới khi lệnh ngoài cùng kết thúc
+  // lệnh bị huỷ (A.cancel) mà hàm của nó không bao giờ kết thúc (vd hộp thoại bị gỡ khỏi trang): không lệnh nào đang chạy → bỏ các khung lệnh cũ (epoch),
+  // để lệnh sau không bị coi là lệnh lồng (không báo commandEnded, không nhận chọn sẵn)
+  let epoch = 0;
   { const run0 = A.run; A.run = async function(name){ const N = String(name || '').toUpperCase().replace(/^[-_.]+/, m => m.includes('-') ? '-' : '');
-      if(!depth && B){ flush(null); } depth++; cmdStack.push(N); if(N === 'GRIP') batch().grip = true;
+      if(depth && !A.busy()){ epoch++; depth = 0; cmdStack = []; }
+      if(!depth && B){ flush(null); } depth++; cmdStack.push(N); if(N === 'GRIP') batch().grip = true; const my = epoch;
       emit('commandWillStart', { command: N, nested: depth > 1 });
       try{ stamp(ME()); return await run0.apply(this, arguments); }
-      finally{ depth--; cmdStack.pop(); if(!depth) flush(N); else if(N === 'GRIP' && B) B.grip = true; } }; }
+      finally{ if(my === epoch){ depth--; cmdStack.pop(); if(!depth) flush(N); else if(N === 'GRIP' && B) B.grip = true; } } }; }
   A.cmdBatching = () => depth > 0;
   // kéo nắm kiểu cảm ứng (index.html: replaceEntity) → sự kiện 'grip'
   if(typeof window.replaceEntity === 'function'){ const re0 = window.replaceEntity; window.replaceEntity = function(o, w){ if(!depth) batch().grip = true; return re0.apply(this, arguments); }; }

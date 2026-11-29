@@ -1,0 +1,32 @@
+# Tiêu đề HTTP cho DVDCAD đặt ở thư mục /cad/ của một trang khác (định dạng tệp _headers của Cloudflare Pages / Netlify).
+# Chép khối dưới vào _headers của trang chủ (thay hoặc đứng SAU khối "/*" của trang chủ — Pages gộp tiêu đề của mọi khối khớp; CSP của trang chủ
+# phải KHÔNG áp cho /cad/*: đặt CSP của trang chủ ở các khối cụ thể, hoặc thêm "! Content-Security-Policy" như dưới để bỏ tiêu đề kế thừa).
+#
+# DVDCAD cần (đã rà mã 30/11/2026):
+#   script   'self' + 'unsafe-inline' (index.html có mã nội tuyến) + 'unsafe-eval' (add-in JavaScript chạy bằng new Function, hộp thoại đọc biến bằng eval)
+#            + 'wasm-unsafe-eval' (bộ đọc DWG LibreDWG là WebAssembly) + Google (Drive / đăng nhập, chỉ khi cấu hình dvd-config.js)
+#   worker   'self' (service worker sw.js, phạm vi /cad/) · blob: (không bắt buộc)
+#   style    'self' 'unsafe-inline' (mọi giao diện dựng bằng style nội tuyến)
+#   font     'self' data: (vendor/fonts, vendor/lff)
+#   img      'self' data: blob: + ô bản đồ OpenStreetMap (GEOGRAPHICLOCATION / bản đồ nền) + ảnh Google Drive
+#   connect  'self' (add-in, mẫu, tệp trong /cad/) + Google Drive API + bảng Google Sheets (DATALINK) + ô bản đồ;
+#            máy chủ chuyển đổi DWG riêng (DWGSERVER, tuỳ chọn) — thêm địa chỉ nếu dùng
+#   frame    'self' (add-in DVD Rebar mở trang chủ cùng nguồn trong khung: bảng DVDREBAR + lõi chạy ngầm ?nhung=api) + Google (chọn tệp Drive)
+#   frame-ancestors 'self' (không cho trang lạ nhúng DVDCAD)
+# Trang chủ (/?nhung=api, /?nhung=dvdcad) phải cho phép được nhúng bởi chính nguồn của nó (frame-ancestors 'self') và nhận bắt tay từ chính nguồn đó.
+# Cache-Control: mặc định của Pages (kiểm lại mỗi lần tải) cho trang / sw.js / dvd-*.js; thư viện lớn đệm 7 ngày (service worker của DVDCAD còn đệm riêng).
+# Service worker của trang chủ (phạm vi /) không được trả trang của nó cho /cad/* (navigateFallback bỏ qua /cad/) và không xoá bộ đệm tên "dvdcad-…".
+
+/cad/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.googleusercontent.com https://drive.google.com; connect-src 'self' data: blob: https://www.googleapis.com https://content.googleapis.com https://docs.google.com https://tile.openstreetmap.org; frame-src 'self' https://accounts.google.com https://content.googleapis.com https://docs.google.com; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(self)
+
+/cad/libredwg-web.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=604800
+
+/cad/vendor/*
+  Cache-Control: public, max-age=604800

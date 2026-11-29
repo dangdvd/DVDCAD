@@ -284,6 +284,20 @@ Mã dùng được: 1000 chuỗi (≤ 255 ký tự), 1002 `'{'` / `'}'`, 1003 l�
 
 Đã kiểm (30/11): `tools/e2e/run.mjs` (Edge headless) — 11/11 bài bộ máy (gồm hồi quy `sample.dxf` / `sample.dwg` đi một vòng DXF + DWG giữ nguyên số đối tượng theo loại) + 8/8 bài add-in DVD Rebar; tệp DVDCAD ghi (DXF 2018 / 2010, DWG 2018 / 2013 / 2004 / 2000) mở bằng AutoCAD 2022 (`tools/e2e/acad/check.ps1`, accoreconsole): AUDIT 0 lỗi, nhóm + XDATA nhóm, kiểu kích thước, XDATA, khối lồng + thuộc tính, 1005 trỏ đúng. Cùng đợt sửa hai lỗi ghi DWG có sẵn: ATTRIB (R2010+) thừa một byte phiên bản → AutoCAD bỏ INSERT có thuộc tính và cả LAYOUT; khối kích thước ẩn danh ghi tên có số (`*D1`) → AUDIT "Invalid anonymous name" (DWG ghi `*D`, AutoCAD tự đánh số).
 
+### Chạy nhúng trong trang khác (v6q)
+
+DVDCAD đặt được trong thư mục con của một ứng dụng web khác (vd `/cad/`, cùng nguồn): mọi đường dẫn đều tương đối; service worker có phạm vi là thư mục của nó, bộ đệm tên `dvdcad-<bản>:<phạm vi>` và chỉ xoá bộ đệm cũ của chính DVDCAD trong cùng phạm vi (Cache Storage dùng chung cả nguồn). Trang chủ cấu hình qua `dvd-host.js` (repo để `null`; `tools/build-cad.ps1` ghi đè trong bản dựng):
+
+```js
+window.DVD_HOST = { home: '/', homeLabel: 'DVD Rebar', addins: ['addins/dvdrebar.js'], config: { dvdrebar: { url: '/?nhung=dvdcad' } } };
+```
+
+- `home` / `homeLabel`: nút "‹ Về …" ở trang Bắt đầu + lệnh `VETRANGCHU`.
+- `addins`: add-in nạp sẵn — lần đầu thêm vào danh sách APPLOAD (tự nạp khi mở app, `host: 1`), mỗi lần mở lấy bản mới của trang chủ; người dùng gỡ trong APPLOAD thì nhớ (`localStorage` `dvd:host-addin-off:<tên>`), không nạp lại; cài lại bằng Add-in mẫu. `DVDAcad.hostAddinOff(tên, bật)`.
+- `config`: cấu hình riêng của từng add-in (add-in đọc `window.DVD_HOST.config[...]`).
+- `tools/build-cad.ps1 [-Out <thư mục>] [-HomeUrl] [-HomeLabel] [-Addins] [-AddinConfig]` chép đúng tệp chạy (không `tools/`, `desktop/`, tài liệu nội bộ), thêm `SOURCE.txt` (nơi lấy mã nguồn GPL, commit), kiểm mỗi tệp ≤ 25 MiB. Tiêu đề HTTP / CSP cần cho thư mục đó: `tools/cad-headers.txt`.
+- Gom sự kiện theo lệnh (v6p) bền hơn: lệnh bị huỷ mà hàm của nó không kết thúc (hộp thoại bị gỡ) không làm lệnh sau bị coi là lệnh lồng.
+
 ### Kiểm đầu–cuối (`tools/e2e/`)
 
 `node tools/e2e/run.mjs [--only <biểu thức>] [--out <thư mục>]` — máy chủ tĩnh (cổng 5390) + Edge / Chromium headless qua CDP (chỉ thư viện có sẵn của Node ≥ 22): bài sự kiện (gom theo lệnh, COPY / MIRROR / ARRAY + nguồn, UNDO, kéo nắm bằng chuột thật, nhấp đúp), XDATA, nhóm, khối lồng, kiểu kích thước, lưu–mở DXF / DWG. Kết quả `out/e2e.md` + `e2e.json`, tệp `out/files/*.dxf|dwg` (thư mục `out/` không commit). `tools/e2e/acad/check.ps1 -Dir out/files` mở từng tệp bằng AutoCAD (accoreconsole, khoá `%TEMP%\dvdcad_acad.lock`) → AUDIT + `check.lsp` (nhóm, DIMSTYLE, XDATA, khối, handle 1005). Bài add-in DVD Rebar: xem `addins/dvdrebar.md`.

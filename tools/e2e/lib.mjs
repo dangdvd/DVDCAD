@@ -14,7 +14,20 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
     ".txt": "text/plain; charset=utf-8", ".ttf": "font/ttf", ".woff2": "font/woff2" };
 
 // Máy chủ tĩnh: root → "/", mounts { "/__f/": thư mục } (tệp thử). Không đệm (no-store). spa: đường dẫn không đuôi → index.html.
-export function serveStatic(root, port, { mounts = {}, spa = false, log = null } = {}) {
+// headers: tệp kiểu _headers của Cloudflare Pages (khối "/đường/dẫn/*" + dòng "  Tên: giá trị", "  ! Tên" = bỏ tiêu đề của khối trước) — gắn tiêu đề như máy chủ thật.
+export function parseHeaders(text) {
+    const rules = []; let cur = null;
+    for (const raw of String(text || "").split(/\r?\n/)) {
+        if (!raw.trim() || /^\s*#/.test(raw)) continue;
+        if (!/^\s/.test(raw)) { cur = { pat: raw.trim(), set: [], del: [] }; rules.push(cur); continue; }
+        if (!cur) continue; const t = raw.trim();
+        if (t.startsWith("!")) { cur.del.push(t.slice(1).trim().toLowerCase()); continue; }
+        const i = t.indexOf(":"); if (i > 0) cur.set.push([t.slice(0, i).trim(), t.slice(i + 1).trim()]);
+    }
+    const match = (pat, path) => pat.endsWith("*") ? path.startsWith(pat.slice(0, -1)) : path === pat;
+    return path => { const h = {}; for (const r of rules) if (match(r.pat, path)) { for (const d of r.del) for (const k of Object.keys(h)) if (k.toLowerCase() === d) delete h[k]; for (const [k, v] of r.set) h[k] = v; } return h; };
+}
+export function serveStatic(root, port, { mounts = {}, spa = false, log = null, headers = null } = {}) {
     root = resolve(root);
     const ms = Object.entries(mounts).map(([p, d]) => [p, resolve(d)]);
     const isFile = async p => { try { return (await stat(p)).isFile(); } catch { return false; } };
@@ -31,7 +44,7 @@ export function serveStatic(root, port, { mounts = {}, spa = false, log = null }
                 else { res.writeHead(404, { "Content-Type": "text/plain" }).end("404"); if (log) log(`404 ${path}`); return; }
             }
             const body = await readFile(file);
-            res.writeHead(200, { "Content-Type": MIME[extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-store" });
+            res.writeHead(200, Object.assign({ "Content-Type": MIME[extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-store" }, headers ? headers(path) : {}));
             res.end(body);
         } catch (e) { try { res.writeHead(500).end(String(e)); } catch { } }
     });

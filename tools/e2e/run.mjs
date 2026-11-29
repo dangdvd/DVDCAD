@@ -9,11 +9,14 @@
 //   --dvdrebar-url <địa chỉ>           hoặc dùng bản web đang chạy sẵn (vd http://localhost:5288)
 //   --lic <máy chủ bản quyền thử> --acct <tệp tài khoản thử JSON> --email <tài khoản> --keys <tệp khoá công khai thử JSON>
 //   --dwg <bản vẽ DVD Rebar AutoCAD>    cho bài DVDNAPBANVE (vd "Mat bang ket cau.dwg")
+//   --fake-core [--fixtures <thư mục>]  lõi giả tools/e2e/fakecore (giao thức proto 2, không cần bản quyền); <thư mục>/beam.json, column.json, pile_cap.json = gói hình mẫu
+//   --x3                               bài vòng X3 (thép rời, sửa từng thanh) với lõi thật — lõi giả luôn chạy các bài này
+//   --cad-dir <bản dựng tools/build-cad.ps1>   bài /cad/: DVDCAD trong thư mục con của trang lõi (cùng nguồn, tiêu đề tools/cad-headers.txt)
 // Tệp DXF / DWG do bài kiểm ghi ra nằm trong <out>/files — dùng để mở bằng AutoCAD (AUDIT) nếu có.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { serveStatic, launch, sleep } from "./lib.mjs";
+import { serveStatic, launch, sleep, parseHeaders } from "./lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..", "..");
@@ -29,6 +32,8 @@ const log = s => { console.log(s); try { writeFileSync(logFile, s + "\n", { flag
 const srv = await serveStatic(repo, PORT, arg("--dwg") ? { mounts: { "/__f/": dirname(resolve(arg("--dwg"))) } } : {});   // /__f/: thư mục bản vẽ thử ngoài repo
 let wsrv = null, WURL = arg("--dvdrebar-url");
 if (arg("--dvdrebar-root")) { wsrv = await serveStatic(arg("--dvdrebar-root"), WPORT, { spa: true }); WURL = `http://127.0.0.1:${WPORT}`; }
+const FAKE = process.argv.includes("--fake-core"), FIX = arg("--fixtures") ? resolve(arg("--fixtures")) : null, CADDIR = arg("--cad-dir") ? resolve(arg("--cad-dir")) : null, after = [];
+if (FAKE && !WURL) { wsrv = await serveStatic(join(here, "fakecore"), WPORT, FIX ? { mounts: { "/__fix/": FIX } } : {}); WURL = `http://127.0.0.1:${WPORT}`; }
 const B = await launch({ port: CDP, profile: join(OUT, "profile"), log });
 const BASE = `http://127.0.0.1:${PORT}/index.html`;
 const ev = B.ev, waitFor = B.waitFor;
@@ -252,7 +257,11 @@ for (const f of ["sample.dxf", "sample.dwg"]) await step("Hồi quy", `${f} → 
 // ------------------------------------------------------------------ add-in DVD Rebar (X0) — cần lõi + máy chủ bản quyền thử
 if (WURL) {
     const LIC = arg("--lic"), ACCT = arg("--acct"), EMAIL = arg("--email"), KEYS = arg("--keys"), DWG = arg("--dwg");
-    await step("Add-in", "đăng nhập bản quyền thử trên trang DVD Rebar web (cùng trình duyệt)", async () => {
+    await step("Add-in", FAKE ? "lõi giả (proto 2) + nạp add-in" : "đăng nhập bản quyền thử trên trang DVD Rebar web (cùng trình duyệt)", async () => {
+        if (FAKE) { await openCad(); await ev(`localStorage.setItem('dvdrebar:url', ${JSON.stringify(WURL + "/?nhung=dvdcad")}); localStorage.setItem('dvdrebar:mode', 'block'); 1`);
+            const code = readFileSync(join(repo, "addins", "dvdrebar.js"), "utf8"); await ev(`(async () => { await DVDAcad.addinAdd('dvdrebar.js', ${JSON.stringify(code)}, false); return 1; })()`, 60000);
+            const cmds = await ev("['DVDVE','DVDSUA','DVDCHENCAD','DVDTHONGKE','DVDQUANLY','DVDNAPBANVE','DVDSUATHANH','DVDTHONGTINTHEP','DVDCHEPTHEP'].filter(k => DVDCmd.commands.some(c => c.k.includes(k)))");
+            return { ok: cmds.length === 9, detail: "lõi giả " + WURL + " · lệnh " + cmds.join(",") }; }
         if (!LIC || !ACCT || !EMAIL || !KEYS) return { ok: false, detail: "thiếu --lic / --acct / --email / --keys" };
         const pw = JSON.parse(readFileSync(ACCT, "utf8")).accounts.find(a => a.email === EMAIL)?.cadPassword, pem = JSON.parse(readFileSync(KEYS, "utf8")).JWT_PUBLIC_KEY;
         await B.go(WURL + "/dang-nhap");
@@ -263,7 +272,7 @@ if (WURL) {
           set(document.querySelector('input[type=email]'), ${JSON.stringify(EMAIL)}); set(document.querySelector('input[type=password]'), ${JSON.stringify(pw || "")}); [...document.querySelectorAll('button[type=submit]')].find(b => b.innerText.includes('Đăng nhập'))?.click(); return 1; })()`);
         const msg = await waitFor(`(() => { const t = [...document.querySelectorAll('.msg, .say, [role=status], [role=alert]')].map(e => e.innerText.trim()).filter(Boolean).join(' | '); return /Đã đăng nhập/.test(t) ? t : null; })()`, 40000);
         await openCad();
-        await ev(`localStorage.setItem('dvdrebar:url', ${JSON.stringify(WURL + "/?nhung=dvdcad")}); 1`);
+        await ev(`localStorage.setItem('dvdrebar:url', ${JSON.stringify(WURL + "/?nhung=dvdcad")}); localStorage.setItem('dvdrebar:mode', 'block'); 1`);   // bài X0 cũ: chế độ khối; bài X3 bật lại chèn rời
         const code = readFileSync(join(repo, "addins", "dvdrebar.js"), "utf8");
         await ev(`(async () => { await DVDAcad.addinAdd('dvdrebar.js', ${JSON.stringify(code)}, false); return 1; })()`, 60000);
         const cmds = await ev("['DVDVE','DVDSUA','DVDCHENCAD','DVDTHONGKE','DVDQUANLY','DVDNAPBANVE'].filter(k => DVDCmd.commands.some(c => c.k.includes(k)))");
@@ -277,7 +286,7 @@ if (WURL) {
         await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
         const r = await ev(`(() => { const B = window.__dvdrebarBridge; const ins = modelEntities.filter(e => e.bm && /^DVDR_beam_/.test(e.bm.name)); return { n: ins.length, blk: ins[0] && ins[0].bm.name, xd: ins[0] && JSON.stringify(DVDCAD.xdata(ins[0], 'DVDREBARWEB')), members: B.db.members.map(m => m.kind + ':' + m.name) }; })()`);
         await B.shot(join(SHOTS, "addin_dvdvedam.png"));
-        return { ok: r.n > 50 && /beam/.test(r.xd || "") && r.members.includes("beam:D1"), detail: JSON.stringify(r) };
+        return { ok: r.n > (FAKE ? 20 : 50) && /beam/.test(r.xd || "") && r.members.includes("beam:D1"), detail: JSON.stringify(r) };
     });
     await step("Add-in", "DVDSUA khối D1 → đổi nhịp → vẽ lại tại chỗ (một UNDO)", async () => {
         const before = await ev("modelEntities.filter(e => e.bm && /^DVDR_beam_/.test(e.bm.name)).length");
@@ -304,7 +313,7 @@ if (WURL) {
         await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 120000);
         await ev("(async () => { DVDCmd.run('0,-20000'); await __e.idle(60000); return 1; })()", 70000);
         const r = await ev(`(() => { const add = modelEntities.slice(${n0}); return { n: add.length, t: __e.types(add), dimst: [...new Set(add.filter(e => e.dimd).map(e => e.dimd.s && e.dimd.s.name))] }; })()`);
-        return { ok: r.n > 100 && (r.t["DIM:TEXT"] || 0) > 5 && Object.keys(r.t).some(k => k.startsWith("BLK:")), detail: JSON.stringify(r) };
+        return { ok: r.n > (FAKE ? 20 : 100) && (r.t["DIM:TEXT"] || 0) > (FAKE ? 1 : 5) && Object.keys(r.t).some(k => k.startsWith("BLK:")), detail: JSON.stringify(r) };
     });
     await step("Add-in", "DVDTHONGKE → bảng thống kê → Chèn bảng", async () => {
         const n0 = await ev("modelEntities.length");
@@ -315,7 +324,7 @@ if (WURL) {
         await waitFor("DVDAcad.busy() && /Góc trên trái/.test(window.__prompt || '')", 60000);
         await ev("(async () => { DVDCmd.run('-30000,0'); await __e.idle(30000); return 1; })()");
         const n1 = await ev("modelEntities.length");
-        return { ok: n1 > n0 + 20, detail: `${t} · thêm ${n1 - n0} đối tượng` };
+        return { ok: n1 > n0 + (FAKE ? 10 : 20), detail: `${t} · thêm ${n1 - n0} đối tượng` };
     });
     await step("Add-in", "DVDQUANLY → danh sách cấu kiện", async () => {
         await ev("(async () => { DVDCmd.run('DVDQUANLY'); return 1; })()");
@@ -332,9 +341,9 @@ if (WURL) {
         saveText("addin_r2018.dxf", await ev("window.__a1")); saveB64("addin_r2018.dwg", await ev("window.__a2"));
         // số thành phần khối: chỉ ghi nhận (d01 / d12 / lost) — chữ ngắn trong khối DVDR_ đổi / mất khi DXF đi một vòng là hạn chế có sẵn của bộ ghi–đọc chữ (việc cho X3 / X4), không phải của dữ liệu cấu kiện
     const nonText = o => Object.keys(o || {}).filter(k => !/:TEXT$/.test(k)).length;
-    return { ok: r.m1.includes("D1") && r.h1 && r.k1 > 50 && r.k1 >= 0.95 * r.k0 && r.m2.includes("D1") && r.h2 && r.k2 >= 0.99 * r.k1 && !nonText(r.d01) && !nonText(r.d12), detail: JSON.stringify(r) + " (không tính chữ rỗng / chỉ có dấu cách; chênh chỉ ở TEXT — ghi nhận)" };
+    return { ok: r.m1.includes("D1") && r.h1 && r.k1 > (FAKE ? 20 : 50) && r.k1 >= 0.95 * r.k0 && r.m2.includes("D1") && r.h2 && r.k2 >= 0.99 * r.k1 && !nonText(r.d01) && !nonText(r.d12), detail: JSON.stringify(r) + " (không tính chữ rỗng / chỉ có dấu cách; chênh chỉ ở TEXT — ghi nhận)" };
     });
-    if (DWG && existsSync(DWG)) await step("Add-in", "DVDNAPBANVE trên bản vẽ DVD Rebar AutoCAD → cấu kiện + liên kết hình gốc", async () => {
+    if (DWG && existsSync(DWG) && !FAKE) await step("Add-in", "DVDNAPBANVE trên bản vẽ DVD Rebar AutoCAD → cấu kiện + liên kết hình gốc", async () => {
         await ev(`(async () => { await __e.fresh(); const u = new Uint8Array(await (await fetch('/__f/' + encodeURIComponent(${JSON.stringify(basename(DWG))}))).arrayBuffer()); await __e.openDwg(u, ${JSON.stringify(basename(DWG))}); await __e.w(800); DVDCmd.run('DVDNAPBANVE'); return 1; })()`, 180000);
         const t = await waitFor("(() => { const t = __e.dlgText(); return /nạp cấu kiện/i.test(t) && __e.okBtn('Nạp') ? t : null; })()", 120000);
         if (!t) return { ok: false, detail: "không thấy hộp thoại nạp: " + await ev("__e.dlgText().slice(0, 300)") };
@@ -342,6 +351,60 @@ if (WURL) {
         const r = await ev(`(() => { const B = window.__dvdrebarBridge; return { n: B.db.members.length, linked: B.db.members.filter(m => m.src && m.src.group).length, names: B.db.members.map(m => m.name).join(',') }; })()`);
         return { ok: r.n >= 10 && r.linked >= 8, detail: JSON.stringify(r) };
     });
+}
+
+// ------------------------------------------------------------------ X3: thép rời (lõi proto 2 — thật hoặc lõi giả)
+if (WURL && (FAKE || process.argv.includes("--x3"))) {
+    const { x3Tests } = await import("./x3.mjs");
+    await ev("localStorage.removeItem('dvdrebar:mode'), 1");
+    const p2 = await ev("(async () => { const B = window.__dvdrebarBridge; try { await B.call('hello'); } catch (_) { } return B.core.proto; })()", 120000);
+    if (p2 >= 2) await x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveText, saveB64, getBig });
+    else await step("X3", "lõi DVD Rebar có giao thức proto 2", async () => ({ ok: false, detail: "lõi trả proto " + p2 + " — chưa có copyBars / editBar / scheduleBars / describeBar" }));
+}
+
+// ------------------------------------------------------------------ /cad/: DVDCAD đặt trong thư mục con của trang DVD Rebar (cùng nguồn) — bản dựng tools/build-cad.ps1
+if (CADDIR) {
+    const CPORT = +arg("--cad-port", 5318);
+    const hdr = parseHeaders(readFileSync(join(here, "..", "cad-headers.txt"), "utf8"));
+    const croot = arg("--dvdrebar-root") || join(here, "fakecore");
+    const cm = { "/cad/": CADDIR }; if (FIX) cm["/__fix/"] = FIX;
+    const csrv = await serveStatic(croot, CPORT, { mounts: cm, spa: !!arg("--dvdrebar-root"), headers: hdr });
+    const CBASE = `http://127.0.0.1:${CPORT}`;
+    try { await B.send("Log.enable"); } catch { }
+    const csp = () => B.events.filter(e => e.method === "Log.entryAdded" && /Content Security Policy|Refused to/i.test(e.params?.entry?.text || "")).map(e => e.params.entry.text.slice(0, 200));
+    await step("/cad/", "mở " + CBASE + "/cad/ (CSP của tools/cad-headers.txt) → DVDCAD chạy, service worker phạm vi /cad/, bộ đệm riêng, nút về trang chủ, add-in DVD Rebar nạp sẵn", async () => {
+        const n0 = csp().length;
+        await B.go(CBASE + "/cad/");
+        const ok = await waitFor("!!(window.DVDAcad && window.DVDCAD && window.DVDCmd && window.DVDCAD.on) && document.readyState === 'complete'", 90000);
+        if (!ok) return { ok: false, detail: "DVDCAD không nạp được ở /cad/ · CSP: " + csp().slice(n0).join(" | ") };
+        const cmd = await waitFor("DVDCmd.commands.some(c => c.k.includes('DVDVEDAM')) ? 1 : 0", 30000);
+        await sleep(1500);
+        const r = await ev(`(async () => { const reg = await navigator.serviceWorker.getRegistration(); const keys = await caches.keys();
+          return { host: window.DVD_HOST, scope: reg && reg.scope, keys, home: !!document.querySelector('#dvdStart [data-a=home]') || DVDCmd.commands.some(c => c.k.includes('VETRANGCHU')),
+            addins: DVDAddins.list().map(x => x.name + (x.host ? '(host)' : '')), url: localStorage.getItem('dvdrebar:url') }; })()`);
+        const v = csp().slice(n0);
+        return { ok: !!cmd && /\/cad\/$/.test(r.scope || "") && r.keys.every(k => !/^dvdcad-/.test(k) || /:\/cad\/$/.test(k)) && r.home && r.addins.includes("dvdrebar.js(host)") && !v.length,
+            detail: JSON.stringify(r) + " · CSP vi phạm: " + (v.length ? v.join(" | ") : "0") };
+    });
+    await step("/cad/", "DVDVEDAM ở /cad/ → lõi cùng nguồn (/?nhung=api, không cần nhập địa chỉ), chèn rời; gỡ add-in trong APPLOAD → mở lại không tự nạp", async () => {
+        await ev(HELP); await ev("__e.fresh()");
+        const n0 = csp().length;
+        await ev("(async () => { DVDCmd.run('DVDVEDAM'); return 1; })()");
+        const okd = await ev("__e.clickOk('Vẽ', 120000)", 130000);
+        if (!okd) return { ok: false, detail: "không thấy hộp thoại: " + await ev("__e.dlgText().slice(0, 300)") + " · CSP: " + csp().slice(n0).join(" | ") };
+        await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
+        await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+        const r = await ev(`(() => { const B = window.__dvdrebarBridge; return { origin: B.core.origin, same: B.core.origin === location.origin, proto: B.core.proto, n: B.rebarObjs().length, members: B.db.members.map(m => m.name + (m.loose ? ':rời' : ':khối')) }; })()`);
+        // gỡ add-in của trang chủ → tải lại → không tự nạp; bật lại → nạp
+        const off = await ev(`(async () => { const l = DVDAddins.list(); const i = l.findIndex(x => x.name === 'dvdrebar.js'); const it = l.splice(i, 1)[0]; DVDAddins.save(l); if (it && it.host) DVDAcad.hostAddinOff(it.name, true); return !!(it && it.host); })()`);
+        await B.go(CBASE + "/cad/"); await waitFor("!!(window.DVDAcad && window.DVDCmd) && document.readyState === 'complete'", 90000); await sleep(2500);
+        const gone = await ev("!DVDCmd.commands.some(c => c.k.includes('DVDVEDAM')) && !DVDAddins.list().some(x => x.name === 'dvdrebar.js')");
+        await ev("DVDAcad.hostAddinOff('dvdrebar.js', false), 1"); await B.go(CBASE + "/cad/"); await waitFor("!!(window.DVDAcad && window.DVDCmd) && document.readyState === 'complete'", 90000);
+        const back = await waitFor("DVDCmd.commands.some(c => c.k.includes('DVDVEDAM')) ? 1 : 0", 30000);
+        const v = csp().slice(n0);
+        return { ok: r.same && r.n > 5 && r.members.some(x => /:rời$/.test(x) || /:khối$/.test(x)) && off && gone && !!back && !v.length, detail: JSON.stringify(r) + ` · gỡ: ${off}/${gone}, bật lại: ${!!back} · CSP vi phạm: ${v.length ? v.join(" | ") : 0}` };
+    });
+    after.push(() => { csrv.closeAllConnections(); csrv.close(); });
 }
 
 // ------------------------------------------------------------------ kết quả
@@ -352,5 +415,6 @@ writeFileSync(join(OUT, "e2e.md"), md.join("\n") + "\n");
 log(`\n${pass}/${results.length} đạt — ${join(OUT, "e2e.md")}`);
 const errs = B.console.filter(m => m.type === "exception" || m.type === "error");
 if (errs.length) log(`console: ${errs.length} lỗi (đầu: ${String(errs[0].text).slice(0, 200)})`);
+for (const f of after) try { f(); } catch { }
 await B.close(); srv.closeAllConnections(); srv.close(); if (wsrv) { wsrv.closeAllConnections(); wsrv.close(); }
 process.exit(pass === results.length ? 0 : 1);
