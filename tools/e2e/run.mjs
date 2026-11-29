@@ -255,22 +255,26 @@ for (const f of ["sample.dxf", "sample.dwg"]) await step("Hồi quy", `${f} → 
 });
 
 // ------------------------------------------------------------------ add-in DVD Rebar (X0) — cần lõi + máy chủ bản quyền thử
+const LIC = arg("--lic"), ACCT = arg("--acct"), EMAIL = arg("--email"), KEYS = arg("--keys"), DWG = arg("--dwg");
+async function login(base) {   // đăng nhập bản quyền thử trên trang DVD Rebar ở nguồn base (bộ nhớ trang theo nguồn)
+        const pw = JSON.parse(readFileSync(ACCT, "utf8")).accounts.find(a => a.email === EMAIL)?.cadPassword, pem = JSON.parse(readFileSync(KEYS, "utf8")).JWT_PUBLIC_KEY;
+        await B.go(base + "/dang-nhap");
+        await waitFor("document.readyState === 'complete' && !!document.querySelector('input[type=email]')", 90000);
+        await ev(`localStorage.setItem('dvdrebar.web.auth.dev', ${JSON.stringify(JSON.stringify({ server: LIC, publicKeyPem: pem }))}); 1`);
+        await B.go(base + "/dang-nhap"); await waitFor("!!document.querySelector('input[type=email]')", 90000); await sleep(500);
+        await ev(`(() => { const set = (el, v) => { const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+          set(document.querySelector('input[type=email]'), ${JSON.stringify(EMAIL)}); set(document.querySelector('input[type=password]'), ${JSON.stringify(pw || "")}); [...document.querySelectorAll('button[type=submit]')].find(b => b.innerText.includes('Đăng nhập'))?.click(); return 1; })()`);
+        const msg = await waitFor(`(() => { const t = [...document.querySelectorAll('.msg, .say, [role=status], [role=alert]')].map(e => e.innerText.trim()).filter(Boolean).join(' | '); return /Đã đăng nhập/.test(t) ? t : null; })()`, 40000);
+    return msg;
+}
 if (WURL) {
-    const LIC = arg("--lic"), ACCT = arg("--acct"), EMAIL = arg("--email"), KEYS = arg("--keys"), DWG = arg("--dwg");
     await step("Add-in", FAKE ? "lõi giả (proto 2) + nạp add-in" : "đăng nhập bản quyền thử trên trang DVD Rebar web (cùng trình duyệt)", async () => {
         if (FAKE) { await openCad(); await ev(`localStorage.setItem('dvdrebar:url', ${JSON.stringify(WURL + "/?nhung=dvdcad")}); localStorage.setItem('dvdrebar:mode', 'block'); 1`);
             const code = readFileSync(join(repo, "addins", "dvdrebar.js"), "utf8"); await ev(`(async () => { await DVDAcad.addinAdd('dvdrebar.js', ${JSON.stringify(code)}, false); return 1; })()`, 60000);
             const cmds = await ev("['DVDVE','DVDSUA','DVDCHENCAD','DVDTHONGKE','DVDQUANLY','DVDNAPBANVE','DVDSUATHANH','DVDTHONGTINTHEP','DVDCHEPTHEP'].filter(k => DVDCmd.commands.some(c => c.k.includes(k)))");
             return { ok: cmds.length === 9, detail: "lõi giả " + WURL + " · lệnh " + cmds.join(",") }; }
         if (!LIC || !ACCT || !EMAIL || !KEYS) return { ok: false, detail: "thiếu --lic / --acct / --email / --keys" };
-        const pw = JSON.parse(readFileSync(ACCT, "utf8")).accounts.find(a => a.email === EMAIL)?.cadPassword, pem = JSON.parse(readFileSync(KEYS, "utf8")).JWT_PUBLIC_KEY;
-        await B.go(WURL + "/dang-nhap");
-        await waitFor("document.readyState === 'complete' && !!document.querySelector('input[type=email]')", 90000);
-        await ev(`localStorage.setItem('dvdrebar.web.auth.dev', ${JSON.stringify(JSON.stringify({ server: LIC, publicKeyPem: pem }))}); 1`);
-        await B.go(WURL + "/dang-nhap"); await waitFor("!!document.querySelector('input[type=email]')", 90000); await sleep(500);
-        await ev(`(() => { const set = (el, v) => { const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-          set(document.querySelector('input[type=email]'), ${JSON.stringify(EMAIL)}); set(document.querySelector('input[type=password]'), ${JSON.stringify(pw || "")}); [...document.querySelectorAll('button[type=submit]')].find(b => b.innerText.includes('Đăng nhập'))?.click(); return 1; })()`);
-        const msg = await waitFor(`(() => { const t = [...document.querySelectorAll('.msg, .say, [role=status], [role=alert]')].map(e => e.innerText.trim()).filter(Boolean).join(' | '); return /Đã đăng nhập/.test(t) ? t : null; })()`, 40000);
+        const msg = await login(WURL);
         await openCad();
         await ev(`localStorage.setItem('dvdrebar:url', ${JSON.stringify(WURL + "/?nhung=dvdcad")}); localStorage.setItem('dvdrebar:mode', 'block'); 1`);   // bài X0 cũ: chế độ khối; bài X3 bật lại chèn rời
         const code = readFileSync(join(repo, "addins", "dvdrebar.js"), "utf8");
@@ -365,15 +369,18 @@ if (WURL && (FAKE || process.argv.includes("--x3"))) {
 // ------------------------------------------------------------------ /cad/: DVDCAD đặt trong thư mục con của trang DVD Rebar (cùng nguồn) — bản dựng tools/build-cad.ps1
 if (CADDIR) {
     const CPORT = +arg("--cad-port", 5318);
-    const hdr = parseHeaders(readFileSync(join(here, "..", "cad-headers.txt"), "utf8"));
+    const pkgH = arg("--dvdrebar-root") && existsSync(join(arg("--dvdrebar-root"), "_headers")) ? join(arg("--dvdrebar-root"), "_headers") : null;   // gói web có _headers (khối /cad/*) → dùng như Pages
+    const hdr = parseHeaders(readFileSync(pkgH || join(here, "..", "cad-headers.txt"), "utf8"));
+    const hdr0 = hdr; const hdrT = !pkgH || !LIC ? hdr : p => { const h = hdr0(p); for (const k of Object.keys(h)) if (/^content-security-policy$/i.test(k)) h[k] = h[k].replace(/connect-src /, "connect-src " + LIC + " "); return h; };   // chỉ máy thử: CSP của gói + máy chủ bản quyền thử (như srv.mjs --connect của bản web)
     const croot = arg("--dvdrebar-root") || join(here, "fakecore");
     const cm = { "/cad/": CADDIR }; if (FIX) cm["/__fix/"] = FIX;
-    const csrv = await serveStatic(croot, CPORT, { mounts: cm, spa: !!arg("--dvdrebar-root"), headers: hdr });
+    const csrv = await serveStatic(croot, CPORT, { mounts: cm, spa: !!arg("--dvdrebar-root"), headers: hdrT });
     const CBASE = `http://127.0.0.1:${CPORT}`;
     try { await B.send("Log.enable"); } catch { }
     const csp = () => B.events.filter(e => e.method === "Log.entryAdded" && /Content Security Policy|Refused to/i.test(e.params?.entry?.text || "")).map(e => e.params.entry.text.slice(0, 200));
     await step("/cad/", "mở " + CBASE + "/cad/ (CSP của tools/cad-headers.txt) → DVDCAD chạy, service worker phạm vi /cad/, bộ đệm riêng, nút về trang chủ, add-in DVD Rebar nạp sẵn", async () => {
         const n0 = csp().length;
+        const lg = !FAKE && LIC ? await login(CBASE) : null;
         await B.go(CBASE + "/cad/");
         const ok = await waitFor("!!(window.DVDAcad && window.DVDCAD && window.DVDCmd && window.DVDCAD.on) && document.readyState === 'complete'", 90000);
         if (!ok) return { ok: false, detail: "DVDCAD không nạp được ở /cad/ · CSP: " + csp().slice(n0).join(" | ") };
@@ -384,7 +391,7 @@ if (CADDIR) {
             addins: DVDAddins.list().map(x => x.name + (x.host ? '(host)' : '')), url: localStorage.getItem('dvdrebar:url') }; })()`);
         const v = csp().slice(n0);
         return { ok: !!cmd && /\/cad\/$/.test(r.scope || "") && r.keys.every(k => !/^dvdcad-/.test(k) || /:\/cad\/$/.test(k)) && r.home && r.addins.includes("dvdrebar.js(host)") && !v.length,
-            detail: JSON.stringify(r) + " · CSP vi phạm: " + (v.length ? v.join(" | ") : "0") };
+            detail: (pkgH ? "tiêu đề: _headers của gói · " : "") + (lg ? lg.slice(0, 60) + " · " : "") + JSON.stringify(r) + " · CSP vi phạm: " + (v.length ? v.join(" | ") : "0") };
     });
     await step("/cad/", "DVDVEDAM ở /cad/ → lõi cùng nguồn (/?nhung=api, không cần nhập địa chỉ), chèn rời; gỡ add-in trong APPLOAD → mở lại không tự nạp", async () => {
         await ev(HELP); await ev("__e.fresh()");

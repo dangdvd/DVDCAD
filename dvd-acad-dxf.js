@@ -806,7 +806,8 @@
       dict(N7.scl, hRoot, [['A0', N7.sc11]]);
       P(0, 'SCALE'); P(5, N7.sc11); P(102, '{ACAD_REACTORS'); P(330, N7.scl); P(102, '}'); P(330, N7.scl); P(100, 'AcDbScale'); P(70, 0); P(300, '1:1'); P(140, 1); P(141, 1); P(290, 1); }
     P(0, 'ENDSEC'); P(0, 'EOF');
-    for(const i of hFix){ const v = String(L[i]).toUpperCase(); if(oldNew.has(v)) L[i] = oldNew.get(v); }
+    // 1005 trỏ đối tượng không còn trong tệp (đã xoá) → handle rỗng "0" như AutoCAD (giữ số cũ thì AUDIT báo "XData Handle Unknown", hoặc trỏ nhầm đối tượng mang handle mới trùng số)
+    for(const i of hFix){ const v = String(L[i]).toUpperCase(); L[i] = oldNew.has(v) ? oldNew.get(v) : '0'; }
     if(full && !(opt && opt.noStamp)){ for(const [e, h] of hOut){ if(e.grp) e.bhnd = h; else e.hnd = h; } for(const x of GRP){ x.g.handle = x.h; x.g.handles = x.mem.slice(); }   // handle của tệp vừa ghi (DVDCAD.handleOf)
       // XDATA 1005 trong bộ nhớ đi theo handle mới (lần lưu sau vẫn trỏ đúng, như AutoCAD)
       const fixX = L0 => { for(const [, items] of L0 || []) for(const it of items || []) if(it[0] === 1005){ const k = String(it[1]).toUpperCase(); if(oldNew.has(k)) it[1] = oldNew.get(k); } }, seenX = new Set();

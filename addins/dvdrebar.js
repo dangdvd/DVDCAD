@@ -679,7 +679,8 @@ function xdList(x){ if(!x) return null; if(Array.isArray(x)) return x.map(i => [
 const rx = e => xdApp(e, RAPP);                       // XDATA DVDRebar của đối tượng (của khối chèn nếu là thành phần)
 const rkv = e => kvOf(rx(e));                         // { TYPE, REBAR, DIA… }
 const rtype = e => String(rkv(e).TYPE || '').toUpperCase();
-const isRebarObj = e => !!rx(e) && /^(REBAR|DIST|TAG|BARLBL)$/.test(rtype(e));
+// đối tượng thép (thanh, đường rải, tag, nhãn đoạn, hình thể hiện, vùng cắt… — mọi loại XDATA DVDRebar trừ dấu cấu kiện / bản vẽ liên kết *DRAW, SLAB) — gửi lõi làm ngữ cảnh
+const isRebarObj = e => { if(!rx(e)) return false; const t = rtype(e); return !!t && !/DRAW$/.test(t) && t !== 'SLAB'; };
 /* ---- handle: lõi đánh handle tạm (1000, 1001…) — đổi sang handle chưa dùng trong bản vẽ; DVDCAD đánh lại khi lưu và giữ 1005 trỏ đúng */
 let HSEQ = 0;
 function nextHandle(){ if(!HSEQ){ let m = 0xFFFFF; for(const e of ME()){ for(const h of [e && e.hnd, e && e.bhnd]) if(h){ const v = parseInt(h, 16); if(v > m && v < 0x7FFFFFFF) m = v; } } HSEQ = m + 1; } return (HSEQ++).toString(16).toUpperCase(); }

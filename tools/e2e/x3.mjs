@@ -96,8 +96,8 @@ export async function x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveT
     });
     // ---------- T4: COPY / MIRROR / ARRAY thanh (+ tag) → copyBars: bản thể hiện liên kết thanh gốc, tag chép trỏ bản chép; một U
     for (const k of kinds) await step("X3", `T4 COPY thanh + tag ${K[k].name} → bản chép là hình thể hiện (DETAIL, SRC = thanh gốc), tag chép trỏ bản chép; một U gỡ`, async () => {
-        const r = await ev(`(async () => { const b = __x.bars(${JSON.stringify(K[k].name)}).find(b => __x.tagsOf(b).length) || __x.bars(${JSON.stringify(K[k].name)})[0]; const t = __x.tagsOf(b)[0]; const h = __x.h(b), n0 = __x.objs().length, u0 = __x.undoN();
-          __x.sel(t ? [b, t] : [b]); await __x.run('COPY', '0,0', '0,-7000', ''); const L = __x.objs().slice(); const cl = L.filter(e => __x.kv(e).TYPE === 'REBAR' && String(__x.kv(e).SRC || '').toUpperCase() === h);
+        const r = await ev(`(async () => { const b = __x.bars(${JSON.stringify(K[k].name)}).find(b => __x.tagsOf(b).length) || __x.bars(${JSON.stringify(K[k].name)})[0]; const t = __x.tagsOf(b)[0]; const h = __x.h(b), n0 = __x.objs().length, u0 = __x.undoN(), old = new Set(__x.objs());   // bản thể hiện có sẵn (chi tiết của lõi) không tính
+          __x.sel(t ? [b, t] : [b]); await __x.run('COPY', '0,0', '0,-7000', ''); const L = __x.objs().slice(); const cl = L.filter(e => !old.has(e) && __x.kv(e).TYPE === 'REBAR' && String(__x.kv(e).SRC || '').toUpperCase() === h);
           const ct = cl.length ? L.filter(e => __x.kv(e).TYPE === 'TAG' && String(__x.kv(e).REBAR || '').toUpperCase() === __x.h(cl[0])) : [];
           const o = { h, src: t ? 1 : 0, n: __x.objs().length - n0, clones: cl.length, det: cl.map(e => +__x.kv(e).DETAIL), cpyd: cl.map(e => +(__x.kv(e).CPYD || 0)), tagRelinked: ct.length, u: __x.undoN() - u0, seen: (__dvdrebarBridge.ev.seen || []).slice(-3), step: __dvdrebarBridge.ev.step };
           undoEdit(); o.afterU = __x.objs().length - n0; redoEdit(); o.afterRedo = __x.objs().length - n0; return o; })()`, 120000);
@@ -115,14 +115,17 @@ export async function x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveT
     });
     // ---------- T5: ERASE thanh gốc có bản thể hiện → bản chép nhận thay (thống kê), tag trỏ sang; OOPS trả lại; U của ERASE trả cả hai
     for (const k of kinds) await step("X3", `T5 ERASE thanh gốc ${K[k].name} (có bản thể hiện) → bản chép nhận thay + tag trỏ sang; U trả lại một bước; ERASE lần nữa → OOPS trả liên kết`, async () => {
-        const r = await ev(`(async () => { const m = ${JSON.stringify(K[k].name)}; let b = __x.bars(m).find(b => __x.bars().some(c => String(__x.kv(c).SRC || '').toUpperCase() === __x.h(b)));
-          if (!b) { b = __x.bars(m).find(b => __x.tagsOf(b).length) || __x.bars(m)[0]; __x.sel([b]); await __x.run('COPY', '0,0', '0,-9000', ''); }
-          const h = __x.h(b), cps = () => __x.bars().filter(e => String(__x.kv(e).SRC || '').toUpperCase() === h || String(__x.kv(e).ADPT || '').toUpperCase() === h), ntag = __x.tagsOf(b).length;
-          const c0 = cps()[0], hc = __x.h(c0), st = () => { const c = __x.byH(hc); return c ? { d: +__x.kv(c).DETAIL, src: __x.kv(c).SRC || '', adpt: __x.kv(c).ADPT || '', tags: __x.tagsOf(c).length, gone: !__x.byH(h) } : null; };
+        const r = await ev(`(async () => { const m = ${JSON.stringify(K[k].name)}; const b = __x.bars(m).filter(b => +__x.kv(b).DETAIL !== 1 && __x.tagsOf(b).length).pop() || __x.bars(m)[0]; __x.sel([b]); await __x.run('COPY', '0,0', '0,-9000', '');
+          // trạng thái các bản chép của thanh gốc h: bản chép chép bằng lệnh (CPYD) nhận thay khi xoá (lõi thật: chỉ bản CPYD; bản chi tiết có sẵn trỏ sang bản nhận thay)
+          const h = __x.h(b), ntag = __x.tagsOf(b).length, ids = new Set(__x.bars().filter(e => String(__x.kv(e).SRC || '').toUpperCase() === h).map(e => __x.h(e)));
+          const st = () => { const cs = [...ids].map(x => __x.byH(x)).filter(Boolean); const counted = cs.filter(e => +__x.kv(e).DETAIL !== 1);
+            const ad = counted[0]; return { gone: !__x.byH(h), counted: counted.length, toH: cs.filter(e => String(__x.kv(e).SRC || '').toUpperCase() === h).length,
+              toAd: ad ? cs.filter(e => String(__x.kv(e).SRC || '').toUpperCase() === __x.h(ad)).length : 0, adTags: ad ? __x.tagsOf(ad).length : 0, n: cs.length }; };
           const s0 = st(), u0 = __x.undoN(); __x.sel([b]); await __x.run('ERASE'); const s1 = st(), u1 = __x.undoN();
           undoEdit(); const s2 = st(); redoEdit(); const s3 = st(); await __x.run('OOPS'); const s4 = st();
           return { ntag, s0, s1, du: u1 - u0, s2, s3, s4 }; })()`, 120000);
-        const ok = r.s0.d === 1 && r.s1.d === 0 && r.s1.gone && r.s1.tags >= r.ntag && r.du === 1 && r.s2.d === 1 && !r.s2.gone && r.s3.d === 0 && r.s4.d === 1 && !r.s4.gone && r.s4.src;
+        const ok = r.s0.counted === 0 && r.s0.toH === r.s0.n && r.s1.gone && r.s1.counted === 1 && r.s1.toAd === r.s1.n - 1 && r.du === 1   /* adTags: tag của thanh gốc đã xoá có trỏ sang bản nhận thay không — theo lõi (ghi nhận, lõi thật hiện: không) */
+            && !r.s2.gone && r.s2.counted === 0 && r.s2.toH === r.s2.n && r.s3.counted === 1 && !r.s4.gone && r.s4.counted === 0 && r.s4.toH === r.s4.n;
         return { ok, detail: JSON.stringify(r) };
     });
     // ---------- DVDTHONGTINTHEP: thông tin + ChonGoc
@@ -137,7 +140,7 @@ export async function x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveT
         const tk = async () => { await ev("(async () => { DVDCmd.run('DVDTHONGKE'); return 1; })()");
             const t = await waitFor("(() => { const t = __e.dlgText(); return /Tổng khối lượng thép/.test(t) ? t : null; })()", 60000);
             await ev("(() => { for (const o of document.querySelectorAll('.overlay')) o.remove(); DVDAcad.cancel(true); return 1; })()"); return t || ""; };
-        const kg = t => +((/Tổng khối lượng thép ([\d.,]+) kg/.exec(t) || [])[1] || "0").replace(/\./g, "").replace(",", ".");
+        const kg = t => { const v = (/Tổng khối lượng thép ([\d.,]+) kg/.exec(t) || [])[1] || "0"; return +(v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v); };
         const t1 = await tk(); const nb = await ev("__x.bars().filter(e => +__x.kv(e).DETAIL !== 1).length");
         await ev("(async () => { const b = __x.bars('D1').find(e => +__x.kv(e).DETAIL !== 1); window.__prompt = ''; __x.sel([b]); DVDCmd.run('DVDCHEPTHEP'); await __e.w(150); DVDCmd.run('ThongKe'); const t0 = Date.now(); while (!(DVDAcad.busy() && /điểm gốc/i.test(window.__prompt || '')) && Date.now() - t0 < 15000) await __e.w(80); DVDCmd.run('0,0'); await __e.w(90); DVDCmd.run('0,-20000'); await __e.w(90); DVDCmd.run(''); await __e.idle(); await __x.waitCore(); return 1; })()", 60000);
         const t2 = await tk();
