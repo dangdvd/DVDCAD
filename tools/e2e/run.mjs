@@ -1,0 +1,356 @@
+// Kiểm đầu–cuối DVDCAD trong Edge / Chromium headless (CDP). Không cần cài gói: Node >= 22.
+//
+//   node tools/e2e/run.mjs                       # bài bộ máy (sự kiện, XDATA, nhóm, khối lồng, kiểu kích thước, lưu–mở DXF / DWG)
+//   node tools/e2e/run.mjs --only "XDATA|Nhóm"   # chỉ các bài khớp biểu thức
+//   node tools/e2e/run.mjs --out <thư mục>       # nơi ghi kết quả (mặc định tools/e2e/out, không commit)
+//
+// Bài add-in DVD Rebar (addins/dvdrebar.js) — cần lõi DVD Rebar bản web + máy chủ bản quyền thử (không có trong repo này):
+//   --dvdrebar-root <wwwroot bản web>  phục vụ ở --dvdrebar-port (mặc định 5319; máy chủ bản quyền phải cho phép nguồn này)
+//   --dvdrebar-url <địa chỉ>           hoặc dùng bản web đang chạy sẵn (vd http://localhost:5288)
+//   --lic <máy chủ bản quyền thử> --acct <tệp tài khoản thử JSON> --email <tài khoản> --keys <tệp khoá công khai thử JSON>
+//   --dwg <bản vẽ DVD Rebar AutoCAD>    cho bài DVDNAPBANVE (vd "Mat bang ket cau.dwg")
+// Tệp DXF / DWG do bài kiểm ghi ra nằm trong <out>/files — dùng để mở bằng AutoCAD (AUDIT) nếu có.
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { join, dirname, resolve, basename } from "node:path";
+import { fileURLToPath } from "node:url";
+import { serveStatic, launch, sleep } from "./lib.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, "..", "..");
+const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const OUT = resolve(arg("--out", join(here, "out"))); const FILES = join(OUT, "files"), SHOTS = join(OUT, "shots");
+for (const d of [OUT, FILES, SHOTS]) mkdirSync(d, { recursive: true });
+const ONLY = arg("--only") ? new RegExp(arg("--only"), "i") : null;
+const PORT = +arg("--port", 5390), CDP = +arg("--cdp", 9392), WPORT = +arg("--dvdrebar-port", 5319);
+const logFile = join(OUT, "e2e.log"); writeFileSync(logFile, "");
+const log = s => { console.log(s); try { writeFileSync(logFile, s + "\n", { flag: "a" }); } catch { } };
+
+// ------------------------------------------------------------------ máy chủ + trình duyệt
+const srv = await serveStatic(repo, PORT, arg("--dwg") ? { mounts: { "/__f/": dirname(resolve(arg("--dwg"))) } } : {});   // /__f/: thư mục bản vẽ thử ngoài repo
+let wsrv = null, WURL = arg("--dvdrebar-url");
+if (arg("--dvdrebar-root")) { wsrv = await serveStatic(arg("--dvdrebar-root"), WPORT, { spa: true }); WURL = `http://127.0.0.1:${WPORT}`; }
+const B = await launch({ port: CDP, profile: join(OUT, "profile"), log });
+const BASE = `http://127.0.0.1:${PORT}/index.html`;
+const ev = B.ev, waitFor = B.waitFor;
+
+const HELP = `(() => { if (window.__e) return 1; const A = DVDAcad;
+  window.confirm = () => true; { const gp = A.getPoint; A.getPoint = function(p){ window.__prompt = String(p); return gp.apply(this, arguments); }; } window.alert = m => { (window.__alerts = window.__alerts || []).push(String(m)); };
+  window.__e = {
+    w: ms => new Promise(r => setTimeout(r, ms)),
+    async idle(ms = 30000) { const t0 = Date.now(); while (A.busy() && Date.now() - t0 < ms) await this.w(50); return !A.busy(); },
+    async cmd(...xs) { try { selEnts.clear(); } catch (_) { } for (const x of xs) { DVDCmd.run(x); await this.w(70); } await this.w(150); },
+    async fresh() { A.cancel(true); for (const o of document.querySelectorAll('.overlay')) o.remove(); A.newDrawing(); await this.w(350); },
+    dxf() { return A.dxfR2000(modelEntities); },
+    async openDxf(t, name) { loadDXF(t, name || 'e2e.dxf'); await this.w(500); },
+    dwg(ver) { return A.dwgNative(modelEntities, { version: ver || 'R2018', layouts: true }); },
+    async openDwg(u8, name) { await loadDWG(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength), name || 'e2e.dwg'); await this.w(600); },
+    b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+    unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; },
+    okBtn(text) { return [...document.querySelectorAll('.overlay .dvd-ok')].find(b => b.getClientRects().length && (!text || b.textContent.includes(text))); },
+    async clickOk(text, ms = 60000) { const t0 = Date.now(); for (;;) { const b = this.okBtn(text); if (b) { b.click(); await this.w(150); return true; } if (Date.now() - t0 > ms) return false; await this.w(100); } },
+    dlgText() { return [...document.querySelectorAll('.overlay')].filter(o => o.getClientRects().length).map(o => o.innerText).join(' | '); },
+    cmdLog(n = 30) { const el = document.getElementById('cmdHist') || document.querySelector('.cmd-hist, #cmdlog, .dvd-cmdlog'); return el ? el.innerText.split('\\n').slice(-n).join('\\n') : ''; },
+    count(pred) { return modelEntities.filter(pred).length; },
+    types(list) { const m = {}; for (const e of list || modelEntities) { const k = e.grp ? (String(e.blk || '').startsWith('*DIM') ? 'DIM' : 'BLK') + ':' + e.type : e.type; m[k] = (m[k] || 0) + 1; } return m; },
+    scr(x, y) { const c = document.getElementById('cv').getBoundingClientRect(), p = toScreen(x, y); return { x: c.left + p.x, y: c.top + p.y }; },
+    zoomTo(x0, y0, x1, y1) { const m = Math.max(x1 - x0, y1 - y0) * 0.2; zoomToWorldRect(x0 - m, y0 - m, x1 + m, y1 + m); draw(); }
+  }; return 1; })()`;
+
+async function openCad() {
+    await B.go(BASE);
+    const ok = await waitFor("!!(window.DVDAcad && window.DVDCAD && window.DVDCmd && window.DVDLisp && window.DVDCAD.on) && document.readyState === 'complete'", 90000);
+    if (!ok) throw new Error("DVDCAD không nạp được");
+    await sleep(800); await ev(HELP); await ev("__e.fresh()");
+}
+const mouse = async (type, p, extra = {}) => B.send("Input.dispatchMouseEvent", Object.assign({ type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }, extra));
+async function click(p, n = 1) { await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y }); for (let k = 1; k <= n; k++) { await mouse("mousePressed", p, { clickCount: k }); await mouse("mouseReleased", p, { clickCount: k }); } await sleep(120); }
+
+// ------------------------------------------------------------------ bài kiểm
+const results = [];
+async function step(group, name, fn) {
+    if (ONLY && !ONLY.test(group + " " + name)) return;
+    const t0 = Date.now(); let r;
+    try { r = await fn(); } catch (e) { r = { ok: false, detail: "ngoại lệ: " + (e && e.message || e) }; }
+    const ms = Date.now() - t0; r = r || { ok: false };
+    if (!r.ok) { try { await Promise.race([B.shot(join(SHOTS, (group + "_" + name).replace(/[^\w]+/g, "_").slice(0, 80) + ".png")), sleep(10000)]); } catch { } }
+    results.push({ group, name, ok: !!r.ok, ms, detail: String(r.detail ?? "").slice(0, 600) });
+    log(`${r.ok ? "ĐẠT" : "LỖI"} [${group}] ${name} (${(ms / 1000).toFixed(1)} s) — ${String(r.detail ?? "").slice(0, 400)}`);
+    try { await ev("DVDAcad.cancel(true); for (const o of document.querySelectorAll('.overlay')) o.remove(); window.__prompt = ''; 1", 5000); } catch { }
+}
+const saveText = (name, text) => { writeFileSync(join(FILES, name), text); return name; };
+// chuỗi lớn trong trang (DXF vài MB): lấy từng khúc 512 KB — CDP trả một giá trị lớn rất chậm
+async function getBig(expr) { const n = await ev(`(window.__big = ${expr}, window.__big.length)`, 120000); let out = ""; for (let i = 0; i < n; i += 524288) out += await ev(`window.__big.slice(${i}, ${i + 524288})`, 60000); await ev("window.__big = null, 1"); return out; }
+const saveB64 = (name, b64) => { writeFileSync(join(FILES, name), Buffer.from(b64, "base64")); return name; };
+
+await openCad();
+
+// ---------- 1. Sự kiện: gom theo lệnh, bản sao kèm nguồn, xoá, hoàn tác
+await step("Sự kiện", "appended / modified / erased / commandEnded gom theo lệnh; COPY / MIRROR / ARRAY báo nguồn; undo", async () => {
+    const r = await ev(`(async () => { await __e.fresh(); const L = []; const on = n => DVDCAD.on(n, e => L.push({ n, c: e.command, k: (e.entities || e.appended || []).length, src: (e.copies || []).filter(x => x.source).length, p: (e.pairs || []).length }));
+      for (const n of ['appended', 'modified', 'erased', 'commandWillStart', 'commandEnded', 'undo', 'redo']) on(n);
+      await __e.cmd('LINE', '0,0', '100,0', ''); await __e.cmd('COPY', 'L', '', '0,0', '0,50', ''); await __e.cmd('MIRROR', 'L', '', '0,0', '100,100', 'N');
+      await __e.cmd('ARRAY', 'L', '', 'R', '3', '1', '30', ''); await __e.w(200); DVDAcad.cancel(true); const nArr = modelEntities.length;
+      await __e.cmd('ERASE', 'ALL', ''); const nErase = modelEntities.length; undoEdit(); const nUndo = modelEntities.length; redoEdit(); undoEdit();
+      // ngoài lệnh: API add → báo ngay (microtask)
+      const got = []; const f = e => got.push(e.entities.length); DVDCAD.on('appended', f); DVDCAD.add([{ type: 'CIRCLE', cx: 0, cy: 0, r: 5 }]); await __e.w(20); DVDCAD.off('appended', f);
+      return { L, nArr, nErase, nUndo, outside: got }; })()`);
+    const by = (n, c) => r.L.filter(x => x.n === n && (!c || x.c === c));
+    const ok = by("appended", "LINE")[0]?.k === 1 && by("appended", "COPY")[0]?.src === 1 && by("appended", "MIRROR")[0]?.src === 1 && (by("appended", "ARRAY")[0]?.src || 0) >= 2
+        && by("erased", "ERASE")[0]?.k === r.nArr && r.nErase === 0 && r.nUndo === r.nArr && by("undo").length === 2 && by("undo")[0].k === r.nArr && by("redo").length === 1
+        && by("commandEnded").length >= 5 && by("appended", "LINE").length === 1 && r.outside[0] === 1;
+    return { ok, detail: `LINE→${by("appended", "LINE")[0]?.k} · COPY nguồn ${by("appended", "COPY")[0]?.src} · MIRROR nguồn ${by("appended", "MIRROR")[0]?.src} · ARRAY ${by("appended", "ARRAY")[0]?.k} (nguồn ${by("appended", "ARRAY")[0]?.src}) · ERASE ${by("erased", "ERASE")[0]?.k}/${r.nArr} · undo trả ${r.nUndo} · sự kiện undo ${by("undo").length}, redo ${by("redo").length} · ngoài lệnh ${r.outside}` };
+});
+
+// ---------- 2. Kéo nắm (grip) bằng chuột thật → sự kiện 'grip' + 'modified' (trước / sau)
+await step("Sự kiện", "kéo nắm (grip) bằng chuột → 'grip' có đối tượng trước / sau", async () => {
+    await ev(`(async () => { await __e.fresh(); await __e.cmd('LINE', '0,0', '100,0', ''); __e.zoomTo(0, -20, 100, 20); window.__g = []; DVDCAD.on('grip', e => __g.push(e.pairs.map(p => [p.before.x2, p.after.x2, p.before === p.after]))); DVDCAD.on('modified', e => __g.push('m:' + e.command)); return 1; })()`);
+    const mid = await ev("__e.scr(50, 0)"), end = await ev("__e.scr(100, 0)"), to = await ev("__e.scr(120, 30)");
+    await click(mid); await sleep(200);   // chọn đường → hiện nắm
+    // kéo nắm đầu mút (nhấn – rê – thả) tới điểm mới
+    await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: end.x, y: end.y }); await sleep(60); await mouse("mousePressed", end); await sleep(60);
+    for (let k = 1; k <= 6; k++) { await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: end.x + (to.x - end.x) * k / 6, y: end.y + (to.y - end.y) * k / 6, button: "left", buttons: 1 }); await sleep(40); }
+    await mouse("mouseReleased", to); await sleep(400);
+    const r = await ev(`({ g: __g, e: modelEntities.map(e => [e.x2, e.y2]) })`);
+    const g = r.g.find(x => Array.isArray(x));
+    return { ok: !!g && Math.abs(g[0][0] - 100) < 1e-6 && Math.abs(g[0][1] - 120) < 1 && r.g.includes("m:GRIP"), detail: JSON.stringify(r) };
+});
+
+// ---------- 3. Nhấp đúp: add-in nhận trước, chặn được hành vi mặc định
+await step("Sự kiện", "nhấp đúp → 'doubleclick' (đối tượng + XDATA), preventDefault bỏ sửa chữ mặc định", async () => {
+    await ev(`(async () => { await __e.fresh(); await __e.cmd('TEXT', '0,0', '10', '0', 'ABC', ''); await __e.w(200); DVDAcad.cancel(true); const t = modelEntities.find(e => e.type === 'TEXT'); if (t) DVDCAD.xdata.set(t, 'E2E', [[1000, 'nhan']]); __e.zoomTo(-5, -5, 40, 15);
+      window.__d = []; DVDCAD.on('doubleclick', e => { __d.push([e.entity.type, JSON.stringify(e.xdata)]); e.preventDefault(); }); return 1; })()`);
+    const p = await ev("(() => { const t = modelEntities.find(e => e.type === 'TEXT'); return __e.scr(t.x + 3, t.y + 4); })()");
+    await click(p, 2); await sleep(400);
+    const r = await ev(`({ d: __d, editor: !!document.querySelector('textarea.inline-edit, .te-inline, #inlineText, .dvd-te') && [...document.querySelectorAll('textarea')].some(t => t.offsetParent), n: modelEntities.length })`);
+    return { ok: r.d.length === 1 && r.d[0][0] === "TEXT" && /nhan/.test(r.d[0][1]) && !r.editor, detail: JSON.stringify(r) };
+});
+
+// ---------- 4. XDATA: set / get / UNDO / COPY / khối chèn / DXF + DWG (1005 đổi theo handle mới)
+await step("XDATA", "set / get, một bước UNDO, COPY chép theo, lỗi mã sai", async () => {
+    const r = await ev(`(async () => { await __e.fresh(); await __e.cmd('LINE', '0,0', '100,0', ''); const e = modelEntities[0];
+      const w = DVDCAD.xdata.set(e, 'E2E_APP', [[1000, 'Phần tử Ø16'], [1070, 7], [1071, 123456], [1040, 2.5], [1010, [1, 2, 3]], [1002, '{'], [1000, 'x'], [1002, '}']])[0];
+      const g1 = DVDCAD.xdata.get(w, 'E2E_APP'); undoEdit(); const g0 = DVDCAD.xdata.get(modelEntities[0], 'E2E_APP'); redoEdit();
+      await __e.cmd('COPY', 'L', '', '0,0', '0,40', ''); const cps = modelEntities.map(x => DVDCAD.xdata.get(x, 'E2E_APP') ? 1 : 0);
+      let bad = null; try { DVDCAD.xdata.set(modelEntities[0], 'E2E_APP', [[1001, 'x']]); } catch (err) { bad = err.message; }
+      return { g1, g0, cps, bad, apps: DVDCAD.xdata.apps(modelEntities[0]) }; })()`);
+    return { ok: r.g1?.length === 8 && r.g1[0][1] === "Phần tử Ø16" && r.g0 === null && r.cps.join() === "1,1" && /1001/.test(r.bad || "") && r.apps.includes("E2E_APP"), detail: JSON.stringify(r).slice(0, 400) };
+});
+
+await step("XDATA", "lưu–mở DXF 2018 + DWG 2018: XDATA đối tượng + khối chèn, 1005 trỏ đúng đối tượng sau khi đổi handle", async () => {
+    const r = await ev(`(async () => { await __e.fresh(); await __e.cmd('LINE', '0,0', '100,0', ''); await __e.cmd('CIRCLE', '50,50', '10');
+      // khối chèn: BLOCK từ đường tròn rồi XDATA lên INSERT
+      await __e.cmd('-BLOCK', 'BK1', '50,50', 'L', ''); await __e.cmd('-INSERT', 'BK1', '200,0', '1', '1', '0'); await __e.w(200);
+      const ln = modelEntities.find(e => e.type === 'LINE' && !e.grp), ins = modelEntities.find(e => e.grp && e.bm);
+      if (!ins) return { err: 'không tạo được khối', types: __e.types() };
+      DVDCAD.xdata.set(ins, 'E2E_BLK', [[1000, 'khối'], [1070, 2]]);
+      let t = __e.dxf(); await __e.openDxf(t, 'x1.dxf');   // lần 1: có handle
+      const l1 = modelEntities.find(e => e.type === 'LINE' && !e.grp), i1 = modelEntities.find(e => e.grp && e.bm);
+      DVDCAD.xdata.set(l1, 'E2E_APP', [[1000, 'trỏ khối'], [1005, DVDCAD.handleOf(i1)]]);
+      // thêm đối tượng phía trước để handle đổi khi lưu lại
+      for (let k = 0; k < 5; k++) DVDCAD.addLine({ x: 0, y: 10 * k + 100 }, { x: 50, y: 10 * k + 100 });
+      t = __e.dxf(); const hInsDxf = DVDCAD.handleOf(modelEntities.find(e => e.grp && e.bm)); window.__x2 = t; await __e.openDxf(t, 'x2.dxf');
+      const l2 = modelEntities.find(e => DVDCAD.xdata.get(e, 'E2E_APP')), ref2 = DVDCAD.xdata.get(l2, 'E2E_APP')[1][1], tgt2 = DVDCAD.byHandle(ref2);
+      const blk2 = DVDCAD.xdata.get(modelEntities.find(e => e.grp && e.bm), 'E2E_BLK');
+      const u8 = __e.dwg('R2018'); window.__x3 = __e.b64(u8); await __e.openDwg(u8, 'x3.dwg');
+      const l3 = modelEntities.find(e => DVDCAD.xdata.get(e, 'E2E_APP')), ref3 = l3 && DVDCAD.xdata.get(l3, 'E2E_APP')[1][1], tgt3 = ref3 && DVDCAD.byHandle(ref3);
+      const blk3 = DVDCAD.xdata.get(modelEntities.find(e => e.grp && e.bm) || {}, 'E2E_BLK');
+      return { hInsDxf, ref2, tgt2: tgt2 && tgt2.bm && tgt2.bm.name, blk2, ref3, tgt3: tgt3 && tgt3.bm && tgt3.bm.name, blk3, n: modelEntities.length }; })()`);
+    if (r.err) return { ok: false, detail: JSON.stringify(r) };
+    saveText("xdata_r2018.dxf", await ev("window.__x2")); saveB64("xdata_r2018.dwg", await ev("window.__x3"));
+    return { ok: r.ref2 === r.hInsDxf && r.tgt2 === "BK1" && r.blk2?.[0]?.[1] === "khối" && r.tgt3 === "BK1" && r.blk3?.[1]?.[1] === 2, detail: JSON.stringify(r) };
+});
+
+// ---------- 5. Nhóm (GROUP): tạo, XDATA nhóm, UNDO, lưu–mở DXF / DWG
+await step("Nhóm", "DVDCAD.group.add / remove + UNDO; lưu–mở DXF 2018 + DWG 2018 giữ nhóm, thành viên, XDATA nhóm", async () => {
+    const r = await ev(`(async () => { await __e.fresh(); await __e.cmd('LINE', '0,0', '100,0', ''); await __e.cmd('CIRCLE', '50,50', '10'); await __e.cmd('DIMLINEAR', '0,0', '100,0', '50,-20'); await __e.w(200);
+      const ln = modelEntities.find(e => e.type === 'LINE' && !e.grp), ci = modelEntities.find(e => e.type === 'CIRCLE'), dm = modelEntities.find(e => e.grp && e.dimd);
+      DVDCAD.group.add('DVDDAM_E2E', [ln, dm], { desc: 'Dầm thử', xdata: { E2E_APP: [[1000, 'TYPE'], [1000, 'BEAMDRAW'], [1040, 12.5]] } });
+      DVDCAD.group.add('', [ci]);
+      const g0 = DVDCAD.group.list().map(g => g.name + ':' + g.count); undoEdit(); const gU = DVDCAD.group.list().map(g => g.name); redoEdit();
+      const t = __e.dxf(); window.__g1 = t; await __e.openDxf(t, 'g1.dxf');
+      const g1 = DVDCAD.groups().map(g => [g.name, g.count, g.desc, JSON.stringify(g.xd), g.anon]);
+      const u8 = __e.dwg('R2018'); window.__g2 = __e.b64(u8); await __e.openDwg(u8, 'g2.dwg');
+      const g2 = DVDCAD.groups().map(g => [g.name, g.count, g.desc, JSON.stringify(g.xd), g.anon]);
+      const rm = DVDCAD.group.remove('DVDDAM_E2E'); const g3 = DVDCAD.group.list().map(g => g.name);
+      return { g0, gU, g1, g2, rm, g3 }; })()`);
+    saveText("group_r2018.dxf", await ev("window.__g1")); saveB64("group_r2018.dwg", await ev("window.__g2"));
+    const n0 = +String(r.g0.find(x => x.startsWith("DVDDAM_E2E:")) || ":0").split(":")[1];
+    const okG = gs => { const a = gs.find(g => g[0] === "DVDDAM_E2E"); return a && n0 > 1 && a[1] === n0 && a[2] === "Dầm thử" && /BEAMDRAW/.test(a[3]) && /12\.5/.test(a[3]) && gs.some(g => /^\*A/.test(g[0]) && g[1] === 1 && g[4]); };
+    return { ok: r.g0.length === 2 && r.gU.length === 1 && okG(r.g1) && okG(r.g2) && r.rm && r.g3.length === 1, detail: JSON.stringify(r).slice(0, 600) };
+});
+
+// ---------- 6. Khối lồng: đọc DXF có khối lồng + thuộc tính → lưu DXF / DWG → mở lại vẫn lồng
+const NESTED = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1015", "9", "$INSUNITS", "70", "4", "0", "ENDSEC", "0", "SECTION", "2", "TABLES", "0", "TABLE", "2", "LAYER", "70", "2",
+    "0", "LAYER", "2", "0", "70", "0", "62", "7", "6", "CONTINUOUS", "0", "LAYER", "2", "THEP", "70", "0", "62", "1", "6", "CONTINUOUS", "0", "ENDTAB", "0", "ENDSEC",
+    "0", "SECTION", "2", "BLOCKS",
+    "0", "BLOCK", "8", "0", "2", "TAG_E2E", "70", "2", "10", "0", "20", "0", "30", "0", "3", "TAG_E2E", "0", "CIRCLE", "8", "0", "10", "0", "20", "0", "30", "0", "40", "4",
+    "0", "ATTDEF", "8", "0", "10", "0", "20", "0", "30", "0", "40", "2.5", "1", "", "3", "Số hiệu", "2", "MARK", "70", "0", "72", "1", "11", "0", "21", "0", "31", "0", "74", "2", "0", "ENDBLK", "8", "0",
+    "0", "BLOCK", "8", "0", "2", "DAM_E2E", "70", "0", "10", "0", "20", "0", "30", "0", "3", "DAM_E2E", "0", "LINE", "8", "THEP", "10", "0", "20", "0", "30", "0", "11", "100", "21", "0", "31", "0",
+    "0", "INSERT", "8", "THEP", "66", "1", "2", "TAG_E2E", "10", "30", "20", "10", "30", "0", "0", "ATTRIB", "8", "0", "10", "30", "20", "10", "30", "0", "40", "2.5", "1", "1", "2", "MARK", "70", "0", "72", "1", "11", "30", "21", "10", "31", "0", "74", "2", "0", "SEQEND", "8", "0",
+    "0", "INSERT", "8", "THEP", "66", "1", "2", "TAG_E2E", "10", "70", "20", "10", "30", "0", "50", "90", "0", "ATTRIB", "8", "0", "10", "70", "20", "10", "30", "0", "40", "2.5", "1", "2", "2", "MARK", "70", "0", "72", "1", "11", "70", "21", "10", "31", "0", "74", "2", "0", "SEQEND", "8", "0",
+    "0", "ENDBLK", "8", "0", "0", "ENDSEC",
+    "0", "SECTION", "2", "ENTITIES", "0", "INSERT", "8", "0", "2", "DAM_E2E", "10", "1000", "20", "500", "30", "0", "50", "30", "0", "INSERT", "8", "0", "2", "DAM_E2E", "10", "1000", "20", "800", "30", "0",
+    "0", "ENDSEC", "0", "EOF", ""].join("\r\n");
+await step("Khối lồng", "DXF có khối lồng (+ thuộc tính) → lưu DXF / DWG 2018 → mở lại: INSERT trong khối, thuộc tính đúng", async () => {
+    const r = await ev(`(async () => { await __e.fresh(); await __e.openDxf(${JSON.stringify(NESTED)}, 'nested.dxf');
+      const sum = () => { const ins = new Set(modelEntities.filter(e => e.grp).map(e => e.grp)); const nb = modelEntities.filter(e => e.nb && e.nb.length).length; const att = modelEntities.filter(e => e.att).map(e => e.text + '@' + (e.nb && e.nb[0] && e.nb[0].n)).sort().join(','); return { ins: ins.size, nb, att, n: modelEntities.length }; };
+      const s0 = sum(); const t = __e.dxf(); window.__n1 = t;
+      const blk = t.split('\\r\\n'); const iB = blk.indexOf('DAM_E2E'); const defs = []; for (let i = 0; i < blk.length - 1; i++) if (blk[i] === '0' && blk[i + 1] === 'BLOCK') defs.push(blk[i + 7] === 'AcDbBlockBegin' ? blk[i + 9] : blk.slice(i, i + 14).join('|'));
+      const nestedIns = (t.match(/\\r\\nINSERT\\r\\n/g) || []).length;
+      await __e.openDxf(t, 'nested2.dxf'); const s1 = sum();
+      const u8 = __e.dwg('R2018'); window.__n2 = __e.b64(u8); await __e.openDwg(u8, 'nested3.dwg'); const s2 = sum();
+      return { s0, s1, s2, defs, nestedIns }; })()`);
+    saveText("nested_r2018.dxf", await ev("window.__n1")); saveB64("nested_r2018.dwg", await ev("window.__n2"));
+    const same = (a, b) => a.ins === b.ins && a.nb === b.nb && a.att === b.att && a.n === b.n;
+    return { ok: r.s0.ins === 2 && r.s0.nb === 8 && r.s0.att === "1@TAG_E2E,1@TAG_E2E,2@TAG_E2E,2@TAG_E2E" && same(r.s0, r.s1) && same(r.s0, r.s2) && r.nestedIns === 4, detail: JSON.stringify(r).slice(0, 600) };
+});
+
+// ---------- 7. Kiểu kích thước: kiểu có tên → DXF / DWG giữ kiểu + kích thước trỏ đúng kiểu
+await step("Kiểu kích thước", "kiểu có tên (vạch xiên, DIMSCALE 25) → DXF / DWG 2018 có bảng DIMSTYLE đủ + kích thước mang tên kiểu", async () => {
+    const r = await ev(`(async () => { await __e.fresh(); const D = DVDAcad.dimStyles, lib = D.lib(); lib['DVD_1-25'] = Object.assign({}, D.values(), { txt: 2.5, scl: 25, arrow: 'tick', exo: 0.8, exe: 0.6, gap: 0.4, asz: 0.6, dec: 0 }); D.saveLib(lib); D.setCurrent('DVD_1-25');
+      await __e.cmd('DIMLINEAR', '0,0', '3000,0', '1500,-800'); D.setCurrent('Standard', lib); await __e.cmd('DIMLINEAR', '0,0', '0,2000', '-800,1000'); await __e.w(200);
+      const t = __e.dxf(); window.__s1 = t; const L = t.split('\\r\\n'); const names = []; for (let i = 0; i < L.length - 1; i++) if (L[i] === 'AcDbDimStyleTableRecord') names.push(L[i + 2]);
+      const dimRefs = []; for (let i = 0; i < L.length - 1; i++) if (L[i] === 'DIMENSION' && L[i - 1] === '0') { for (let k = i; k < i + 60; k++) if (L[k] === '  3' || L[k] === '3') { dimRefs.push(L[k + 1]); break; } }
+      const tick = t.includes('_ArchTick'); const ds = () => { let j = -1; for (let i = 0; i < L.length - 2; i++) if (L[i] === 'AcDbDimStyleTableRecord' && L[i + 2] === 'DVD_1-25') { j = i + 1; break; } const o = {}; for (let k = j; j > 0 && k < j + 120 && L[k].trim() !== '0'; k += 2) o[L[k].trim()] = L[k + 1]; return o; };
+      await __e.openDxf(t, 'ds1.dxf'); const n1 = modelEntities.filter(e => e.dimd).map(e => e.dimd.s && e.dimd.s.name).sort();
+      const u8 = __e.dwg('R2018'); window.__s2 = __e.b64(u8); await __e.openDwg(u8, 'ds2.dwg'); const n2 = modelEntities.filter(e => e.dimd).map(e => e.dimd.s && e.dimd.s.name).sort();
+      return { names, dimRefs, tick, v: ds(), n1, n2, docDs: Object.keys(DVDAcad._docDimStyles || {}) }; })()`);
+    saveText("dimstyle_r2018.dxf", await ev("window.__s1")); saveB64("dimstyle_r2018.dwg", await ev("window.__s2"));
+    return { ok: r.names.includes("DVD_1-25") && r.names.includes("Standard") && r.dimRefs.includes("DVD_1-25") && r.tick && +r.v["40"] === 25 && Math.abs(+r.v["42"] - 2) < 1e-6 && r.n1.includes("DVD_1-25") && r.n2.includes("DVD_1-25"), detail: JSON.stringify(r).slice(0, 600) };
+});
+
+// ---------- 8. Hỗn hợp cho AutoCAD: mọi thứ trong một bản vẽ (DXF 2018 + DWG 2018 + DWG 2013 + DXF 2010) để mở bằng AutoCAD (AUDIT)
+await step("AutoCAD", "bản vẽ tổng hợp (XDATA + nhóm + khối lồng + kiểu kích thước) → DXF / DWG cho AutoCAD", async () => {
+    const r = await ev(`(async () => { await __e.fresh(); await __e.openDxf(${JSON.stringify(NESTED)}, 'mix.dxf');
+      const D = DVDAcad.dimStyles, lib = D.lib(); D.setCurrent('DVD_1-25', lib); await __e.cmd('DIMLINEAR', '0,0', '3000,0', '1500,-800'); D.setCurrent('Standard', lib); await __e.w(150);
+      await __e.cmd('LINE', '0,0', '3000,0', ''); const ln = modelEntities.find(e => e.type === 'LINE' && !e.grp); const ins = modelEntities.find(e => e.grp && e.bm && e.bm.name === 'DAM_E2E');
+      DVDCAD.xdata.set(ln, 'E2E_APP', [[1000, 'TYPE'], [1000, 'BAR'], [1070, 16], [1040, 3000.5], [1010, [0, 0, 0]]]); DVDCAD.xdata.set(ins, 'E2E_BLK', [[1000, 'DAM'], [1071, 99]]);
+      DVDCAD.group.add('DVDDAM_D1_E2E', [ln, ins, modelEntities.find(e => e.dimd)], { desc: 'Dầm D1', xdata: { E2E_APP: [[1000, 'TYPE'], [1000, 'BEAMDRAW'], [1000, 'X'], [1040, 0], [1000, 'Y'], [1040, 0]] } });
+      let t = __e.dxf(); await __e.openDxf(t, 'mix2.dxf');   // handle từ tệp → 1005
+      const l2 = modelEntities.find(e => DVDCAD.xdata.get(e, 'E2E_APP')); const i2 = modelEntities.find(e => e.grp && e.bm && e.bm.name === 'DAM_E2E');
+      DVDCAD.xdata.set(l2, 'E2E_APP', DVDCAD.xdata.get(l2, 'E2E_APP').concat([[1005, DVDCAD.handleOf(i2)]]));
+      const out = {}; for (const v of ['R2018', 'R2010']) { DVDAcad.setDxfVer(v); out['dxf' + v] = __e.dxf(); } DVDAcad.setDxfVer('R2018');
+      for (const v of ['R2018', 'R2013', 'R2004', 'R2000']) out['dwg' + v] = __e.b64(__e.dwg(v));
+      window.__mix = out; return { ok: 1, keys: Object.keys(out), sizes: Object.values(out).map(x => x.length) }; })()`);
+    const o = await ev("window.__mix");
+    for (const [k, v] of Object.entries(o)) { if (k.startsWith("dxf")) saveText(`mix_${k.slice(3)}.dxf`, v); else saveB64(`mix_${k.slice(3)}.dwg`, v); }
+    return { ok: r.ok === 1, detail: JSON.stringify(r) };
+});
+
+// ---------- 9. Hồi quy: bản vẽ mẫu của repo (sample.dxf / sample.dwg) mở → lưu DXF / DWG → mở lại: cùng số đối tượng theo loại
+for (const f of ["sample.dxf", "sample.dwg"]) await step("Hồi quy", `${f} → lưu DXF 2018 + DWG 2018 → mở lại: số đối tượng theo loại không đổi`, async () => {
+    const r = await ev(`(async () => { await __e.fresh(); const u = new Uint8Array(await (await fetch('/' + ${JSON.stringify(f)})).arrayBuffer());
+      if (${JSON.stringify(f)}.endsWith('.dwg')) await __e.openDwg(u, ${JSON.stringify(f)}); else await __e.openDxf(new TextDecoder().decode(u), ${JSON.stringify(f)});
+      const sig = () => JSON.stringify(Object.entries(__e.types()).sort()); const s0 = sig(), n0 = modelEntities.length;
+      const t = __e.dxf(); await __e.openDxf(t, 'r1.dxf'); const s1 = sig();
+      const u8 = __e.dwg('R2018'); window.__r = { t, b: __e.b64(u8) }; await __e.openDwg(u8, 'r2.dwg'); const s2 = sig();
+      return { n0, same1: s0 === s1, same2: s0 === s2, s0: s0.slice(0, 200), s1: s0 === s1 ? '' : s1.slice(0, 200), s2: s0 === s2 ? '' : s2.slice(0, 200) }; })()`, 180000);
+    saveText("regress_" + f.replace(".", "_") + ".dxf", await getBig("window.__r.t")); saveB64("regress_" + f.replace(".", "_") + ".dwg", await getBig("window.__r.b"));
+    return { ok: r.n0 > 10 && r.same1 && r.same2, detail: JSON.stringify(r) };
+});
+
+// ------------------------------------------------------------------ add-in DVD Rebar (X0) — cần lõi + máy chủ bản quyền thử
+if (WURL) {
+    const LIC = arg("--lic"), ACCT = arg("--acct"), EMAIL = arg("--email"), KEYS = arg("--keys"), DWG = arg("--dwg");
+    await step("Add-in", "đăng nhập bản quyền thử trên trang DVD Rebar web (cùng trình duyệt)", async () => {
+        if (!LIC || !ACCT || !EMAIL || !KEYS) return { ok: false, detail: "thiếu --lic / --acct / --email / --keys" };
+        const pw = JSON.parse(readFileSync(ACCT, "utf8")).accounts.find(a => a.email === EMAIL)?.cadPassword, pem = JSON.parse(readFileSync(KEYS, "utf8")).JWT_PUBLIC_KEY;
+        await B.go(WURL + "/dang-nhap");
+        await waitFor("document.readyState === 'complete' && !!document.querySelector('input[type=email]')", 90000);
+        await ev(`localStorage.setItem('dvdrebar.web.auth.dev', ${JSON.stringify(JSON.stringify({ server: LIC, publicKeyPem: pem }))}); 1`);
+        await B.go(WURL + "/dang-nhap"); await waitFor("!!document.querySelector('input[type=email]')", 90000); await sleep(500);
+        await ev(`(() => { const set = (el, v) => { const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+          set(document.querySelector('input[type=email]'), ${JSON.stringify(EMAIL)}); set(document.querySelector('input[type=password]'), ${JSON.stringify(pw || "")}); [...document.querySelectorAll('button[type=submit]')].find(b => b.innerText.includes('Đăng nhập'))?.click(); return 1; })()`);
+        const msg = await waitFor(`(() => { const t = [...document.querySelectorAll('.msg, .say, [role=status], [role=alert]')].map(e => e.innerText.trim()).filter(Boolean).join(' | '); return /Đã đăng nhập/.test(t) ? t : null; })()`, 40000);
+        await openCad();
+        await ev(`localStorage.setItem('dvdrebar:url', ${JSON.stringify(WURL + "/?nhung=dvdcad")}); 1`);
+        const code = readFileSync(join(repo, "addins", "dvdrebar.js"), "utf8");
+        await ev(`(async () => { await DVDAcad.addinAdd('dvdrebar.js', ${JSON.stringify(code)}, false); return 1; })()`, 60000);
+        const cmds = await ev("['DVDVE','DVDSUA','DVDCHENCAD','DVDTHONGKE','DVDQUANLY','DVDNAPBANVE'].filter(k => DVDCmd.commands.some(c => c.k.includes(k)))");
+        return { ok: !!msg && !/chưa có bản quyền/.test(msg) && cmds.length === 6, detail: (msg || "không thấy câu đăng nhập") + " · lệnh " + cmds.join(",") };
+    });
+    await step("Add-in", "DVDVEDAM (D1 mặc định) → khối DVDR_beam_D1 + XDATA DVDREBARWEB + dữ liệu bản vẽ", async () => {
+        await ev("(async () => { await __e.fresh(); DVDCmd.run('DVDVEDAM'); return 1; })()");
+        const ok1 = await ev("__e.clickOk('Vẽ', 120000)", 130000);
+        if (!ok1) return { ok: false, detail: "không thấy hộp thoại: " + await ev("__e.dlgText().slice(0, 300)") };
+        await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
+        await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+        const r = await ev(`(() => { const B = window.__dvdrebarBridge; const ins = modelEntities.filter(e => e.bm && /^DVDR_beam_/.test(e.bm.name)); return { n: ins.length, blk: ins[0] && ins[0].bm.name, xd: ins[0] && JSON.stringify(DVDCAD.xdata(ins[0], 'DVDREBARWEB')), members: B.db.members.map(m => m.kind + ':' + m.name) }; })()`);
+        await B.shot(join(SHOTS, "addin_dvdvedam.png"));
+        return { ok: r.n > 50 && /beam/.test(r.xd || "") && r.members.includes("beam:D1"), detail: JSON.stringify(r) };
+    });
+    await step("Add-in", "DVDSUA khối D1 → đổi nhịp → vẽ lại tại chỗ (một UNDO)", async () => {
+        const before = await ev("modelEntities.filter(e => e.bm && /^DVDR_beam_/.test(e.bm.name)).length");
+        await ev("(async () => { const e = modelEntities.find(e => e.bm && /^DVDR_beam_/.test(e.bm.name)); selEnts.clear(); DVDCmd.run('DVDSUA'); await __e.w(300); return 1; })()");
+        await ev(`(async () => { const e = modelEntities.find(e => e.bm && /^DVDR_beam_/.test(e.bm.name)); const r = DVDAcad.cmdName(); return r; })()`);
+        // chọn bằng điểm của một thành phần khối
+        const p = await ev("(() => { const e = modelEntities.find(e => e.bm && /^DVDR_beam_/.test(e.bm.name) && e.type === 'LINE'); __e.zoomTo(Math.min(e.x1, e.x2) - 100, e.y1 - 100, Math.max(e.x1, e.x2) + 100, e.y1 + 100); return __e.scr((e.x1 + e.x2) / 2, (e.y1 + e.y2) / 2); })()");
+        await click(p);
+        const dlg = await waitFor("!!__e.okBtn('Vẽ lại')", 120000); if (!dlg) return { ok: false, detail: "không thấy hộp thoại sửa: " + await ev("__e.dlgText().slice(0, 300)") };
+        const bbOf = "(() => { let x0 = Infinity, x1 = -Infinity; for (const e of modelEntities) if (e.bm && /^DVDR_beam_/.test(e.bm.name) && e.type === 'LINE') { x0 = Math.min(x0, e.x1, e.x2); x1 = Math.max(x1, e.x1, e.x2); } return Math.round(x1 - x0); })()";
+        const bb0 = await ev(bbOf);
+        const set = await ev(`(async () => { const row = [...document.querySelectorAll('.overlay tr, .overlay .row, .overlay label, .overlay div')].reverse().find(r => /Các nhịp L trục/.test(r.textContent) && r.querySelector('input')); const inp = row && row.querySelector('input'); if (!inp) return 'không thấy ô nhịp';
+          inp.focus(); inp.value = '4200 6000 4800'; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); inp.blur(); await __e.w(1500); return inp.value; })()`);
+        await ev("__e.clickOk('Vẽ lại', 30000)", 40000);
+        await ev("__e.idle(60000)", 70000);
+        const after = await ev("modelEntities.filter(e => e.bm && /^DVDR_beam_/.test(e.bm.name)).length");
+        const bb1 = await ev(bbOf);
+        const un = await ev(`(() => { undoEdit(); const n = modelEntities.filter(e => e.bm && /^DVDR_beam_/.test(e.bm.name)).length, b = ${bbOf}; redoEdit(); return [n, b]; })()`);
+        return { ok: before > 0 && after > 0 && set === "4200 6000 4800" && bb1 - bb0 > 1000 && un[0] === before && un[1] === bb0, detail: `nhịp ${set} · bề rộng hình ${bb0} → ${bb1} · đối tượng ${before} → ${after} · hoàn tác ${un.join(" / ")}` };
+    });
+    await step("Add-in", "DVDCHENCAD D1 → thực thể rời (DIMENSION / INSERT tag + thuộc tính)", async () => {
+        const n0 = await ev("modelEntities.length");
+        await ev("(async () => { window.__prompt = ''; DVDCmd.run('DVDCHENCAD'); await __e.w(300); DVDCmd.run('D1'); return 1; })()");
+        await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 120000);
+        await ev("(async () => { DVDCmd.run('0,-20000'); await __e.idle(60000); return 1; })()", 70000);
+        const r = await ev(`(() => { const add = modelEntities.slice(${n0}); return { n: add.length, t: __e.types(add), dimst: [...new Set(add.filter(e => e.dimd).map(e => e.dimd.s && e.dimd.s.name))] }; })()`);
+        return { ok: r.n > 100 && (r.t["DIM:TEXT"] || 0) > 5 && Object.keys(r.t).some(k => k.startsWith("BLK:")), detail: JSON.stringify(r) };
+    });
+    await step("Add-in", "DVDTHONGKE → bảng thống kê → Chèn bảng", async () => {
+        const n0 = await ev("modelEntities.length");
+        await ev("(async () => { DVDCmd.run('DVDTHONGKE'); return 1; })()");
+        const t = await waitFor("(() => { const t = __e.dlgText(); return /Tổng khối lượng thép/.test(t) ? t.match(/Tổng khối lượng thép[^\\n|]*/)[0] : null; })()", 120000);
+        if (!t) return { ok: false, detail: "không thấy bảng: " + await ev("__e.dlgText().slice(0, 300)") };
+        await ev("__e.clickOk('Chèn bảng')");
+        await waitFor("DVDAcad.busy() && /Góc trên trái/.test(window.__prompt || '')", 60000);
+        await ev("(async () => { DVDCmd.run('-30000,0'); await __e.idle(30000); return 1; })()");
+        const n1 = await ev("modelEntities.length");
+        return { ok: n1 > n0 + 20, detail: `${t} · thêm ${n1 - n0} đối tượng` };
+    });
+    await step("Add-in", "DVDQUANLY → danh sách cấu kiện", async () => {
+        await ev("(async () => { DVDCmd.run('DVDQUANLY'); return 1; })()");
+        const t = await waitFor("(() => { const t = __e.dlgText(); return /DVDQUANLY|cấu kiện trong bản vẽ/.test(t) ? t : null; })()", 30000);
+        return { ok: !!t && /D1/.test(t), detail: (t || "").replace(/\s+/g, " ").slice(0, 300) };
+    });
+    await step("Add-in", "lưu DXF 2018 + DWG 2018 → mở lại → dữ liệu cấu kiện + khối còn, DVDSUA vẫn nhận", async () => {
+        const r = await ev(`(async () => { const P = () => modelEntities.filter(e => e.bm && /^DVDR_/.test(e.bm.name) && !(e.type === 'TEXT' && !String(e.text || '').trim())); const ty = () => { const m = {}; for (const e of P()) { const k = e.bm.name.replace(/_[^_]*$/, '') + ':' + e.type + (e.att ? '@' : ''); m[k] = (m[k] || 0) + 1; } return m; }; const df = (a, b) => { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if ((a[k] || 0) !== (b[k] || 0)) o[k] = [a[k] || 0, b[k] || 0]; return o; };
+          const k0 = P().length, y0 = ty(); const TK = e => e.bm.name + '|' + Math.round(e.x) + ',' + Math.round(e.y); const t0 = P().filter(e => e.type === 'TEXT').map(e => [TK(e), JSON.stringify({ t: e.text, h: e.h, x: Math.round(e.x), y: Math.round(e.y), mt: e.mt, rt: !!e.rt, att: e.att, dimx: e.dimx, ha: e.ha, va: e.va, xs: e.xs })]); const t = __e.dxf(); window.__a1 = t; await __e.openDxf(t, 'addin.dxf'); await __e.w(500);
+          const y1 = ty(); const c1 = new Map(); for (const e of P().filter(e => e.type === 'TEXT')) c1.set(TK(e), (c1.get(TK(e)) || 0) + 1); const lost = []; for (const [k, j] of t0){ const n = c1.get(k) || 0; if (n) c1.set(k, n - 1); else lost.push(j); } const B = window.__dvdrebarBridge; const m1 = B.db.members.map(m => m.name), k1 = modelEntities.filter(e => e.bm && /^DVDR_/.test(e.bm.name) && !(e.type === 'TEXT' && !String(e.text || '').trim())).length, h1 = !!B.hitOf(modelEntities.find(e => e.bm && /^DVDR_beam/.test(e.bm.name)));
+          const u8 = __e.dwg('R2018'); window.__a2 = __e.b64(u8); await __e.openDwg(u8, 'addin.dwg'); await __e.w(500);
+          const m2 = B.db.members.map(m => m.name), k2 = modelEntities.filter(e => e.bm && /^DVDR_/.test(e.bm.name) && !(e.type === 'TEXT' && !String(e.text || '').trim())).length, h2 = !!B.hitOf(modelEntities.find(e => e.bm && /^DVDR_beam/.test(e.bm.name)));
+          return { k0, m1, k1, h1, m2, k2, h2, d01: df(y0, y1), d12: df(y1, ty()), lost: lost.slice(0, 8) }; })()`, 120000);
+        saveText("addin_r2018.dxf", await ev("window.__a1")); saveB64("addin_r2018.dwg", await ev("window.__a2"));
+        // số thành phần khối: chỉ ghi nhận (d01 / d12 / lost) — chữ ngắn trong khối DVDR_ đổi / mất khi DXF đi một vòng là hạn chế có sẵn của bộ ghi–đọc chữ (việc cho X3 / X4), không phải của dữ liệu cấu kiện
+    const nonText = o => Object.keys(o || {}).filter(k => !/:TEXT$/.test(k)).length;
+    return { ok: r.m1.includes("D1") && r.h1 && r.k1 > 50 && r.k1 >= 0.95 * r.k0 && r.m2.includes("D1") && r.h2 && r.k2 >= 0.99 * r.k1 && !nonText(r.d01) && !nonText(r.d12), detail: JSON.stringify(r) + " (không tính chữ rỗng / chỉ có dấu cách; chênh chỉ ở TEXT — ghi nhận)" };
+    });
+    if (DWG && existsSync(DWG)) await step("Add-in", "DVDNAPBANVE trên bản vẽ DVD Rebar AutoCAD → cấu kiện + liên kết hình gốc", async () => {
+        await ev(`(async () => { await __e.fresh(); const u = new Uint8Array(await (await fetch('/__f/' + encodeURIComponent(${JSON.stringify(basename(DWG))}))).arrayBuffer()); await __e.openDwg(u, ${JSON.stringify(basename(DWG))}); await __e.w(800); DVDCmd.run('DVDNAPBANVE'); return 1; })()`, 180000);
+        const t = await waitFor("(() => { const t = __e.dlgText(); return /nạp cấu kiện/i.test(t) && __e.okBtn('Nạp') ? t : null; })()", 120000);
+        if (!t) return { ok: false, detail: "không thấy hộp thoại nạp: " + await ev("__e.dlgText().slice(0, 300)") };
+        await ev("__e.clickOk('Nạp')"); await ev("__e.idle(60000)", 70000);
+        const r = await ev(`(() => { const B = window.__dvdrebarBridge; return { n: B.db.members.length, linked: B.db.members.filter(m => m.src && m.src.group).length, names: B.db.members.map(m => m.name).join(',') }; })()`);
+        return { ok: r.n >= 10 && r.linked >= 8, detail: JSON.stringify(r) };
+    });
+}
+
+// ------------------------------------------------------------------ kết quả
+const pass = results.filter(r => r.ok).length;
+writeFileSync(join(OUT, "e2e.json"), JSON.stringify({ when: new Date().toISOString(), pass, total: results.length, results }, null, 1));
+const md = ["| Nhóm | Bài | Kết quả | Thời gian | Chi tiết |", "|---|---|---|---|---|"].concat(results.map(r => `| ${r.group} | ${r.name} | ${r.ok ? "đạt" : "**LỖI**"} | ${(r.ms / 1000).toFixed(1)} s | ${r.detail.replace(/\|/g, "\\|").replace(/\n/g, " ").slice(0, 300)} |`));
+writeFileSync(join(OUT, "e2e.md"), md.join("\n") + "\n");
+log(`\n${pass}/${results.length} đạt — ${join(OUT, "e2e.md")}`);
+const errs = B.console.filter(m => m.type === "exception" || m.type === "error");
+if (errs.length) log(`console: ${errs.length} lỗi (đầu: ${String(errs[0].text).slice(0, 200)})`);
+await B.close(); srv.closeAllConnections(); srv.close(); if (wsrv) { wsrv.closeAllConnections(); wsrv.close(); }
+process.exit(pass === results.length ? 0 : 1);

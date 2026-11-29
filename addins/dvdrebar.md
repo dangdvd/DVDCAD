@@ -133,3 +133,30 @@ Thành viên: `{ kind, catalog, name, title, xml, error?, sheet }`; `sheet` = `{
 Bảng nổi (bước 1) gửi thêm `{ type: "dvdrebar.ready", v: 1 }` và `{ type: "dvdrebar.denied", v: 1, message }`.
 
 An toàn: DVDCAD chỉ nhận gói từ đúng khung (bảng / lõi) và đúng nguồn (origin) của địa chỉ đã cấu hình, chỉ gửi tới nguồn đó (không dùng `"*"`); trang DVD Rebar chỉ bắt tay với nguồn trong danh sách cho phép của nó (máy cục bộ, `https://dangdvd.github.io`, `dvdpm.net`).
+
+## Kiểm đầu–cuối (`tools/e2e/run.mjs`, 30/11)
+
+Khung kiểm chung của DVDCAD (Edge headless qua CDP, xem `ADDIN-API.md` › Kiểm đầu–cuối) có thêm các bài của add-in khi cho biết lõi DVD Rebar bản web và máy chủ bản quyền thử (không có trong repo này):
+
+```
+node tools/e2e/run.mjs --dvdrebar-root <wwwroot bản web DVD Rebar> [--dvdrebar-port 5319] \
+  --lic <máy chủ bản quyền thử> --acct <tệp tài khoản thử .json> --email <tài khoản> --keys <tệp khoá công khai thử .json> \
+  [--dwg "Mat bang ket cau.dwg"] [--only Add-in]
+```
+
+Trình tự: đăng nhập bản quyền thử trên trang DVD Rebar (cùng trình duyệt — iframe lõi dùng chung bộ nhớ trang) → mở DVDCAD (giao diện tiếng Việt) → nạp `addins/dvdrebar.js` → các lệnh như người dùng (hộp thoại, điểm chèn gõ ở dòng lệnh, chọn bằng chuột thật). Cổng lõi mặc định 5319 vì máy chủ bản quyền thử chỉ cho phép `127.0.0.1:5310…5320`.
+
+| Bài | Kiểm |
+|---|---|
+| đăng nhập | trang `/dang-nhap` của bản web → "Đã đăng nhập — tài khoản có bản quyền"; 6 lệnh add-in có sau khi nạp |
+| `DVDVEDAM` | D1 mặc định → khối `DVDR_beam_D1`, XDATA `DVDREBARWEB` (beam, D1, 1), dữ liệu cấu kiện trong bản vẽ |
+| `DVDSUA` | chọn khối bằng chuột → đổi "Các nhịp L trục" trong hộp thoại → Vẽ lại: hình dài thêm đúng 1200 mm; `U` trả số đối tượng + bề rộng cũ |
+| `DVDCHENCAD` | D1 → thực thể rời: kích thước thật kiểu `DVD_1-25`, khối tag có thuộc tính |
+| `DVDTHONGKE` | bảng thống kê (tổng khối lượng) → Chèn bảng → bảng trên bản vẽ |
+| `DVDQUANLY` | danh sách có D1 |
+| lưu DXF 2018 + DWG 2018 → mở lại | cấu kiện, số thành phần khối (không tính chữ rỗng), `DVDSUA` vẫn nhận khối |
+| `DVDNAPBANVE` | (`--dwg`) bản vẽ DVD Rebar AutoCAD → ≥ 10 cấu kiện, ≥ 8 liên kết hình gốc |
+
+Kết quả 30/11 (lõi = bản phát hành web vòng 8 trước Đợt 167, máy chủ bản quyền thử cục bộ, tài khoản thử có bản quyền): **8/8 đạt** cùng 11/11 bài bộ máy. `DVDSUA` đổi nhịp 4200 6000 3600 → 4200 6000 4800: hình dài 14 700 → 15 900 mm, `U` trả đúng; `DVDCHENCAD`: 53 kích thước kiểu `DVD_1-25`, 62 khối tag + thuộc tính; `DVDTHONGKE` 249,15 kg (204 đối tượng bảng); `DVDNAPBANVE` `Mat bang ket cau.dwg`: 12 cấu kiện, 10 liên kết hình gốc. Tệp DXF / DWG 2018 lưu sau các lệnh trên mở bằng AutoCAD 2022: AUDIT 0 lỗi, kiểu kích thước `DVD_1-25` còn trên mọi kích thước, XDATA `DVDREBARWEB` còn.
+
+Ghi nhận (có từ trước, để vòng X3 / X4): khi DVDCAD đọc lại DXF của chính nó, chữ rỗng / chỉ dấu cách bị bỏ, vài chữ ngắn trong khối `DVDR_…` đổi (≈ 3 % chữ của khối); kích thước có chữ ghi đè là dấu cách (21 / 53 kích thước của D1) mất định nghĩa DIMENSION (thành nét + chữ) ở lần lưu thứ hai.

@@ -1,2 +1,3 @@
 __pycache__/
 tools/i18n/missing.json
+tools/e2e/out/
