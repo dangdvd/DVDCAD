@@ -13,7 +13,8 @@
   const VERSION = '1.0';
   const SAMPLES = [
     { file: 'addins/qs-khoi-luong.js', name: 'QS — khối lượng (JavaScript)', desc: 'TONGDAI: tổng chiều dài theo lớp · TONGDT: tổng diện tích vùng kín · xuất CSV / chèn bảng' },
-    { file: 'addins/lisp-tien-ich.lsp', name: 'Tiện ích AutoLISP mẫu', desc: 'STT: đánh số thứ tự · TL: tổng chiều dài · DTL: đổi lớp theo đối tượng mẫu · KHUNGTEN: vẽ khung bằng (command)' }
+    { file: 'addins/lisp-tien-ich.lsp', name: 'Tiện ích AutoLISP mẫu', desc: 'STT: đánh số thứ tự · TL: tổng chiều dài · DTL: đổi lớp theo đối tượng mẫu · KHUNGTEN: vẽ khung bằng (command)' },
+    { file: 'addins/dvdrebar.js', name: 'DVD Rebar — chèn hình thép (JavaScript)', desc: 'DVDVEDAM / DVDVECOT / DVDVEMONGCOC / DVDVE: hộp thoại thông số → khối DVDR_<loại>_<tên>, dữ liệu lưu trong bản vẽ · DVDSUA: sửa, vẽ lại tại chỗ · DVDTHONGKE: bảng thống kê / CSV · DVDQUANLY · DVDREBAR: bảng DVD Rebar web (đăng nhập bản quyền)' }
   ];
 
   /* ---------------- kho add-in (trên máy) ---------------- */
@@ -276,7 +277,9 @@
         r.querySelectorAll('[data-smp]').forEach(b => b.onclick = async () => { const s = SAMPLES[+b.dataset.smp]; try{ const t = await (await fetch(s.file)).text(); await addFile(baseName(s.file), t, true); render(); }catch(err){ say('Không tải được add-in mẫu: ' + (err.message || err)); } });
       } });
   }
-  plain(['APPLOAD', 'AP', 'ADDINS', 'NAPADDIN'], 'Nạp ứng dụng: add-in AutoLISP (.lsp) / JavaScript (.js), Startup Suite, add-in mẫu', appload);
+  plain(['APPLOAD', 'AP'], 'Nạp ứng dụng: add-in AutoLISP (.lsp) / JavaScript (.js), Startup Suite, add-in mẫu', appload);
+  // ADDINS riêng một lệnh: APPLOAD kiểu AutoCAD (dvd-acad-dlg2.js) đăng ký lại 'APPLOAD' thay cả mục này, nút "Add-in mẫu…" của nó gọi ADDINS
+  plain(['ADDINS', 'NAPADDIN'], 'Add-in mẫu và kho add-in trên máy (nạp / gỡ, Startup Suite)', appload);
 
   /* ---------------- VLISP: bảng gõ thử AutoLISP ---------------- */
   plain(['VLISP', 'VLIDE', 'LISPCONSOLE'], 'Bảng AutoLISP: gõ và chạy mã LISP, nạp thành add-in', () => {

@@ -521,8 +521,11 @@
     function attData(o, s2){ if(R10) o.d.RC(0); if(R18) o.d.RC(1); o.T(s2.get(2, '')); o.d.BS(s2.int(73)); o.d.RC(s2.int(70)); if(R07) o.d.B(0); }
 
     // dữ liệu riêng DVDCAD (XDATA "DVDCAD" từng đối tượng) — DVDCAD đọc lại từ khối DVDCADX1 (bộ đọc DWG trong trình duyệt không đọc được EED R2000)
-    function keepX(r, h){ let on = false, cur = null; const it = [], ux = [];
-      for(const [c, v] of r.g){ if(c === 1001){ const a = String(v).trim(); on = up(a) === 'DVDCAD'; cur = !on && !/^(ACAD|AcDb|AcCm|AcadAnno)/i.test(a) ? [a, []] : null; if(cur) ux.push(cur); continue; } if(on && c >= 1000) it.push([c, v]); else if(cur && c >= 1000) cur[1].push([c, v]); }
+    function keepX(r, h){ let on = false, cur = null; const it = [], ux = [], g = r.g;
+      for(let k = 0; k < g.length; k++){ const [c, v] = g[k]; if(c === 1001){ const a = String(v).trim();
+          // "DVDCAD" mà cặp đầu là 1000 "TYPE" = XDATA của DVD Rebar bản cũ (trùng tên ứng dụng) — giữ như XDATA ứng dụng khác, không lẫn với dữ liệu riêng của DVDCAD
+          const lg = up(a) === 'DVDCAD' && g[k + 1] && g[k + 1][0] === 1000 && String(g[k + 1][1]) === 'TYPE';
+          on = up(a) === 'DVDCAD' && !lg; cur = lg || (!on && !/^(ACAD|AcDb|AcCm|AcadAnno)/i.test(a)) ? [a, []] : null; if(cur) ux.push(cur); continue; } if(on && c >= 1000) it.push([c, v]); else if(cur && c >= 1000) cur[1].push([c, v]); }
       if(ux.length) it.push([1000, 'XD:' + JSON.stringify(ux)]);   // XDATA của ứng dụng / LISP: DVDCAD đọc lại được (bộ đọc DWG trong trình duyệt không đọc EED)
       if(it.length) PRIV[h.toString(16).toUpperCase()] = it; }
     function entity(r, link, att){
@@ -745,12 +748,14 @@
         if(R04) o.d.BL(vps.length);   // R2004+: danh sách khung nhìn của layout
         const av = ref(l.get(331)); o.hd.H(4, lbr); o.hd.H(4, entH.has(av) ? av : 0); o.hd.H(5, 0); o.hd.H(5, 0); for(const v of vps) o.hd.H(4, v); }
       else if(r.type === 'XRECORD'){ const o = obj(T.XRECORD, h); objCommon(o, owner, rx); const s = r.after('AcDbXrecord'); const items = s.g.filter(x => x[0] !== 280);
+        // XRECORD của ứng dụng khác (DVDCAD ghi lại nguyên từ tệp gốc): ký tự điều khiển viết kiểu DXF ^J ^M / "^ " → ký tự thật; XRECORD DVDCAD1 giữ như cũ
+        const own = items.some(x => x[0] === 1 && x[1] === 'DVDCAD1'), raw = s => own ? String(s) : String(s).replace(/\^([\x40-\x5f ])/g, (m, ch) => ch === ' ' ? '^' : String.fromCharCode(ch.charCodeAt(0) - 64));
         const xd = new BW(256); for(let q = 0; q < items.length; q++){ const [c, v] = items[q];
           if((c >= 20 && c <= 39) || (c >= 1020 && c <= 1039)) continue;   // Y / Z đã ghi cùng X
           xd.RS(c);
           if((c >= 10 && c <= 19) || (c >= 1010 && c <= 1019)){ const fy = items.find((x, k) => k > q && x[0] === c + 10), fz = items.find((x, k) => k > q && x[0] === c + 20); xd.RD(parseFloat(v) || 0); xd.RD(fy ? parseFloat(fy[1]) || 0 : 0); xd.RD(fz ? parseFloat(fz[1]) || 0 : 0); continue; }
           if(c === 1071 || (c >= 420 && c <= 459)){ xd.RL(parseInt(v, 10) || 0); continue; } if(c >= 1060 && c <= 1070){ xd.RS(parseInt(v, 10) || 0); continue; }
-          if((c >= 0 && c <= 9) || (c >= 300 && c <= 309) || c === 1000){ if(R07){ const t = String(v); xd.RS(t.length); for(let i = 0; i < t.length; i++) xd.RS(t.charCodeAt(i)); } else { const b = tvBytes(v); xd.RS(b.length); xd.RC(30); xd.TF(b); } }   // R2007+: RS số ký tự + UTF-16
+          if((c >= 0 && c <= 9) || (c >= 300 && c <= 309) || c === 1000){ if(R07){ const t = raw(v); xd.RS(t.length); for(let i = 0; i < t.length; i++) xd.RS(t.charCodeAt(i)); } else { const b = tvBytes(raw(v)); xd.RS(b.length); xd.RC(30); xd.TF(b); } }   // R2007+: RS số ký tự + UTF-16
           else if(c >= 280 && c <= 289){ xd.RC(parseInt(v, 10) || 0); } else if(c >= 90 && c <= 99){ xd.RL(parseInt(v, 10) || 0); } else if(c >= 60 && c <= 79){ xd.RS(parseInt(v, 10) || 0); } else xd.RD(parseFloat(v) || 0); }
         o.d.BL(xd.byte); o.d.append(xd); o.d.BS(s.int(280, 1)); }
     }

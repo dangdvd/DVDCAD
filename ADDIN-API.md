@@ -110,6 +110,15 @@ Tệp do LISP ghi (`open … "w"`) nằm trong thư mục hỗ trợ của DVDCA
 - **XDATA**:
   - `(regapp "APP")`, `(entget e '("APP"))` có nhóm `-3`, `(entmod …)` / `(entmake …)` ghi `-3`; `vla-SetXData` / `vla-GetXData`.
   - Lưu ra DXF đúng chuẩn AutoCAD (1001 / 1000 / 1040 / 1070 / 1010…) và DWG (EED). Mở lại bằng DVDCAD còn nguyên.
+  - XDATA của ứng dụng khác đọc được cả từ **DWG do AutoCAD lưu** (EED đọc thẳng qua LibreDWG) lẫn DXF. Khối chèn (INSERT) và kích thước: DVDCAD tách khối thành các đối tượng thành phần (cùng `e.grp`), XDATA của khối nằm ở `e.bxd` trên mọi thành phần và được ghi lại vào INSERT / DIMENSION khi lưu.
+  - JavaScript: `DVDCAD.xdata(e)` → `[[ "APP", [[mã, giá trị]…] ]…]` (XDATA riêng của đối tượng `e.xd`, không có thì của khối chèn `e.bxd`); `DVDCAD.xdata(e, "APP")` → danh sách mục của một ứng dụng hoặc `null`. Điểm 1010–1013 là `[mã, [x, y, z]]`, handle 1005 là chuỗi hex.
+  - **Từ điển gốc (NOD) / XRECORD của ứng dụng khác** (vd dữ liệu cấu kiện DVD Rebar bản AutoCAD ở NOD → `DVDRebar`): giữ thô khi mở DWG / DXF, ghi lại nguyên khi lưu DXF / DWG (chuỗi giữ đúng từng ký tự, cả xuống dòng). Không gồm mục của AutoCAD (`ACAD_…`, `AcDb…`) và `DVDCAD_DATA`.
+    - `DVDCAD.namedObjects()` → mọi mục giữ được: nút XRECORD `{ name, type: "XRECORD", flag, items: [[mã, giá trị]…] }` (điểm tách 10 / 20 / 30 như DXF) hoặc nút DICTIONARY `{ name, type: "DICTIONARY", hard, clone, entries: [nút…] }`.
+    - `DVDCAD.dictionary("TÊN")` → các nút con của mục NOD tên đó (mục là XRECORD: mảng một nút), không có → `null`. Ví dụ dữ liệu dầm DVD Rebar: `DVDCAD.dictionary("DVDRebar").find(n => n.name === "BEAMS").items.filter(i => i[0] === 1).map(i => i[1]).join("")` → XML `BeamList`.
+    - `DVDCAD.setDictionary("TÊN", nút | [nút…] | null)` thay / thêm / bỏ một mục NOD (mảng = DICTIONARY chứa các nút); lưu bản vẽ thì ghi ra tệp. Trả về bản sao — sửa kết quả của `dictionary()` không đổi bản vẽ.
+    - Cũng có trên `DVDCAD.engine` (`dictionary`, `nodEntries`, `setDictionary`, `xdataOf`).
+  - **Nhóm (GROUP) của AutoCAD** mang XDATA ứng dụng khác (vd bản vẽ cấu kiện DVD Rebar: nhóm `DVDDAM_…`, XDATA `TYPE` = `BEAMDRAW`, điểm gốc `X` / `Y`): đọc khi mở DWG / DXF do AutoCAD lưu. `DVDCAD.groups()` → `[{ name, handle, desc, handles: [handle thực thể], xd }]`; thực thể thuộc nhóm mang `e.agrp = [tên nhóm]` (thành phần khối chèn / kích thước: nhóm của khối ngoài cùng). Chỉ đọc: DVDCAD chưa có GROUP nên lưu tệp không ghi lại nhóm (`e.agrp` mất sau khi lưu / mở lại — muốn liên kết bền thì ghi XDATA riêng lên đối tượng).
+  - XDATA ứng dụng `DVDCAD` do **DVD Rebar bản cũ** ghi (bản vẽ trước 03/11/2026, trùng tên ứng dụng riêng của DVDCAD; dạng cặp khóa–giá trị, cặp đầu `1000 "TYPE"`): giữ ở `e.xd` / `e.bxd` như XDATA ứng dụng khác và ghi lại khi lưu, trừ đối tượng mà DVDCAD cần ghi dữ liệu riêng `DVDCAD` của nó. `DVDCAD.xdata(e, app)` tìm cả trong `e.xd` lẫn `e.bxd`.
 - **`ssget`**:
   - Bộ lọc logic `(-4 . "<OR")` … `(-4 . "OR>")`, `<AND`, `<NOT`, `<XOR`; so sánh `(-4 . ">")` `"<"` `">="` `"<="` `"!="` `"*"` cho số, chuỗi, điểm.
   - Lọc theo XDATA `(-3 ("APP"))`.
@@ -166,7 +175,7 @@ Tiện ích viết cho AutoCAD hay gọi các hàm `acet-*` của Express Tools.
 Chưa làm được như AutoCAD:
 - `trans` trả nguyên điểm (DVDCAD vẽ trên một hệ toạ độ WCS); `osnap` trả nguyên điểm.
 - OpenDCL (`dcl_…`) chưa có. COM khác ngoài các lớp kể trên (Word, Access, ADODB…) chưa có. Excel làm lại không tính công thức (ghi công thức vào tệp, Excel tính khi mở).
-- XDATA của khối chèn (INSERT) đọc từ tệp chưa giữ lại; XDATA trên đường, tròn, chữ, đa tuyến… thì giữ.
+- XDATA của khối chèn (INSERT) đọc từ tệp: giữ ở `e.bxd` và ghi lại khi lưu (khối lồng bên trong khối chỉ giữ XDATA của khối ngoài cùng). Handle trong XDATA / XRECORD (1005, 330…) giữ nguyên chữ nhưng DVDCAD đánh lại handle khi lưu nên có thể không còn trỏ đúng đối tượng. Nhóm (GROUP) và từ điển mở rộng của từng đối tượng chưa giữ. `(namedobjdict)` / `dictsearch` trong AutoLISP chưa đọc các mục NOD này.
 - Registry, `getcfg` lưu trong máy (trình duyệt), không phải registry Windows.
 
 Ví dụ:
@@ -224,3 +233,5 @@ Dữ liệu đối tượng (toạ độ bản vẽ, góc theo độ):
 - Thuộc tính chung: `layer`, `col` (#rrggbb), `bl` (ByLayer).
 
 Add-in mẫu: `addins/qs-khoi-luong.js` (TONGDAI, TONGDT: tổng chiều dài / diện tích theo lớp, chèn bảng, xuất CSV).
+
+Add-in mẫu `addins/dvdrebar.js` (DVDVEDAM, DVDVECOT, DVDVEMONGCOC, DVDVE, DVDSUA, DVDTHONGKE, DVDQUANLY, DVDREBAR, DVDCHEN): lõi một ứng dụng web chạy ngầm trong iframe ẩn, gọi bằng `postMessage` (RPC có `id`, kiểm nguồn); hộp thoại `DVDCAD.dialog` dựng từ mô tả thông số; chèn thành khối mang XDATA; dữ liệu theo bản vẽ qua `A.docExt` (DVDCAD_DATA) — xem `addins/dvdrebar.md`.

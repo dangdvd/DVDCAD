@@ -1,0 +1,993 @@
+/* Add-in mẫu DVDCAD — cầu nối DVD Rebar (bản web)
+   Bước 2 — DVD Rebar thành lệnh của DVDCAD (lõi DVD Rebar chạy ngầm trong một iframe ẩn, trả lời RPC qua postMessage):
+   DVDVEDAM / DVDVECOT / DVDVEMONGCOC / DVDVE <loại> : hộp thoại thông số → điểm chèn → khối DVDR_<loại>_<tên> (một lần UNDO)
+   DVDSUA      : chọn khối DVD Rebar → sửa thông số đã lưu → vẽ lại tại chỗ (giữ điểm chèn / góc của mọi bản chèn)
+   DVDTHONGKE  : thống kê thép mọi cấu kiện có trên bản vẽ → chèn bảng / xuất CSV
+   DVDQUANLY   : danh sách cấu kiện của bản vẽ (chọn / đổi tên / chép / xoá)
+   Bước 3b:
+   DVDNAPBANVE : nạp cấu kiện từ bản vẽ do DVD Rebar bản AutoCAD tạo (NOD › DVDRebar / DVDCAD) vào dữ liệu của bản vẽ, liên kết với hình AutoCAD sẵn có
+                 (nhóm DVDDAM_… đọc lúc mở tệp) — DVDSUA trên hình gốc vẽ lại thành khối DVDR_…, DVDTHONGKE tính cả cấu kiện đã nạp.
+   U / REDO sau mọi lệnh của add-in trả cả dữ liệu cấu kiện (DVDCAD_DATA › dx › dvdrebar) và định nghĩa khối về như trước.
+   Bước 1 (giữ nguyên):
+   DVDREBAR    : mở / đóng bảng nổi chứa trang DVD Rebar web (đăng nhập bản quyền ở đây) — chọn cấu kiện, bấm "Chèn vào bản vẽ" trong bảng
+   DVDCHEN     : chèn lại hình nhận được lần cuối
+   Add-in chỉ là cầu nối + giao diện DVDCAD: không chứa mã DVD Rebar. Dữ liệu cấu kiện (XML của DVD Rebar) lưu trong bản vẽ: DVDCAD_DATA › dx › dvdrebar;
+   khối chèn mang XDATA ứng dụng DVDREBAR (loại, tên). Hướng dẫn + định dạng: addins/dvdrebar.md. API add-in: ADDIN-API.md. */
+
+const A = DVDCAD.engine;
+const KEY = { url: 'dvdrebar:url', last: 'dvdrebar:last', block: 'dvdrebar:block', box: 'dvdrebar:box', doc: 'dvdrebar:doc::' };
+const DEF_URL = 'http://localhost:5288/?nhung=dvdcad';
+const MAX_ENTS = 200000;
+// Ứng dụng XDATA của khối / hình liên kết. Tên ứng dụng (RegApp) của AutoCAD không phân biệt hoa thường: "DVDREBAR" của bước 2 trùng "DVDRebar" của chính
+// DVD Rebar bản AutoCAD (bảng APPID ghi hai bản ghi cùng tên khi bản vẽ có cả hai) → bước 3b đổi sang DVDREBARWEB; khối bước 2 (XDATA "DVDREBAR" dạng loại, tên…)
+// được đổi tên ứng dụng khi mở bản vẽ (APP_V1).
+const APP = 'DVDREBARWEB', APP_V1 = 'DVDREBAR', STORE_V = 1, PROTO = 1, SRC_TAG = 'SRC';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const get = (k, d) => { try{ const v = localStorage.getItem(k); return v == null ? d : v; }catch(_){ return d; } };
+const put = (k, v) => { try{ if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; }catch(_){ return false; } };
+const ME = () => (typeof modelEntities !== 'undefined' ? modelEntities : []);
+const docName = () => (typeof currentName === 'string' && currentName) || '';
+const say = m => { try{ DVDCAD.toast(m); }catch(_){} };
+
+// nạp lại add-in (APPLOAD lần nữa): gỡ bảng / khung lõi / bộ nghe của lần nạp trước
+if(window.__dvdrebarBridge){ try{ window.__dvdrebarBridge.dispose(); }catch(_){} }
+
+const S = { panel: null, frame: null, origin: null, ready: false, timer: null, tries: 0, last: null, status: null };
+try{ const t = get(KEY.last, null); if(t) S.last = JSON.parse(t); }catch(_){}
+
+function urlOf(){ return get(KEY.url, DEF_URL); }
+function originOf(u){ try{ const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) ? x.origin : null; }catch(_){ return null; } }
+function apiUrlOf(){ try{ const x = new URL(urlOf(), location.href); x.searchParams.set('nhung', 'api'); x.hash = ''; return x.toString(); }catch(_){ return null; } }
+function useBlock(){ return get(KEY.block, '1') !== '0'; }
+function setStatus(t, bad){ if(S.status){ S.status.textContent = t; S.status.style.color = bad ? '#ff8080' : '#9aa4b2'; } }
+
+/* ======================================================================= bảng nổi (bước 1) */
+function openPanel(){
+  if(S.panel){ S.panel.style.display = ''; return; }
+  const u = urlOf(), o = originOf(u);
+  if(!o){ DVDCAD.alert('Địa chỉ DVD Rebar không hợp lệ: ' + u + '\nĐặt lại bằng nút ⚙ trên bảng hoặc lệnh DVDREBAR › Địa chỉ.'); return; }
+  let box = null; try{ box = JSON.parse(get(KEY.box, 'null')); }catch(_){}
+  const W = Math.min(window.innerWidth - 16, box && box.w > 300 ? box.w : 470), H = Math.min(window.innerHeight - 100, box && box.h > 300 ? box.h : window.innerHeight - 200);
+  const p = document.createElement('div');
+  p.id = 'dvdrebar-panel';
+  p.style.cssText = 'position:fixed;z-index:9000;display:flex;flex-direction:column;background:#1b2230;color:#dfe5ee;border:1px solid #3a4658;border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.45);overflow:hidden;resize:both;min-width:320px;min-height:280px;font:12px system-ui,sans-serif;'
+    + 'width:' + W + 'px;height:' + H + 'px;left:' + (box && box.x >= 0 ? Math.min(box.x, window.innerWidth - 120) : window.innerWidth - W - 8) + 'px;top:' + (box && box.y >= 0 ? Math.min(box.y, window.innerHeight - 60) : 140) + 'px';
+  p.innerHTML = '<div data-h style="display:flex;align-items:center;gap:6px;padding:4px 6px;background:#232c3b;cursor:move;user-select:none">'
+    + '<b style="flex:none">DVD Rebar</b><span data-st style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9aa4b2">Đang mở…</span>'
+    + '<button type="button" data-b="again" title="Chèn lại hình nhận lần cuối (DVDCHEN)" style="padding:0 6px">Chèn lại</button>'
+    + '<button type="button" data-b="reload" title="Tải lại trang" style="padding:0 6px">⟳</button>'
+    + '<button type="button" data-b="cfg" title="Địa chỉ / cách chèn" style="padding:0 6px">⚙</button>'
+    + '<button type="button" data-b="close" title="Đóng (DVDREBAR để mở lại)" style="padding:0 6px">✕</button></div>';
+  const f = document.createElement('iframe');
+  f.src = u; f.title = 'DVD Rebar';
+  f.setAttribute('referrerpolicy', 'no-referrer');
+  f.style.cssText = 'flex:1;width:100%;border:0;background:#fff';
+  p.appendChild(f); document.body.appendChild(p);
+  S.panel = p; S.frame = f; S.origin = o; S.ready = false; S.status = p.querySelector('[data-st]');
+  f.addEventListener('load', () => { S.ready = false; hello(); });
+  p.querySelector('[data-b="close"]').onclick = () => { p.style.display = 'none'; CORE.stale = true; };   // có thể vừa đăng nhập trong bảng: lõi ngầm đọc lại tài khoản ở lệnh sau
+  p.querySelector('[data-b="reload"]').onclick = () => { S.ready = false; setStatus('Đang tải lại…'); f.src = urlOf(); };
+  p.querySelector('[data-b="cfg"]').onclick = () => settings();
+  p.querySelector('[data-b="again"]').onclick = () => insertLast();
+  // kéo thanh tiêu đề để dời; nhớ vị trí / cỡ
+  const h = p.querySelector('[data-h]');
+  h.addEventListener('pointerdown', ev => { if(ev.target.closest('button')) return; const sx = ev.clientX, sy = ev.clientY, r = p.getBoundingClientRect(); f.style.pointerEvents = 'none'; h.setPointerCapture(ev.pointerId);
+    const mv = e2 => { p.style.left = Math.max(0, Math.min(window.innerWidth - 80, r.left + e2.clientX - sx)) + 'px'; p.style.top = Math.max(0, Math.min(window.innerHeight - 30, r.top + e2.clientY - sy)) + 'px'; };
+    const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); f.style.pointerEvents = ''; remember(); };
+    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); });
+  try{ new ResizeObserver(() => remember()).observe(p); }catch(_){}
+}
+function remember(){ if(!S.panel || S.panel.style.display === 'none') return; const r = S.panel.getBoundingClientRect(); put(KEY.box, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) })); }
+function closePanel(){ if(S.timer){ clearInterval(S.timer); S.timer = null; } if(S.panel){ S.panel.remove(); } S.panel = S.frame = S.status = null; S.ready = false; }
+
+// bắt tay: gửi dvdcad.hello (đích = nguồn của địa chỉ đã cấu hình, không bao giờ "*") tới khi trang trả dvdrebar.ready
+function hello(){
+  if(S.timer) clearInterval(S.timer); S.tries = 0; setStatus('Đang kết nối…');
+  const send = () => { if(!S.frame || S.ready) { clearInterval(S.timer); S.timer = null; return; } if(++S.tries > 90){ clearInterval(S.timer); S.timer = null; setStatus('Không kết nối được ' + S.origin + ' (trang chưa chạy hoặc không hỗ trợ ?nhung=dvdcad).', true); return; }
+    try{ S.frame.contentWindow.postMessage({ type: 'dvdcad.hello', v: 1, app: 'DVDCAD', version: String(DVDCAD.version || '') }, S.origin); }catch(_){} };
+  send(); S.timer = setInterval(send, 700);
+}
+
+function onMessage(e){
+  if(CORE.frame && e.source === CORE.frame.contentWindow){ if(e.origin === CORE.origin) onCoreMessage(e.data); return; }   // lõi ngầm
+  if(!S.frame || e.source !== S.frame.contentWindow || e.origin !== S.origin) return;   // chỉ nhận từ đúng khung, đúng nguồn đã cấu hình
+  const d = e.data; if(!d || typeof d !== 'object' || typeof d.type !== 'string') return;
+  if(d.type === 'dvdrebar.ready'){ if(!S.ready){ S.ready = true; setStatus('Đã kết nối ' + S.origin); } return; }
+  if(d.type === 'dvdrebar.denied'){ const m = String(d.message || 'DVD Rebar từ chối chèn.').slice(0, 600); setStatus(m, true); DVDCAD.log('DVD Rebar: ' + m); DVDCAD.toast(m); return; }
+  if(d.type === 'dvdrebar.insert'){
+    const err = check(d); if(err){ DVDCAD.log('DVD Rebar: gói chèn không hợp lệ — ' + err); setStatus('Gói không hợp lệ: ' + err, true); return; }
+    S.last = d; if(!put(KEY.last, JSON.stringify(d))) put(KEY.last, null);
+    setStatus('Nhận ' + (d.name || '?') + ': ' + d.ents.length + ' đối tượng — chỉ điểm chèn trong bản vẽ');
+    insertLast();
+  }
+}
+window.addEventListener('message', onMessage);
+
+/* ======================================================================= lõi chạy ngầm (bước 2): iframe ẩn ?nhung=api + RPC */
+const CORE = { frame: null, origin: null, url: null, ready: false, stale: false, loading: null, timer: null, seq: 0, pend: new Map(), proto: 0, methods: [], kinds: null };
+const CORE_LOAD_MS = 120000, CORE_AFTER_LOAD_MS = 40000, CALL_MS = 60000;
+class CoreError extends Error { constructor(code, message){ super(message); this.code = code; } }
+
+function onCoreMessage(d){
+  if(!d || typeof d !== 'object' || typeof d.type !== 'string' || d.v !== 1) return;
+  if(d.type === 'dvdrebar.ready' && d.api){
+    if(!CORE.ready){ CORE.ready = true; CORE.proto = d.proto | 0; CORE.methods = Array.isArray(d.methods) ? d.methods : []; if(CORE.timer){ clearInterval(CORE.timer); CORE.timer = null; } if(CORE._res) CORE._res(); }
+    return; }
+  if(d.type === 'dvdrebar.rpc.result'){ const p = CORE.pend.get(String(d.id)); if(!p) return; CORE.pend.delete(String(d.id)); clearTimeout(p.t);
+    if(d.ok) p.res(d.result); else p.rej(new CoreError((d.error && d.error.code) || 'error', String((d.error && d.error.message) || 'Lỗi không rõ.').slice(0, 2000))); }
+}
+function dropCore(){ if(CORE.timer){ clearInterval(CORE.timer); CORE.timer = null; } for(const p of CORE.pend.values()){ clearTimeout(p.t); p.rej(new CoreError('reset', 'Lõi DVD Rebar đã nạp lại.')); } CORE.pend.clear();
+  if(CORE.frame) CORE.frame.remove(); CORE.frame = null; CORE.ready = false; CORE.loading = null; CORE.kinds = null; CORE.stale = false; }
+// chờ một lời hứa, Esc = huỷ (lệnh không treo khi lõi chậm / mất mạng)
+function escable(pr){ return new Promise((res, rej) => { const k = ev => { if(ev.key === 'Escape'){ cleanup(); rej(new CoreError('cancel', '*Huỷ*')); } }; const cleanup = () => window.removeEventListener('keydown', k, true);
+  window.addEventListener('keydown', k, true); pr.then(v => { cleanup(); res(v); }, e => { cleanup(); rej(e); }); }); }
+function core(){
+  if(CORE.stale || (CORE.frame && CORE.url !== apiUrlOf())) dropCore();
+  if(CORE.ready) return Promise.resolve();
+  if(CORE.loading) return CORE.loading;
+  const u = apiUrlOf(), o = u && originOf(u);
+  if(!o) return Promise.reject(new CoreError('config', 'Địa chỉ DVD Rebar không hợp lệ: ' + urlOf() + ' (DVDREBAR › Địa chỉ).'));
+  CORE.loading = new Promise((res, rej) => {
+    const f = document.createElement('iframe'); f.src = u; f.title = 'DVD Rebar (lõi)'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+    f.setAttribute('referrerpolicy', 'no-referrer');
+    f.style.cssText = 'position:fixed;left:-10000px;top:0;width:10px;height:10px;border:0;opacity:0;pointer-events:none';
+    document.body.appendChild(f); CORE.frame = f; CORE.origin = o; CORE.url = u; CORE.ready = false;
+    const t0 = Date.now(); let loadedAt = 0, told = false;
+    CORE._res = () => { CORE._res = null; CORE.loading = null; res(); };
+    const send = () => { if(CORE.ready || CORE.frame !== f){ clearInterval(CORE.timer); CORE.timer = null; return; }
+      const now = Date.now();
+      if(!told && now - t0 > 2000){ told = true; DVDCAD.log('DVD Rebar: đang nạp lõi từ ' + o + '… (lần đầu có thể mất vài chục giây; Esc để huỷ)'); }
+      // trang lỗi (máy chủ không chạy / mất mạng) vẫn báo "load" — sau khi tải xong mà lõi không trả lời trong CORE_AFTER_LOAD_MS thì thôi chờ
+      if(now - t0 > CORE_LOAD_MS || (loadedAt && now - loadedAt > CORE_AFTER_LOAD_MS)){ clearInterval(CORE.timer); CORE.timer = null; const fr = CORE.frame; CORE.loading = null; CORE._res = null; if(fr === f){ f.remove(); CORE.frame = null; }
+        rej(new CoreError('offline', 'Không nạp được lõi DVD Rebar từ ' + o + ' sau ' + Math.round((now - t0) / 1000) + ' s (mất mạng, máy chủ chưa chạy, hoặc trang chưa hỗ trợ ?nhung=api). Kiểm địa chỉ: DVDREBAR › Địa chỉ.')); return; }
+      try{ f.contentWindow.postMessage({ type: 'dvdcad.hello', v: 1, app: 'DVDCAD', version: String(DVDCAD.version || ''), api: true }, o); }catch(_){} };
+    f.addEventListener('load', () => { loadedAt = Date.now(); send(); });
+    CORE.timer = setInterval(send, 500);
+  });
+  return CORE.loading;
+}
+async function call(method, params, ms){
+  if(method === 'render' && (!params || params.v == null)) params = Object.assign({ v: PACKET_V }, params || {});   // vòng 6: xin gói v2 (lõi cũ bỏ qua → v1)
+  // stale: vừa đăng nhập / bị chặn → nạp lại lõi để đọc tài khoản
+  if(!CORE.ready || CORE.stale || (CORE.frame && CORE.url !== apiUrlOf())){ const t = Date.now(); await escable(core()); if(Date.now() - t > 1500) DVDCAD.log('DVD Rebar: đã nạp lõi (' + ((Date.now() - t) / 1000).toFixed(1) + ' s).'); }
+  if(CORE.methods.length && !CORE.methods.includes(method)) throw new CoreError('bad', 'Lõi DVD Rebar không có lệnh ' + method + ' (giao thức ' + CORE.proto + ').');
+  const id = 'r' + (++CORE.seq).toString(36);
+  const pr = new Promise((res, rej) => { const t = setTimeout(() => { CORE.pend.delete(id); rej(new CoreError('timeout', 'Lõi DVD Rebar không trả lời ' + method + ' sau ' + Math.round((ms || CALL_MS) / 1000) + ' s.')); }, ms || CALL_MS);
+    CORE.pend.set(id, { res, rej, t });
+    try{ CORE.frame.contentWindow.postMessage({ type: 'dvdrebar.rpc', v: 1, id, method, params: params || {} }, CORE.origin); }catch(err){ clearTimeout(t); CORE.pend.delete(id); rej(new CoreError('offline', 'Không gửi được tới lõi DVD Rebar: ' + err.message)); } });
+  try{ return await escable(pr); }
+  catch(err){ if(err && err.code === 'denied') CORE.stale = true; throw err; }   // bị chặn: lệnh sau nạp lại lõi để đọc tài khoản vừa đăng nhập trong bảng
+}
+async function kinds(){ if(CORE.kinds && CORE.ready) return CORE.kinds; const k = await call('kinds'); CORE.kinds = Array.isArray(k) ? k : []; return CORE.kinds; }
+// lỗi lõi → câu cho người dùng (dòng lệnh + thông báo); huỷ bằng Esc thì im
+function report(C, err, what){
+  if(!err) return; if(err.code === 'cancel' || err.cancel){ C.log('*Huỷ*'); return; }
+  const m = (what ? what + ': ' : '') + (err.message || String(err));
+  C.log('DVD Rebar: ' + m);
+  if(err.code === 'denied') C.log('DVD Rebar: đăng nhập tài khoản có bản quyền trong bảng DVDREBAR (chữ "Đăng nhập" trên bảng), rồi chạy lại lệnh.');
+  say(m.slice(0, 300));
+}
+
+/* ======================================================================= dữ liệu theo bản vẽ (DVDCAD_DATA › dx › dvdrebar) */
+// { v: 1, members: [{ kind, catalog, name, xml, block, base: [x, y], mod }], sched: n }
+const DB = { members: [], sched: 0 };
+const mkey = (kind, name) => String(kind || '').toLowerCase() + '|' + String(name || '').trim().toUpperCase();
+const findRec = (kind, name) => DB.members.find(r => mkey(r.kind, r.name) === mkey(kind, name)) || null;
+function dbGet(){ return DB.members.length || DB.sched ? { v: STORE_V, members: DB.members.map(r => Object.assign({}, r)), sched: DB.sched } : null; }
+function dbReset(){ DB.members = []; DB.sched = 0; }
+function dbApply(v){ dbReset(); if(!v || typeof v !== 'object') return; DB.sched = v.sched | 0;
+  for(const r of Array.isArray(v.members) ? v.members : []){ if(!r || typeof r.kind !== 'string' || typeof r.name !== 'string' || typeof r.xml !== 'string') continue; if(findRec(r.kind, r.name)) continue;
+    const m = { kind: r.kind, catalog: String(r.catalog || r.kind), name: r.name, xml: r.xml, block: String(r.block || blockNameFor(r.kind, r.name)), base: Array.isArray(r.base) && r.base.length === 2 ? [+r.base[0] || 0, +r.base[1] || 0] : null, mod: r.mod || null };
+    if(r.src && typeof r.src === 'object') m.src = r.src;   // bước 3b: cấu kiện nạp từ bản vẽ DVD Rebar AutoCAD (liên kết hình gốc)
+    DB.members.push(m); } }
+function dbSaveLocal(){ const v = dbGet(); if(!put(KEY.doc + docName(), v ? JSON.stringify(v) : null) && v) DVDCAD.log('DVD Rebar: không lưu được bản sao dữ liệu cấu kiện vào trình duyệt (vẫn lưu khi Save bản vẽ).'); }
+function dbLocal(){ try{ const t = get(KEY.doc + docName(), null); if(t) dbApply(JSON.parse(t)); }catch(_){} }
+function dbChanged(){ dbSaveLocal(); try{ bbDirty = true; }catch(_){} try{ if(typeof setDirty === 'function') setDirty(true); }catch(_){} }
+A.docExt = A.docExt || {};
+A.docExt.dvdrebar = { get: dbGet, reset: dbReset, apply: v => { dbApply(v); dbSaveLocal(); }, local: dbLocal };
+// mở bản vẽ: đọc dx.dvdrebar từ DVDCAD_DATA của tệp (window._dvdXData — DXF và DWG) trước các mô-đun khác; bản vẽ mới / khác tên: bản sao trong trình duyệt
+/* ---- hoàn tác dữ liệu (bước 3b): U / REDO trả cả DB (dx.dvdrebar) + định nghĩa khối DVDR_… + XDATA liên kết đã gắn. Mỗi lệnh mở dataTx() TRƯỚC khi sửa,
+   end() SAU A.commit: bản trước / sau gắn vào bước UNDO hình vừa ghi ({ op: 'multi', steps: [hình, { op: 'fn' }] }); lệnh chỉ đổi dữ liệu: một bước 'fn' riêng. */
+const undoTop = () => (typeof editUndoStack !== 'undefined' && editUndoStack.length ? editUndoStack[editUndoStack.length - 1] : null);
+const jclone = v => v == null ? v : JSON.parse(JSON.stringify(v));
+function dataSnap(names){ const defs = window._dvdBlocks || {}, d = {}; for(const n of names) d[n] = defs[n] ? jclone(defs[n]) : null; return { db: JSON.stringify({ members: DB.members, sched: DB.sched }), defs: d }; }
+function dataRestore(s){ const o = JSON.parse(s.db); DB.members = Array.isArray(o.members) ? o.members : []; DB.sched = o.sched | 0;
+  const defs = window._dvdBlocks || (window._dvdBlocks = {}); for(const [n, d] of Object.entries(s.defs)){ if(d) defs[n] = jclone(d); else delete defs[n]; }
+  dbChanged(); }
+function dataTx(blocks){
+  const names = new Set((blocks || []).filter(Boolean)), before = dataSnap([...names]), top = undoTop(), undos = [], redos = [];
+  return {
+    block(n){ if(n && !names.has(n)){ names.add(n); const defs = window._dvdBlocks || {}; before.defs[n] = defs[n] ? jclone(defs[n]) : null; } },   // gọi trước khi định nghĩa lại khối n
+    onUndo(f){ undos.push(f); }, onRedo(f){ redos.push(f); },
+    end(){ const after = dataSnap([...names]);
+      const fn = { op: 'fn', undo: () => { for(const f of undos.slice().reverse()) f(); dataRestore(before); }, redo: () => { for(const f of redos) f(); dataRestore(after); } };
+      const t = undoTop();
+      if(t && t !== top){ editUndoStack.pop(); editUndoStack.push({ op: 'multi', steps: [t, fn] }); try{ updateUndoRedoBtns(); }catch(_){} }
+      else if(typeof pushUndo === 'function') pushUndo(fn);
+      dbChanged(); } };
+}
+window.__dvdrebarLoad = function(){ let fileV, fromFile = false;
+  try{ const d = window._dvdXData; if(typeof d === 'string' && d){ const o = JSON.parse(d); fromFile = true; fileV = o && o.dx && typeof o.dx === 'object' ? o.dx.dvdrebar : undefined; } }catch(_){}
+  const nm = docName();
+  if(fromFile){ dbReset(); if(fileV != null){ dbApply(fileV); dbSaveLocal(); } else dbLocal(); }
+  else if(nm !== window.__dvdrebarDoc){ dbReset(); dbLocal(); }
+  window.__dvdrebarDoc = nm; migrateV1(); };
+// khối bước 2 (XDATA ứng dụng "DVDREBAR" đúng chữ hoa, dạng [loại, tên, 1070]) → ứng dụng DVDREBARWEB (xem APP)
+function migrateV1(){ let n = 0; const done = new Map();
+  for(const e of ME()){ for(const k of ['bxd', 'xd']){ const L = e && e[k]; if(!Array.isArray(L)) continue; const i = L.findIndex(x => x[0] === APP_V1); if(i < 0) continue;
+    const s = (L[i][1] || []).filter(v => v && v[0] === 1000); if(!s.length || s[0][1] === 'TYPE' || L.some(x => String(x[0]).toUpperCase() === APP)) continue;
+    let nl = done.get(L); if(!nl){ nl = L.slice(); nl[i] = [APP, L[i][1]]; done.set(L, nl); n++; } e[k] = nl; } }
+  if(n) DVDCAD.log('DVD Rebar: ' + n + ' khối bước 2 — XDATA "' + APP_V1 + '" đổi thành "' + APP + '" (lưu bản vẽ để ghi lại).');
+  return n; }
+if(!A.__dvdrOnLoad){ A.__dvdrOnLoad = true; A.onLoad = (prev => function(){ try{ if(window.__dvdrebarLoad) window.__dvdrebarLoad(); }catch(err){ console.warn('dvdrebar', err); } if(prev) return prev.apply(this, arguments); })(A.onLoad); }
+window.__dvdrebarDoc = docName(); dbLocal(); try{ migrateV1(); }catch(_){}
+
+/* ======================================================================= khối DVD Rebar trên bản vẽ */
+const BAD_NAME = /[<>\/\\":;?*|=,`\s]+/g;
+const blockNameFor = (kind, name) => 'DVDR_' + String(kind || 'ck').replace(BAD_NAME, '_') + '_' + (String(name || 'CK').trim().replace(BAD_NAME, '_').slice(0, 80) || 'CK');
+const baseBlock = n => String(n || '').replace(/\$\d+$/, '');   // DXF ghi biến thể khác hình là TÊN$1
+// XDATA của một ứng dụng trên đối tượng: của chính đối tượng (e.xd) rồi của khối chèn chứa nó (e.bxd)
+function xdApp(e, app){ const k = String(app).toUpperCase(); for(const L of [e && e.xd, e && e.bxd]){ const a = Array.isArray(L) ? L.find(x => String(x[0]).toUpperCase() === k) : null; if(a) return a[1]; } return null; }
+const xdOf = e => xdApp(e, APP);
+const strsOf = L => (Array.isArray(L) ? L : []).filter(i => i && i[0] === 1000).map(i => String(i[1]));
+/**
+ * Cấu kiện của một đối tượng → { r, src } hoặc null. src = true: hình AutoCAD gốc đã nạp (DVDNAPBANVE) — XDATA DVDREBARWEB [loại, tên, 1070, "SRC"], hoặc thuộc
+ * nhóm AutoCAD (e.agrp, đọc lúc mở DWG / DXF) của cấu kiện; src = false: khối DVDR_… (XDATA [loại, tên, 1070], không có thì theo tên khối).
+ */
+function hitOf(e){
+  if(!e) return null;
+  const s = strsOf(xdOf(e)); if(s.length >= 2){ const r = findRec(s[0], s[1]); if(r) return { r, src: s[2] === SRC_TAG }; }
+  if(Array.isArray(e.agrp)) for(const g of e.agrp){ const r = DB.members.find(m => m.src && m.src.group === g); if(r) return { r, src: true }; }
+  const bn = baseBlock((e.bm && e.bm.name) || e.blk).toUpperCase(); if(!bn.startsWith('DVDR_')) return null;
+  const r = DB.members.find(x => String(x.block).toUpperCase() === bn); return r ? { r, src: false } : null;
+}
+function recOfEnt(e){ const h = hitOf(e); return h ? h.r : null; }
+// hình AutoCAD gốc (đã nạp) của cấu kiện: đối tượng mang dấu SRC của nó, hoặc thuộc nhóm AutoCAD ghi trong r.src.group
+function srcEnts(r){ const out = []; if(!r) return out; const k = mkey(r.kind, r.name), g = r.src && r.src.group;
+  for(const e of ME()){ if(!e) continue; const s = strsOf(xdOf(e)); if(s.length >= 3 && s[2] === SRC_TAG){ if(mkey(s[0], s[1]) === k) out.push(e); continue; }
+    if(g && Array.isArray(e.agrp) && e.agrp.includes(g)) out.push(e); }
+  return out; }
+// gắn dấu liên kết (XDATA DVDREBARWEB [loại, tên, 1070, "SRC"]) lên hình gốc — bền qua lưu / mở lại (nhóm AutoCAD thì DVDCAD không ghi lại). Hoàn tác theo tx.
+function stampSrc(ents, r, tx){
+  const mk = [APP, [[1000, r.kind], [1000, r.name], [1070, STORE_V], [1000, SRC_TAG]]], isApp = a => String(a).toUpperCase() === APP;
+  const byGrp = new Map(), old = [], neu = [];
+  for(const e of ents){ const k = e.grp && (e.bm || e.blk) ? 'bxd' : 'xd';   // thành phần khối chèn / kích thước: XDATA của khối (ghi vào INSERT / DIMENSION khi lưu)
+    let nv; if(k === 'bxd'){ nv = byGrp.get(e.grp); if(!nv){ nv = (e.bxd || []).filter(x => !isApp(x[0])).concat([mk]); byGrp.set(e.grp, nv); } } else nv = (e.xd || []).filter(x => !isApp(x[0])).concat([mk]);
+    old.push([e, k, e[k]]); neu.push([e, k, nv]); e[k] = nv; }
+  if(tx){ tx.onUndo(() => { for(const [e, k, v] of old){ if(v) e[k] = v; else delete e[k]; } }); tx.onRedo(() => { for(const [e, k, v] of neu) e[k] = v; }); }
+  return ents.length; }
+// các bản chèn (nhóm) của khối: Map grp → đối tượng
+function insertsOf(block){ const bn = String(block).toUpperCase(), m = new Map();
+  for(const e of ME()){ if(!e || !e.grp || !e.bm) continue; if(baseBlock(e.bm.name).toUpperCase() !== bn) continue; let a = m.get(e.grp); if(!a){ a = []; m.set(e.grp, a); } a.push(e); }
+  return m; }
+const xdFor = r => [[APP, [[1000, r.kind], [1000, r.name], [1070, STORE_V]]]];
+try{ if(A.regApps && window.DVDLisp && DVDLisp.evalToString) DVDLisp.evalToString('(regapp "' + APP + '")'); }catch(_){}
+const bboxOf = ents => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for(const e of ents){ let b = null; try{ b = entBBox(e); }catch(_){} if(!b) continue; x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); } return isFinite(x0) ? [x0, y0, x1, y1] : null; };
+
+/* ======================================================================= kiểm gói / dựng đối tượng (bước 1) */
+const num = v => typeof v === 'number' && isFinite(v);
+const pt2 = p => Array.isArray(p) && num(p[0]) && num(p[1]);
+function check(d){
+  if(d.v === 2) return checkV2(d);   // vòng 6: thực thể CAD thật + bảng chuẩn
+  if(d.v !== 1) return 'phiên bản ' + d.v + ' (add-in hiểu phiên bản 1, 2)';
+  if(d.units && d.units !== 'mm') return 'đơn vị ' + d.units;
+  if(!Array.isArray(d.ents)) return 'thiếu ents';
+  if(d.ents.length > MAX_ENTS) return 'quá nhiều đối tượng (' + d.ents.length + ')';
+  if(d.layers != null && !Array.isArray(d.layers)) return 'layers không phải danh sách';
+  for(let i = 0; i < d.ents.length; i++){ const e = d.ents[i]; if(!e || typeof e !== 'object') return 'mục ' + i;
+    const ok = e.t === 'line' ? num(e.x1) && num(e.y1) && num(e.x2) && num(e.y2)
+      : e.t === 'circle' ? num(e.cx) && num(e.cy) && num(e.r) && e.r > 0
+      : e.t === 'arc' ? num(e.cx) && num(e.cy) && num(e.r) && e.r > 0 && num(e.a1) && num(e.a2)
+      : e.t === 'text' ? num(e.x) && num(e.y) && typeof e.text === 'string'
+      : (e.t === 'pline' || e.t === 'hatch') ? Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.every(pt2) && (e.bulges == null || (Array.isArray(e.bulges) && e.bulges.every(num)))
+      : false;
+    if(!ok) return 'mục ' + i + ' (' + e.t + ') sai dữ liệu'; }
+  return null;
+}
+const LAYER_BAD = /[<>\/\\":;?*|=,`]/g;
+const layerName = n => (String(n == null || n === '' ? '0' : n).trim().replace(LAYER_BAD, '_').slice(0, 255)) || '0';
+const hexOf = aci => (typeof aciHex === 'function' ? aciHex(+aci) : '#ffffff');
+function ensureLayers(d){
+  if(d.v === 2) return ensureStd(d);
+  const made = [];
+  for(const l of d.layers || []){ const n = layerName(l && l.name);
+    // màu ACI của lớp cho đường dựng khối của tệp (INSERT DVDR_… đọc màu theo lớp từ bảng lớp của tệp, addLayer chưa ghi vào đó)
+    try{ if(l && l.color >= 1 && l.color <= 255 && typeof LAYER_COLORS === 'object' && LAYER_COLORS && LAYER_COLORS[n] == null) LAYER_COLORS[n] = l.color; }catch(_){}
+    if(A.layerNames().includes(n)) continue;
+    A.addLayer(n, l && l.color >= 1 && l.color <= 255 ? hexOf(l.color) : null); made.push(n);
+    try{ const lt = String(l.linetype || '').toUpperCase(); if(lt && lt !== 'CONTINUOUS' && A.setLayerLT) A.setLayerLT(n, lt); }catch(_){} }
+  // lớp dùng trong ents mà không khai báo
+  for(const e of d.ents){ const n = layerName(e.layer); if(!A.layerNames().includes(n)){ A.addLayer(n); made.push(n); } }
+  return made;
+}
+// mục của gói → đối tượng DVDCAD (toạ độ dời dx, dy). aci: màu riêng (ACI) hoặc theo lớp.
+function build(d, dx, dy, keepAci){
+  if(d.v === 2) return buildV2(d, dx, dy, { flat: true, keepAci });   // trong khối DVDR_…: kích thước / tag thành nét + chữ thường
+  const out = [];
+  const props = (o, e) => { A.newProps(o); delete o.lt; const L = layerName(e.layer); o.layer = L;
+    if(e.color >= 1 && e.color <= 255){ o.col = hexOf(e.color); delete o.bl; if(keepAci) o._aci = e.color; } else { o.col = A.layerHex(L); o.bl = 1; } return o; };
+  for(const e of d.ents){
+    let o = null;
+    switch(e.t){
+      case 'line': o = { type: 'LINE', x1: e.x1 + dx, y1: e.y1 + dy, x2: e.x2 + dx, y2: e.y2 + dy }; break;
+      case 'circle': o = { type: 'CIRCLE', cx: e.cx + dx, cy: e.cy + dy, r: e.r }; break;
+      case 'arc': o = { type: 'ARC', cx: e.cx + dx, cy: e.cy + dy, r: e.r, a1: e.a1, a2: e.a2 }; break;
+      case 'text': o = { type: 'TEXT', x: e.x + dx, y: e.y + dy, h: e.h > 0 ? e.h : 2.5, text: e.text, rot: num(e.rot) ? e.rot : 0, ha: /^(left|center|right)$/.test(e.ha) ? e.ha : 'left', va: /^(bottom|middle|top)$/.test(e.va) ? e.va : 'bottom' }; break;
+      case 'pline': {
+        const raw = e.pts.map((p, k) => ({ x: p[0] + dx, y: p[1] + dy, bulge: e.bulges && e.bulges[k] ? e.bulges[k] : 0 }));
+        const closed = !!e.closed, w = num(e.width) && e.width > 0 ? e.width : 0;
+        if(w > 0 && typeof widePoly === 'function'){ o = widePoly(raw.map(v => Object.assign(v, { sw: w, ew: w })), closed, {}); }
+        else if(raw.some(v => v.bulge) && A.setBV){ o = { type: 'POLYLINE', closed }; A.setBV(o, raw); }
+        else o = { type: 'POLYLINE', vertices: raw.map(v => ({ x: v.x, y: v.y })), closed };
+        break; }
+      case 'hatch': {
+        const loop = e.pts.map(p => ({ x: p[0] + dx, y: p[1] + dy })); const pat = String(e.pattern || '').toUpperCase();
+        if(pat === 'SOLID') o = { type: 'HATCH', solid: true, loops: [loop] };
+        else if(A.PATS && A.PATS[pat]){ const sc = e.scale > 0 ? e.scale : (e.drawingScale > 0 ? e.drawingScale : 1); o = { type: 'HATCH', solid: false, loops: [loop], pat, psc: sc }; if(num(e.angle) && e.angle) o.pang = e.angle; }
+        else o = { type: 'POLYLINE', vertices: loop, closed: true };   // mẫu DVDCAD không có: giữ đường bao
+        break; }
+    }
+    if(o) out.push(props(o, e));
+  }
+  return out;
+}
+/* ======================================================================= gói v2 (vòng 6): thực thể CAD thật của DVD Rebar
+   { v: 2, standards: { layers, textStyle, dimStyle: { name, vars: { DIMSCALE… } }, tagBlock, arrowBlock }, ents: [{ type: LINE | LWPOLYLINE | CIRCLE | TEXT | MTEXT | DIMENSION | INSERT | HATCH,
+   layer, color (ACI; 256 theo lớp, 0 theo khối), lts, pts, bulges, w0, w1, closed, radius, text, height, widthFactor, style, just, rotation (rad), block, scale, attrs, pattern… }] }
+   Dựng bằng chính bộ máy DVDCAD: kiểu chữ (A.TS), kiểu kích thước (A.dimStyles + A.dimBuild, biến DIM* đổi sang bội số cao chữ như DVDCAD), khối tag có thuộc tính
+   (window._dvdBlocks + thành phần INSERT mang e.att), hatch theo mẫu (A.PATS), tỉ lệ nét riêng (lts). */
+const PACKET_V = 2;
+const JUST = { BottomLeft: ['left', 'bottom'], BottomCenter: ['center', 'bottom'], BottomRight: ['right', 'bottom'], MiddleLeft: ['left', 'middle'], MiddleCenter: ['center', 'middle'],
+  MiddleRight: ['right', 'middle'], TopLeft: ['left', 'top'], TopCenter: ['center', 'top'], TopRight: ['right', 'top'] };
+function checkV2(d){
+  if(d.units && d.units !== 'mm') return 'đơn vị ' + d.units;
+  if(!Array.isArray(d.ents)) return 'thiếu ents';
+  if(d.ents.length > MAX_ENTS) return 'quá nhiều đối tượng (' + d.ents.length + ')';
+  if(d.standards != null && typeof d.standards !== 'object') return 'standards sai';
+  for(let i = 0; i < d.ents.length; i++){ const e = d.ents[i]; if(!e || typeof e.type !== 'string' || !Array.isArray(e.pts) || !e.pts.every(pt2)) return 'mục ' + i + ' sai dữ liệu'; }
+  return null;
+}
+const aciDim = c => c === 0 ? '' : (c == null || c === 256) ? 'BYLAYER' : hexOf(c);
+// kiểu kích thước DVD_1-x của DVD Rebar → kiểu DVDCAD (khoảng cách = bội số cao chữ DIMTXT, nhân DIMSCALE)
+function dimSnapV2(ds){
+  const v = (ds && ds.vars) || {}, n = k => (v[k] == null || v[k] === '' ? NaN : +v[k]), t = n('DIMTXT') > 0 ? n('DIMTXT') : 2.5, blk = String(v.DIMBLK || '').toUpperCase();
+  const s = Object.assign({}, A.DS_DEF || {}); delete s.layer;
+  Object.assign(s, { name: ds.name, txt: t, scl: n('DIMSCALE') > 0 ? n('DIMSCALE') : 1, exe: (n('DIMEXE') || 0) / t, exo: (n('DIMEXO') || 0) / t, gap: Math.abs(n('DIMGAP') || 0) / t,
+    asz: (n('DIMASZ') || 0) / t, dle: (n('DIMDLE') || 0) / t, arrow: /ARCHTICK/.test(blk) ? 'tick' : /OBLIQUE/.test(blk) ? 'oblique' : 'arrow', tstyle: String(v.DIMTXSTY || ''),
+    clrd: aciDim(n('DIMCLRD')), clre: aciDim(n('DIMCLRE')), clrt: aciDim(n('DIMCLRT')), tvp: n('DIMTAD') === 0 ? 'centered' : 'above', thp: 'center', tal: n('DIMTIH') === 1 ? 'horizontal' : 'aligned',
+    fit: 'best', dec: (n('DIMDEC') | 0), dsep: String(v.DIMDSEP || '.'), tz: (n('DIMZIN') & 8) ? 1 : 0, lz: (n('DIMZIN') & 4) ? 1 : 0, lfac: n('DIMLFAC') || 1 });
+  return s;
+}
+// bảng chuẩn: lớp (màu, kiểu nét, độ dày), kiểu chữ DVD_TEXT, kiểu kích thước DVD_1-x, khối tag DVD_TAG2 — tạo khi bản vẽ chưa có (không đè kiểu người dùng đã sửa)
+function ensureStd(d){
+  const st = d.standards || {}, made = [];
+  for(const l of st.layers || []){ const n = layerName(l && l.name);
+    try{ if(l.color >= 1 && l.color <= 255 && typeof LAYER_COLORS === 'object' && LAYER_COLORS && LAYER_COLORS[n] == null) LAYER_COLORS[n] = l.color; }catch(_){}
+    if(A.layerNames().includes(n)) continue;
+    A.addLayer(n, l.color >= 1 && l.color <= 255 ? hexOf(l.color) : null); made.push(n);
+    try{ const lt = String(l.linetype || '').toUpperCase(); if(lt && lt !== 'CONTINUOUS' && A.setLayerLT) A.setLayerLT(n, lt); }catch(_){}
+    try{ if(l.weight > 0 && A.setLayerLW) A.setLayerLW(n, l.weight); }catch(_){} }
+  for(const e of d.ents){ const n = layerName(e.layer); if(!A.layerNames().includes(n)){ A.addLayer(n); made.push(n); } }
+  const ts = st.textStyle;
+  if(ts && A.TS && A.TS.list && !A.TS.list[ts.name]){ A.TS.list[ts.name] = { font: ts.font || 'Arial', wf: ts.widthFactor > 0 ? ts.widthFactor : 1 }; if(ts.height > 0) A.TS.list[ts.name].h = ts.height; try{ A.tsSave && A.tsSave(); }catch(_){} made.push('kiểu chữ ' + ts.name); }
+  const ds = st.dimStyle;
+  if(ds && ds.name && A.dimStyles){ const lib = A.dimStyles.lib(); if(!lib[ds.name]){ const s = dimSnapV2(ds); delete s.name; lib[ds.name] = s; A.dimStyles.saveLib(lib); made.push('kiểu kích thước ' + ds.name); } }
+  const tb = st.tagBlock;
+  if(tb && tb.name){ const defs = window._dvdBlocks || (window._dvdBlocks = {});
+    if(!defs[tb.name]){ const ents = [];
+      const c = { type: 'CIRCLE', cx: 0, cy: 0, r: tb.radius || 3.5 }; A.newProps(c); c.layer = '0'; if(tb.circle && tb.circle.color >= 1 && tb.circle.color <= 255){ c.aci = tb.circle.color; delete c.col; } ents.push(c);
+      for(const a of tb.attributes || []){ const [ha, va] = JUST[a.justify] || ['left', 'bottom'];
+        const o = { type: 'TEXT', x: a.x, y: a.y, h: a.height || 2.5, text: a['default'] || '', rot: 0, ha, va, att: a.tag, attp: a.prompt || a.tag }; A.newProps(o); o.layer = '0';
+        if(ts && A.tsApply) A.tsApply(o, ts.name); if(a.color >= 1 && a.color <= 255) o.aci = a.color; ents.push(o); }
+      for(const e of ents){ delete e.col; delete e.bl; }
+      defs[tb.name] = { name: tb.name, base: { x: 0, y: 0 }, entities: ents, _dvdrebarStd: 1 }; made.push('khối ' + tb.name); } }
+  return made;
+}
+const N2 = p => ({ x: p[0], y: p[1] });
+/**
+ * Thực thể v2 → đối tượng DVDCAD (dời dx, dy). opt.flat: trong định nghĩa khối DVDR_… — kích thước thành nét + chữ thường, thuộc tính tag thành chữ thường (khối lồng
+ * không ghi được); không flat (chèn rời, DVDCHENCAD): kích thước thật (A.dimBuild, sửa / kéo được), khối tag DVD_TAG2 + thuộc tính.
+ */
+function buildV2(d, dx, dy, opt){
+  opt = opt || {}; const out = [], st = d.standards || {}, ts = st.textStyle && st.textStyle.name, dsLib = A.dimStyles ? A.dimStyles.lib() : {};
+  const P = p => ({ x: p[0] + dx, y: p[1] + dy });
+  const props = (o, e, aci) => { A.newProps(o); delete o.lt; const L = layerName(e.layer); o.layer = L; const c = aci != null ? aci : e.color;
+    if(c >= 1 && c <= 255){ o.col = hexOf(c); delete o.bl; if(opt.keepAci) o._aci = c; } else { o.col = A.layerHex(L); o.bl = 1; }
+    if(e.lts && Math.abs(e.lts - 1) > 1e-9) o.lts = e.lts; return o; };
+  const text = (e, s, at, just, h, rot, aci) => { const [ha, va] = JUST[just] || ['left', 'bottom'];
+    const o = props({ type: 'TEXT', x: at.x, y: at.y, h: h > 0 ? h : 2.5, text: String(s || ''), rot: (rot || 0) * 180 / Math.PI, ha, va }, e, aci);
+    const sn = e.style && A.TS && A.TS.list && A.TS.list[e.style] ? e.style : ts; if(sn && A.tsApply) A.tsApply(o, sn); return o; };
+  for(const e of d.ents){
+    switch(e.type){
+      case 'LINE': if(e.pts.length >= 2){ const a = P(e.pts[0]), b = P(e.pts[1]); out.push(props({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y }, e)); } break;
+      case 'CIRCLE': if(e.pts.length && e.radius > 0){ const c = P(e.pts[0]); out.push(props({ type: 'CIRCLE', cx: c.x, cy: c.y, r: e.radius }, e)); } break;
+      case 'LWPOLYLINE': {
+        if(e.pts.length < 2) break; const w0 = e.w0 || [], w1 = e.w1 || w0, wide = w0.some(v => v > 0) || w1.some(v => v > 0);
+        const raw = e.pts.map((p, k) => ({ x: p[0] + dx, y: p[1] + dy, bulge: e.bulges && e.bulges[k] ? e.bulges[k] : 0, sw: w0[k] || 0, ew: w1[k] || 0 }));
+        let o;
+        if(wide && typeof widePoly === 'function') o = widePoly(raw, !!e.closed, {});
+        else if(raw.some(v => v.bulge) && A.setBV){ o = { type: 'POLYLINE', closed: !!e.closed }; A.setBV(o, raw.map(v => ({ x: v.x, y: v.y, bulge: v.bulge }))); }
+        else o = { type: 'POLYLINE', vertices: raw.map(v => ({ x: v.x, y: v.y })), closed: !!e.closed };
+        if(o) out.push(props(o, e)); break; }
+      case 'TEXT': if(e.pts.length && e.text) out.push(text(e, e.text, P(e.pts[0]), e.just, e.height, e.rotation)); break;
+      case 'MTEXT': if(e.pts.length && e.text){ const lines = String(e.text).split('\\P'), h = e.height || 2.5, lh = h * 5 / 3, at = P(e.pts[0]), r = e.rotation || 0, row = (JUST[e.just] || [])[1];
+        const top = row === 'top' ? 0 : row === 'middle' ? ((lines.length - 1) * lh + h) / 2 : (lines.length - 1) * lh + h, col = (JUST[e.just] || ['left'])[0];
+        lines.forEach((s, k) => { const off = -top + k * lh; out.push(text(e, s, { x: at.x + Math.sin(r) * off, y: at.y - Math.cos(r) * off }, (col === 'left' ? 'TopLeft' : col === 'center' ? 'TopCenter' : 'TopRight'), h, r)); }); } break;
+      case 'DIMENSION': {
+        if(e.pts.length < 3 || typeof A.dimBuild !== 'function') break;
+        const p1 = P(e.pts[0]), p2 = P(e.pts[1]), L = P(e.pts[2]);
+        const aligned = /Aligned/i.test(e.src || ''); const phi = aligned ? Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180 / Math.PI : (e.rotation || 0) * 180 / Math.PI;
+        const s = dsLib[e.style] ? Object.assign({ name: e.style }, dsLib[e.style]) : dimSnapV2(st.dimStyle || { name: e.style, vars: {} });
+        const u = { x: Math.cos(phi * Math.PI / 180), y: Math.sin(phi * Math.PI / 180) }, meas = Math.abs((p2.x - p1.x) * u.x + (p2.y - p1.y) * u.y);
+        // chữ đặt ra ngoài (không lọt giữa hai đường gióng) như AutoCAD: lõi gửi tâm chữ "tc" → dời dọc đường kích thước
+        let tx = 0; if(Array.isArray(e.tc)){ const n = { x: -u.y, y: u.x }, d1 = (L.x - p1.x) * n.x + (L.y - p1.y) * n.y, d2 = (L.x - p2.x) * n.x + (L.y - p2.y) * n.y;
+          const a = { x: p1.x + n.x * d1, y: p1.y + n.y * d1 }, b = { x: p2.x + n.x * d2, y: p2.y + n.y * d2 }, m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          const sh = (e.tc[0] + dx - m.x) * u.x + (e.tc[1] + dy - m.y) * u.y; if(Math.abs(sh) > 1e-6) tx = sh; }
+        const def = { k: 'lin', p1, p2, L, phi, ov: e.text ? e.text : undefined, tx: tx || undefined, s };
+        let r = null; try{ r = A.dimBuild(def); }catch(err){ console.warn('dvdrebar dim', err); }
+        if(!r || !r.ents) break;
+        const gid = opt.flat ? null : A.newGroupId('D'), L0 = layerName(e.layer);
+        for(const x of r.ents){ A.newProps(x); delete x.lt; delete x.lts; x.layer = L0; if(x.bl) x.col = A.layerHex(L0); if(A.dimRole) A.dimRole(x);
+          if(opt.keepAci && x.col && !x.bl && typeof A.aciNear === 'function') x._aci = A.aciNear(x.col);
+          if(!opt.flat){ x.grp = gid; x.blk = '*DIM thẳng'; if(x.type === 'TEXT' && !x.dimx){ x.dimv = meas; x.dimd = def; } }
+          out.push(x); }
+        break; }
+      case 'INSERT': {
+        if(!e.pts.length) break; const at = P(e.pts[0]), k = e.scale || 1, tb = st.tagBlock || {}, isTag = e.block === tb.name || e.block === tb.legacy;
+        const parts = [];
+        if(isTag && tb.radius > 0) parts.push(props({ type: 'CIRCLE', cx: at.x, cy: at.y, r: tb.radius * k }, e, tb.circle && tb.circle.color >= 1 && tb.circle.color <= 255 ? tb.circle.color : null));
+        for(const a of e.attrs || []){ if(!a.text) continue; const o = text(e, a.text, P(a.at), a.just, a.height, a.rotation || 0, a.color >= 1 && a.color <= 255 ? a.color : null);
+          if(!opt.flat){ o.att = a.tag; const ad = (tb.attributes || []).find(x => x.tag === a.tag); o.attp = (ad && ad.prompt) || a.tag; } parts.push(o); }
+        if(!opt.flat && parts.length){ const gid = A.newGroupId('B'), rot = e.rotation || 0, L0 = layerName(e.layer);
+          const bm = { name: e.block, src: 'file', lay: L0, a: k * Math.cos(rot), b: k * Math.sin(rot), c: -k * Math.sin(rot), d: k * Math.cos(rot), e: at.x, f: at.y };
+          for(const o of parts){ o.grp = gid; o.blk = e.block; o.bm = bm; o.bip = { x: at.x, y: at.y }; } }
+        out.push(...parts); break; }
+      case 'HATCH': {
+        let pts = e.pts; if(pts.length < 3 && Array.isArray(e.box)) pts = [[e.box[0], e.box[1]], [e.box[2], e.box[1]], [e.box[2], e.box[3]], [e.box[0], e.box[3]]];
+        if(pts.length < 3) break; const loop = pts.map(P), pat = String(e.pattern || '').toUpperCase(); let o;
+        if(pat === 'SOLID') o = { type: 'HATCH', solid: true, loops: [loop] };
+        else if(A.PATS && A.PATS[pat]){ o = { type: 'HATCH', solid: false, loops: [loop], pat, psc: e.patternScale > 0 ? e.patternScale : 1 }; if(e.patternAngle) o.pang = e.patternAngle * 180 / Math.PI; }
+        else o = { type: 'POLYLINE', vertices: loop, closed: true };
+        out.push(props(o, e)); break; }
+    }
+  }
+  return out;
+}
+// DVDCHENCAD: chèn rời một cấu kiện đã lưu trong bản vẽ bằng thực thể CAD thật (kích thước, khối tag + thuộc tính, kiểu chữ) — để so / in như bản AutoCAD
+async function insertCadLoose(C, d, at){
+  const err = check(d); if(err){ C.log('DVD Rebar: gói hình không hợp lệ — ' + err); return 0; }
+  const made = ensureLayers(d); const b = d.base && num(d.base.x) ? d.base : { x: 0, y: 0 };
+  let p = at; if(!p){ const r = await A.getPoint('Điểm chèn ' + (d.name || '') + ' (thực thể CAD rời, góc trái dưới)', { rubber: false }); if(!r || !r.pt) return 0; p = r.pt; }
+  const ents = d.v === 2 ? buildV2(d, p.x - b.x, p.y - b.y, { flat: false }) : build(d, p.x - b.x, p.y - b.y);
+  A.commit({ add: ents }, 'DVDCHENCAD: ' + (d.title || d.name || '') + ' — ' + ents.length + ' đối tượng' + (d.v === 2 ? ' (thực thể CAD v2)' : ''));
+  if(made.length) C.log('DVD Rebar: đã tạo ' + made.join(', '));
+  return ents.length;
+}
+async function cmdInsertCad(C){
+  if(!DB.members.length){ C.log('DVDCHENCAD: bản vẽ chưa có cấu kiện DVD Rebar (DVDVEDAM / DVDVE / DVDNAPBANVE trước).'); return; }
+  const nm = await C.getString('Tên cấu kiện [' + DB.members.map(r => r.name).slice(0, 12).join(' · ') + ']', DB.members[0].name); if(!nm) return;
+  const r = DB.members.find(x => String(x.name).toUpperCase() === String(nm).trim().toUpperCase()); if(!r){ C.log('DVDCHENCAD: không có cấu kiện ' + nm + '.'); return; }
+  try{ const rr = await call('render', { kind: r.kind, xml: r.xml, v: 2 }); const n = await insertCadLoose(C, rr.packet); if(n) C.log('DVDCHENCAD: ' + r.catalog + ' ' + r.name + ' — ' + rr.counts); }
+  catch(err){ report(C, err, 'DVDCHENCAD'); }
+}
+const defEnts = (d, bx, by) => build(d, -bx, -by, true).map(e => { const q = Object.assign({}, e); delete q._aci; delete q.col; delete q.bl; if(e._aci) q.aci = e._aci; return q; });
+
+// tên khối DVDR_<tên>; trùng tên nhưng khác hình → DVDR_<tên>_2, _3… (bảng nổi, bước 1)
+function sigOf(d){ const s = JSON.stringify(d.ents); let h = 2166136261; for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + ':' + d.ents.length; }
+function blockName(d){
+  const base = 'DVDR_' + (String(d.name || 'CK').trim().replace(/[<>\/\\":;?*|=,`\s]+/g, '_').slice(0, 60) || 'CK');
+  const defs = window._dvdBlocks || (window._dvdBlocks = {}); const sig = sigOf(d);
+  const used = new Set(ME().filter(e => e.blk).map(e => String(e.blk).toUpperCase()));
+  for(let k = 1; k < 1000; k++){ const n = k === 1 ? base : base + '_' + k; const D = defs[n];
+    if(D && D._dvdr === sig) return { name: n, def: D, fresh: false };
+    if(!D && !used.has(n.toUpperCase()) && !(A.blockLib && A.blockLib()[n])) return { name: n, def: null, fresh: true, sig }; }
+  return { name: base + '_' + Date.now().toString(36), def: null, fresh: true, sig };
+}
+
+// xem trước khi kéo: cả hình (≤ 1500 đối tượng) hoặc khung bao. at(q) → điểm gốc gói tại vị trí chuột q
+function dragPreview(d, at){
+  const many = d.ents.length > 1500, bb = Array.isArray(d.bbox) && d.bbox.length === 4 ? d.bbox : null, local = many ? null : build(d, 0, 0);
+  const canMove = typeof window.translateEnt === 'function';
+  if(!(canMove || (many && bb))) return undefined;
+  return (g, q) => { try{ const o = at(q), dx = o.x, dy = o.y;
+    if(many && bb) g.ents([{ type: 'POLYLINE', closed: true, col: '#7fd0ff', vertices: [{ x: bb[0] + dx, y: bb[1] + dy }, { x: bb[2] + dx, y: bb[1] + dy }, { x: bb[2] + dx, y: bb[3] + dy }, { x: bb[0] + dx, y: bb[3] + dy }] }]);
+    else g.ents(local.map(e => { const w = JSON.parse(JSON.stringify(e)); window.translateEnt(w, dx, dy); return w; })); }catch(_){} };
+}
+
+async function insertPacket(C, d){
+  if(!d){ C.log('DVDCHEN: chưa nhận hình nào từ DVD Rebar (DVDREBAR › chọn cấu kiện › "Chèn vào bản vẽ").'); return; }
+  const b = d.base && num(d.base.x) && num(d.base.y) ? d.base : { x: 0, y: 0 };
+  let made = [];
+  try{ made = ensureLayers(d); }catch(err){ C.log('DVD Rebar: tạo lớp lỗi — ' + (err.message || err)); }
+  const r = await A.getPoint('Điểm chèn ' + (d.name || '') + ' (góc trái dưới)', { rubber: false, preview: dragPreview(d, q => ({ x: q.x - b.x, y: q.y - b.y })) });
+  if(!r || !r.pt){ if(made.length) C.log('DVD Rebar: đã tạo lớp ' + made.join(', ') + ' (huỷ chèn).'); return; }
+  const dx = r.pt.x - b.x, dy = r.pt.y - b.y;
+  const ents = build(d, dx, dy);
+  if(ents.length !== d.ents.length) C.log('DVD Rebar: ' + (d.ents.length - ents.length) + ' mục không dựng được.');
+  let msg = 'DVDREBAR: chèn ' + (d.title || d.name || '') + ' — ' + ents.length + ' đối tượng';
+  if(useBlock() && ents.length){
+    const B = blockName(d);
+    if(B.fresh){ const defs = window._dvdBlocks || (window._dvdBlocks = {});
+      // định nghĩa khối (toạ độ khối: điểm gốc = điểm cơ sở của gói) để INSERT / danh sách khối thấy được
+      defs[B.name] = { name: B.name, base: { x: 0, y: 0 }, entities: defEnts(d, b.x, b.y), _dvdr: B.sig }; }
+    const gid = A.newGroupId('B'); const bm = { name: B.name, src: 'file', lay: (A.LS && A.LS.cur) || '0', a: 1, b: 0, c: 0, d: 1, e: r.pt.x, f: r.pt.y };
+    for(const e of ents){ e.grp = gid; e.blk = B.name; e.bm = bm; e.bip = { x: r.pt.x, y: r.pt.y }; }
+    msg += ' → khối ' + B.name;
+  }
+  A.commit({ add: ents }, msg);
+  if(made.length) C.log('DVD Rebar: lớp mới ' + made.join(', '));
+  window.__dvdrebarBridge.lastInsert = { name: d.name, ents: ents.length, packet: d.ents.length, block: useBlock() };
+}
+function insertLast(){ if(!S.last){ DVDCAD.toast('Chưa nhận hình nào từ DVD Rebar.'); return; } try{ DVDCmd.focus && DVDCmd.focus(); }catch(_){} A.run('DVDCHEN', () => insertPacket(DVDCAD, S.last)); }
+
+/* ======================================================================= khối cấu kiện (bước 2): chèn mới / vẽ lại tại chỗ */
+// định nghĩa khối của cấu kiện: toạ độ khối = toạ độ của lõi − điểm gốc lần chèn đầu (r.base) — vẽ lại giữ đúng chỗ dù khung bao đổi
+function defineBlock(r, d){
+  if(!r.base){ const b = d.base && num(d.base.x) && num(d.base.y) ? d.base : { x: 0, y: 0 }; r.base = [b.x, b.y]; }
+  const defs = window._dvdBlocks || (window._dvdBlocks = {});
+  defs[r.block] = { name: r.block, base: { x: 0, y: 0 }, entities: defEnts(d, r.base[0], r.base[1]), _dvdr: sigOf(d), _dvdrebar: { kind: r.kind, name: r.name } };
+}
+// đối tượng thế giới của một bản chèn có ma trận M (a b c d e f như khối DVDCAD)
+function placeEnts(r, d, M, gid){
+  const ents = build(d, -r.base[0], -r.base[1]);
+  const identity = Math.abs(M.a - 1) < 1e-12 && Math.abs(M.b) < 1e-12 && Math.abs(M.c) < 1e-12 && Math.abs(M.d - 1) < 1e-12;
+  for(const e of ents){
+    if(identity && typeof window.translateEnt === 'function') window.translateEnt(e, M.e, M.f); else if(A.xformEnt) A.xformEnt(e, M);
+    e.grp = gid; e.blk = r.block; e.bm = Object.assign({}, M, { name: r.block }); e.bip = { x: M.e, y: M.f }; e.bxd = xdFor(r); }
+  return ents;
+}
+async function insertMember(C, r, d){
+  ensureLayers(d); defineBlock(r, d);
+  const bx = r.base[0], by = r.base[1];
+  const p = await A.getPoint('Điểm chèn ' + r.catalog + ' ' + r.name + ' (góc trái dưới)', { rubber: false, preview: dragPreview(d, q => ({ x: q.x - bx, y: q.y - by })) });
+  if(!p || !p.pt) return false;
+  const M = { name: r.block, src: 'file', lay: (A.LS && A.LS.cur) || '0', a: 1, b: 0, c: 0, d: 1, e: p.pt.x, f: p.pt.y };
+  const ents = placeEnts(r, d, M, A.newGroupId('B'));
+  A.commit({ add: ents }, r.catalog + ' ' + r.name + ': ' + ents.length + ' đối tượng → khối ' + r.block);
+  return true;
+}
+// vẽ lại mọi bản chèn của khối cũ (giữ ma trận: điểm chèn, góc, tỉ lệ) bằng hình mới — một lần UNDO
+function redrawInserts(r, d, oldBlock, msg){
+  ensureLayers(d); defineBlock(r, d);
+  const ins = insertsOf(oldBlock || r.block); const del = [], add = [];
+  for(const [gid, mem] of ins){ const m = mem[0].bm; const M = { src: m.src || 'file', lay: m.lay, a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
+    del.push(...mem); add.push(...placeEnts(r, d, M, gid)); }
+  if(oldBlock && oldBlock !== r.block){ try{ const defs = window._dvdBlocks; if(defs && defs[oldBlock] && defs[oldBlock]._dvdrebar) delete defs[oldBlock]; }catch(_){} }
+  if(del.length || add.length) A.commit({ del, add }, msg);
+  return ins.size;
+}
+
+/* ======================================================================= hộp thoại thông số dựng từ mô tả của lõi (describe / set / validate) */
+const CSS = '<style>.dvdr-pd{display:flex;gap:10px;min-height:420px;max-height:calc(100vh - 190px)}.dvdr-pd .fm{flex:1 1 430px;min-width:300px;overflow:auto;padding-right:4px}'
+  + '.dvdr-pd .pv{flex:1 1 380px;min-width:260px;display:flex;flex-direction:column;gap:4px}.dvdr-pd .pvb{flex:1;background:#fff;border:1px solid #3a4658;border-radius:4px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px}'
+  + '.dvdr-pd .pvb svg{width:100%;height:100%}.dvdr-pd .tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:6px}.dvdr-pd .tabs button{padding:2px 8px}.dvdr-pd .tabs button.on{background:#2f6fb0;color:#fff}'
+  + '.dvdr-pd .card{border:1px solid #3a4658;border-radius:4px;margin-bottom:6px}.dvdr-pd .card>h4{margin:0;padding:3px 6px;background:rgba(127,127,127,.15);font-size:12px;display:flex;gap:6px;align-items:center}'
+  + '.dvdr-pd .card>h4 span{flex:1}.dvdr-pd .row{display:grid;grid-template-columns:minmax(120px,44%) 1fr 34px;gap:4px;align-items:center;padding:2px 6px}.dvdr-pd .row.off{opacity:.5}'
+  + '.dvdr-pd .row label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dvdr-pd .row input[type=text],.dvdr-pd .row select{width:100%;box-sizing:border-box}.dvdr-pd .row .u{color:#9aa4b2;font-size:11px}'
+  + '.dvdr-pd .ferr{grid-column:1/-1;color:#ff8080;font-size:11px;white-space:normal}.dvdr-pd .row.bad input{border-color:#e05050}.dvdr-pd .val{color:#ff9a6a;margin-bottom:6px;white-space:normal}'
+  + '.dvdr-pd .crumb{margin-bottom:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.dvdr-pd .it{display:flex;gap:6px;align-items:center;padding:3px 6px;border-bottom:1px solid rgba(127,127,127,.2)}.dvdr-pd .it span{flex:1}'
+  + '.dvdr-pd .opt{display:flex;gap:4px;align-items:center}.dvdr-pd .opt input[type=text]{flex:1}.dvdr-pd .lnk{background:none;border:0;color:#6fb3ff;cursor:pointer;padding:0;text-align:left}'
+  + '.dvdr-tk table{border-collapse:collapse;width:100%;font-size:12px}.dvdr-tk th,.dvdr-tk td{border:1px solid #3a4658;padding:2px 5px}.dvdr-tk td.n{text-align:right}.dvdr-tk tr.sub td{font-weight:600;background:rgba(127,127,127,.12)}'
+  + '.dvdr-tk .box{max-height:calc(100vh - 260px);overflow:auto}.dvdr-ql table{border-collapse:collapse;width:100%}.dvdr-ql th,.dvdr-ql td{border-bottom:1px solid #3a4658;padding:3px 6px;text-align:left}.dvdr-ql td button{padding:0 6px;margin-right:2px}</style>';
+
+/**
+ * Hộp thoại thông số của một cấu kiện. m: { kind, catalog, name, xml, sheet, error } (kết quả new / describe của lõi).
+ * Mỗi lần đổi ô gọi set (câu lỗi hiện tại ô), xem trước SVG (preview) tự cập nhật, nút OK gọi validate (+ checkName). Trả { xml, name } hoặc null (huỷ).
+ */
+function paramDialog(o){
+  return new Promise(resolve => {
+    const st = { kind: o.member.kind, xml: o.member.xml, name: o.member.name, sheet: o.member.sheet, error: o.member.error || null, path: '', crumbs: [], tab: null, errs: {}, typed: {}, busy: Promise.resolve(), done: false, pvSeq: 0, pvT: null };
+    let root = null;
+    const fieldOf = n => (st.sheet.fields || []).find(f => f.name === n);
+    const rowHtml = f => {
+      const dis = !f.enabled || f.readonly || !f.settable; const id = 'dvdr_' + f.name; const val = st.typed[f.name] != null ? st.typed[f.name] : f.value; const err = st.errs[f.name];
+      let inp;
+      if(f.kind === 'bool') inp = '<input type="checkbox" id="' + id + '" data-f="' + esc(f.name) + '" data-k="bool"' + (val === 'True' ? ' checked' : '') + (dis ? ' disabled' : '') + '>';
+      else if(f.kind === 'optionalbar') inp = '<span class="opt"><input type="checkbox" data-f="' + esc(f.name) + '" data-k="optchk" data-def="' + esc(f.optDefault || '2d16') + '"' + (val ? ' checked' : '') + (dis ? ' disabled' : '') + '><input type="text" id="' + id + '" data-f="' + esc(f.name) + '" data-k="text" value="' + esc(val) + '"' + (dis || !val ? ' disabled' : '') + ' spellcheck="false"></span>';
+      else if(f.kind === 'choice' && f.choices && f.exclusive){ const items = f.choices.includes(val) ? f.choices : [val].concat(f.choices);
+        inp = '<select id="' + id + '" data-f="' + esc(f.name) + '" data-k="text"' + (dis ? ' disabled' : '') + '>' + items.map(c => '<option value="' + esc(c) + '"' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>'; }
+      else if(f.kind === 'list') inp = '<span><button type="button" class="lnk" data-open="' + esc(f.name) + '[]">▸ ' + (f.count | 0) + ' mục</button></span>';
+      else if(f.kind === 'child') inp = '<span><button type="button" class="lnk" data-open="' + esc(f.name) + '">▸ ' + esc(val || 'Chi tiết') + '</button></span>';
+      else { const dl = f.choices && f.choices.length ? id + '_l' : null;
+        inp = '<input type="text" id="' + id + '" data-f="' + esc(f.name) + '" data-k="text" value="' + esc(val) + '"' + (f.numeric ? ' inputmode="decimal"' : '') + (dis ? ' disabled' : '') + (dl ? ' list="' + dl + '"' : '') + ' spellcheck="false" placeholder="' + (f.kind === 'bar' ? (f.bar === 'spaced' ? 'd8a200' : '2d16') : '') + '">'
+          + (dl ? '<datalist id="' + dl + '">' + f.choices.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' : ''); }
+      return '<div class="row' + (dis && f.kind !== 'list' && f.kind !== 'child' ? ' off' : '') + (err ? ' bad' : '') + '" title="' + esc(f.label + (f.description ? ': ' + f.description : '')) + '"><label for="' + id + '">' + esc(f.label) + '</label>' + inp + '<span class="u">' + esc(f.unit || '') + '</span>' + (err ? '<div class="ferr">' + esc(err) + '</div>' : '') + '</div>';
+    };
+    const listHtml = (f, field) => {
+      const items = f.items || [];
+      return '<div class="card"><h4><span>' + esc(f.label) + ' — ' + items.length + ' mục</span>' + (f.canAdd && f.enabled ? '<button type="button" data-add="' + esc(field) + '">＋ Thêm</button>' : '') + '</h4>'
+        + (items.length ? items.map((t, i) => '<div class="it"><span>' + esc(t) + '</span><button type="button" data-open="' + esc(field) + '[' + i + ']">Sửa…</button>' + (f.canAdd && f.enabled ? '<button type="button" data-del="' + esc(field) + '" data-i="' + i + '" title="Xoá mục">✕</button>' : '') + '</div>').join('') : '<div class="it"><span>Chưa có mục nào.</span></div>') + '</div>';
+    };
+    const formHtml = () => {
+      const sh = st.sheet; let h = '';
+      if(st.crumbs.length) h += '<div class="crumb"><button type="button" data-back="1">‹ Quay lại</button><b>' + esc([st.name].concat(st.crumbs.map(c => c.t)).join(' › ')) + '</b></div>';
+      if(st.error) h += '<div class="val">⚠ ' + esc(st.error) + '</div>';
+      if(st.listField){ const f = fieldOf(st.listField); return h + (f ? listHtml(f, st.listField) : '<div>Danh sách không còn.</div>'); }
+      const tabs = [...new Set((sh.groups || []).map(g => g.tab || ''))];
+      if(st.tab == null || !tabs.includes(st.tab)) st.tab = tabs[0] || '';
+      if(tabs.length > 1) h += '<div class="tabs">' + tabs.map(t => '<button type="button" data-tab="' + esc(t) + '" class="' + (t === st.tab ? 'on' : '') + '">' + esc(t || 'Chung') + '</button>').join('') + '</div>';
+      for(const g of sh.groups || []){ if(tabs.length > 1 && (g.tab || '') !== st.tab) continue;
+        const sw = g.switch ? fieldOf(g.switch) : null;
+        h += '<div class="card"><h4><span>' + esc(g.title) + '</span>' + (sw ? '<input type="checkbox" data-f="' + esc(sw.name) + '" data-k="bool" title="' + esc(sw.label) + '"' + (sw.value === 'True' ? ' checked' : '') + (sw.readonly || !sw.settable ? ' disabled' : '') + '>' : '') + '</h4>';
+        for(const n of g.fields || []){ const f = fieldOf(n); if(f) h += rowHtml(f); }
+        h += '</div>'; }
+      if(!(sh.groups || []).length) h += '<div>Không có thông số.</div>';
+      return h;
+    };
+    const paint = () => { if(!root) return; const fm = root.querySelector('.fm'); const sc = fm.scrollTop; const act = document.activeElement && document.activeElement.id;
+      fm.innerHTML = formHtml(); fm.scrollTop = sc; if(act){ const el = root.querySelector('#' + CSS_ESC(act)); if(el) try{ el.focus({ preventScroll: true }); }catch(_){} }
+      const t = root.querySelector('.dvd-tb h3'); if(t) t.textContent = (o.title || '') + ' ' + st.name; };
+    const CSS_ESC = s => (window.CSS && window.CSS.escape ? window.CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
+    const preview = () => { clearTimeout(st.pvT); st.pvT = setTimeout(async () => { const seq = ++st.pvSeq; const box = root && root.querySelector('.pvb'); if(!box) return;
+      try{ const r = await call('preview', { kind: st.kind, xml: st.xml }); if(seq !== st.pvSeq || !root) return; if(r.svg) box.innerHTML = r.svg; else box.textContent = 'Không vẽ được: ' + (r.error || ''); }
+      catch(err){ if(seq === st.pvSeq && box) box.textContent = err.code === 'cancel' ? '' : 'Xem trước lỗi: ' + err.message; } }, 250); };
+    const apply = r => { st.xml = r.xml; st.name = r.name; st.sheet = r.sheet; st.error = r.error || null; };
+    const queue = fn => { st.busy = st.busy.then(fn).catch(err => { if(err && err.code !== 'cancel'){ st.error = err.message; paint(); } }); return st.busy; };
+    const setField = (name, text) => queue(async () => {
+      const r = await call('set', { kind: st.kind, xml: st.xml, path: st.path, field: name, text });
+      if(r.fieldError){ st.errs[name] = r.fieldError; st.typed[name] = text; st.sheet = r.sheet; paint(); return; }
+      delete st.errs[name]; delete st.typed[name]; apply(r); paint(); preview(); });
+    const go = (path, crumbs, listField) => queue(async () => { const r = await call('describe', { kind: st.kind, xml: st.xml, path }); st.path = path; st.crumbs = crumbs; st.listField = listField || null; st.errs = {}; st.typed = {}; st.tab = null; apply(r); paint(); });
+    const pathJoin = (base, seg) => base ? base + '/' + seg : seg;
+    const html = CSS + '<div class="dvdr-pd"><div class="fm" translate="no"></div><div class="pv"><div class="pvb" translate="no">Đang vẽ xem trước…</div><div style="color:#9aa4b2;font-size:11px">Xem trước của lõi DVD Rebar (thép, kích thước, chữ như khi chèn). Chèn vào bản vẽ cần bản quyền.</div></div></div>';
+    const finish = v => { if(st.done) return; st.done = true; clearTimeout(st.pvT); resolve(v); };
+    const d = A.dialog({ title: (o.title || '') + ' ' + st.name, wide: true, html, okText: o.okText || 'Vẽ', help: false,
+      left: '<span style="color:#9aa4b2;font-size:11px">Enter = ghi ô · ' + esc(st.kind) + '</span>',
+      ok: () => { queue(async () => {
+          const v = await call('validate', { kind: st.kind, xml: st.xml });
+          if(v.error){ st.error = v.error; paint(); return; }
+          const ne = o.checkName ? o.checkName(v.name || st.name) : null; if(ne){ st.error = ne; paint(); return; }
+          if(d) d.close(); finish({ xml: st.xml, name: v.name || st.name }); }); return false; },
+      cancel: () => finish(null),
+      onOpen: r => { root = r; const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1100px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+        r.addEventListener('change', ev => { const t = ev.target; const n = t.dataset && t.dataset.f; if(!n) return; const k = t.dataset.k;
+          if(k === 'bool') setField(n, t.checked ? 'True' : 'False');
+          else if(k === 'optchk') setField(n, t.checked ? t.dataset.def : '');
+          else setField(n, t.value); });
+        r.addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b || !r.contains(b)) return;
+          if(b.dataset.tab != null){ st.tab = b.dataset.tab; paint(); return; }
+          if(b.dataset.back){ const cr = st.crumbs.slice(0, -1); const prev = cr.length ? cr[cr.length - 1] : null; go(prev ? prev.path : '', cr, prev ? prev.list : null); return; }
+          if(b.dataset.open){ const s = b.dataset.open;
+            if(s.endsWith('[]')){ const fname = s.slice(0, -2); const f = fieldOf(fname); st.listField = fname; st.crumbs = st.crumbs.concat([{ t: f ? f.label : fname, path: st.path, list: fname }]); paint(); return; }
+            const p = pathJoin(st.path, s); const lab = /\[(\d+)\]$/.test(s) ? '#' + (+RegExp.$1 + 1) : ((fieldOf(s) || {}).label || s);
+            go(p, st.crumbs.concat([{ t: lab, path: p, list: null }]), null); return; }
+          if(b.dataset.add){ const f = b.dataset.add; queue(async () => { const x = await call('listAdd', { kind: st.kind, xml: st.xml, path: st.path, field: f }); apply(x); paint(); preview(); }); return; }
+          if(b.dataset.del){ const f = b.dataset.del, i = +b.dataset.i; queue(async () => { const x = await call('listRemove', { kind: st.kind, xml: st.xml, path: st.path, field: f, index: i }); apply(x); paint(); preview(); }); return; } });
+        paint(); preview(); } });
+  });
+}
+
+/* ======================================================================= lệnh */
+const KW = { Beam: 'Dam', Column: 'Cot', PileCap: 'MongCoc', Isolated: 'MongDon', Strip: 'MongBang', Wall: 'Vach', Core: 'VachLoi', Stair: 'CauThang' };
+const catOf = k => (CORE.kinds || []).find(x => x.kind === k) || null;
+function uniqueName(kind, prefix){ prefix = prefix || 'CK'; for(let i = 1; i < 10000; i++){ const n = prefix + i; if(!findRec(kind, n)) return n; } return prefix + Date.now().toString(36); }
+const dupMsg = (cat, name) => 'Bản vẽ đã có ' + String(cat || 'cấu kiện').toLowerCase() + ' tên ' + name + ' — đặt tên khác (hoặc DVDSUA để sửa cấu kiện đó).';
+
+async function drawNew(C, kindId){
+  try{
+    const ks = await kinds();
+    let k = kindId ? ks.find(x => x.kind === kindId) : null;
+    if(!kindId){ const can = ks.filter(x => x.create && x.draw); if(!can.length){ C.log('DVD Rebar: lõi chưa có loại nào vẽ được.'); return; }
+      const kw = can.map(x => ({ k: (KW[x.studio] || x.kind.replace(/[^a-z0-9]/gi, '')).toUpperCase(), t: (KW[x.studio] || x.kind) }));
+      const r = await A.getKw('Loại cấu kiện [' + can.map(x => (KW[x.studio] || x.kind) + ' = ' + x.catalog).join(' · ') + ']', { kw, def: kw[0].t });
+      if(!r) return; let i = kw.findIndex(x => x.k === String(r.kw || '').toUpperCase() || x.t === r.kw); if(i < 0 && r.none) i = 0; if(i < 0) return; k = can[i]; }
+    if(!k){ C.log('DVD Rebar: lõi không có loại ' + kindId + '.'); return; }
+    if(!k.create || !k.draw){ C.log('DVD Rebar: ' + k.catalog + ' — bản web chưa ' + (!k.create ? 'tạo' : 'vẽ') + ' được loại này.'); return; }
+    const m = await call('new', { kind: k.kind, name: uniqueName(k.kind, k.prefix) });
+    const res = await paramDialog({ title: k.catalog, member: m, okText: 'Vẽ…', checkName: n => findRec(k.kind, n) ? dupMsg(k.catalog, n) : null });
+    if(!res) { C.log('*Huỷ*'); return; }
+    const rr = await call('render', { kind: k.kind, xml: res.xml });
+    const err = check(rr.packet); if(err){ C.log('DVD Rebar: gói hình không hợp lệ — ' + err); return; }
+    const r = { kind: k.kind, catalog: k.catalog, name: res.name, xml: res.xml, block: uniqueBlock(blockNameFor(k.kind, res.name), null), base: null, mod: new Date().toISOString() };
+    const tx = dataTx([r.block]);
+    if(!(await insertMember(C, r, rr.packet))){ C.log('*Huỷ* (chưa lưu ' + k.catalog + ' ' + r.name + ')'); return; }
+    DB.members.push(r); tx.end();
+    C.log('DVD Rebar: ' + k.catalog + ' ' + r.name + ' — ' + rr.counts + ' · khối ' + r.block + ' · dữ liệu lưu trong bản vẽ (DVDSUA để sửa).');
+  }catch(err){ report(C, err); }
+}
+// tên khối chưa dùng cho cấu kiện khác (tên khác nhau có thể ra cùng một chuỗi sau khi thay ký tự cấm)
+function uniqueBlock(n, self){ const taken = b => DB.members.some(x => x !== self && String(x.block).toUpperCase() === b.toUpperCase()); if(!taken(n)) return n; for(let i = 2; i < 1000; i++) if(!taken(n + '_' + i)) return n + '_' + i; return n + '_' + Date.now().toString(36); }
+
+async function editMember(C, r, res){
+  // res: { xml, name } mới; vẽ lại mọi bản chèn tại chỗ
+  const rr = await call('render', { kind: r.kind, xml: res.xml });
+  const err = check(rr.packet); if(err) throw new CoreError('bad', 'gói hình không hợp lệ — ' + err);
+  const oldBlock = r.block, renamed = mkey(r.kind, res.name) !== mkey(r.kind, r.name);
+  const tx = dataTx([oldBlock]);
+  const src = renamed ? srcEnts(r) : [];   // hình AutoCAD gốc còn liên kết: đổi tên thì gắn lại dấu theo tên mới
+  r.xml = res.xml; r.name = res.name; r.mod = new Date().toISOString();
+  if(renamed){ r.block = uniqueBlock(blockNameFor(r.kind, res.name), r); tx.block(r.block); if(src.length) stampSrc(src, r, tx); }
+  const n = redrawInserts(r, rr.packet, oldBlock, r.catalog + ' ' + r.name + ': vẽ lại' + (renamed ? ' (đổi tên, khối ' + r.block + ')' : ''));
+  tx.end();
+  return { n, counts: rr.counts };
+}
+
+/**
+ * Bước 3b: điểm gốc để vẽ lại hình AutoCAD gốc bằng lõi — toạ độ của lõi + P = toạ độ bản vẽ (DVD Rebar AutoCAD vẽ bằng cùng hàm vẽ tại điểm gốc ghi trong nhóm,
+ * XDATA X / Y; dầm / móng / đài cọc: cả LinkX / LinkY của mô hình). Không có điểm gốc, hoặc hình gốc đã bị dời xa (khung bao lệch > 25 % cỡ hình): khớp góc trái trên khung bao.
+ */
+function srcBase(r, d, ents){
+  const bb = bboxOf(ents), pb = Array.isArray(d.bbox) && d.bbox.length === 4 ? d.bbox : null, s = r.src || {};
+  const at = Array.isArray(s.at) && s.at.length === 2 ? { x: +s.at[0], y: +s.at[1], how: 'điểm gốc trong nhóm ' + (s.group || '') } : (Array.isArray(s.link) && s.link.length === 2 ? { x: +s.link[0], y: +s.link[1], how: 'LinkX / LinkY của mô hình' } : null);
+  // lệch: cạnh trái + cạnh trên hoặc dưới gần hơn (hình của lõi có thể gọn / dài hơn hình gốc ở phần mặt cắt, bảng phía dưới)
+  const devOf = (x, y) => Math.max(Math.abs(pb[0] + x - bb[0]), Math.min(Math.abs(pb[3] + y - bb[3]), Math.abs(pb[1] + y - bb[1])));
+  if(at && bb && pb){ const size = Math.max(bb[2] - bb[0], bb[3] - bb[1], 1), dev = devOf(at.x, at.y);
+    at.dev = dev; if(dev <= 0.25 * size) return at;
+    return { x: bb[0] - pb[0], y: bb[3] - pb[3], how: 'khớp góc trái trên khung bao (hình gốc lệch ' + Math.round(dev) + ' mm so với điểm gốc — đã bị dời?)', dev }; }
+  if(at) return at;
+  if(bb && pb) return { x: bb[0] - pb[0], y: bb[3] - pb[3], how: 'khớp góc trái trên khung bao (không có điểm gốc)' };
+  return null;
+}
+// vẽ lại cấu kiện nạp từ bản vẽ AutoCAD: xoá hình gốc đã liên kết, chèn khối DVDR_… tại cùng vị trí (cùng mọi bản chèn khối đã có), một UNDO (cả dữ liệu)
+async function editSource(C, r, res, label){
+  const rr = await call('render', { kind: r.kind, xml: res.xml });
+  const err = check(rr.packet); if(err) throw new CoreError('bad', 'gói hình không hợp lệ — ' + err);
+  const src = srcEnts(r); const P = srcBase(r, rr.packet, src);
+  if(!P) throw new CoreError('bad', 'không xác định được vị trí hình gốc của ' + r.catalog + ' ' + r.name + '.');
+  const oldBlock = r.block, renamed = mkey(r.kind, res.name) !== mkey(r.kind, r.name);
+  const tx = dataTx([oldBlock]);
+  r.xml = res.xml; r.name = res.name; r.mod = new Date().toISOString();
+  if(renamed){ r.block = uniqueBlock(blockNameFor(r.kind, res.name), r); tx.block(r.block); }
+  const ins = insertsOf(oldBlock); r.base = r.base || [0, 0];
+  ensureLayers(rr.packet); defineBlock(r, rr.packet);
+  const del = src.slice(), add = [];
+  for(const [gid, mem] of ins){ const m = mem[0].bm; del.push(...mem); add.push(...placeEnts(r, rr.packet, { src: m.src || 'file', lay: m.lay, a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f }, gid)); }
+  if(src.length){ const M = { src: 'file', lay: (A.LS && A.LS.cur) || '0', a: 1, b: 0, c: 0, d: 1, e: P.x + r.base[0], f: P.y + r.base[1] }; add.push(...placeEnts(r, rr.packet, M, A.newGroupId('B'))); }
+  if(oldBlock !== r.block){ try{ const defs = window._dvdBlocks; if(defs && defs[oldBlock] && defs[oldBlock]._dvdrebar) delete defs[oldBlock]; }catch(_){} }
+  r.src = Object.assign({}, r.src, { replaced: r.mod, removed: src.length, placed: [P.x, P.y] });
+  A.commit({ del, add }, (label || 'DVDSUA') + ': ' + r.catalog + ' ' + r.name + ' — hình AutoCAD gốc (' + src.length + ' đối tượng) → khối ' + r.block);
+  tx.end();
+  return { removed: src.length, inserts: ins.size, counts: rr.counts, how: P.how, dev: P.dev, block: r.block };
+}
+
+async function cmdEdit(C){
+  try{
+    if(!DB.members.length){ C.log('DVDSUA: bản vẽ chưa có cấu kiện DVD Rebar (DVDVEDAM / DVDVECOT / DVDVEMONGCOC / DVDVE; bản vẽ của DVD Rebar AutoCAD: DVDNAPBANVE trước).'); return; }
+    const pick = await A.getEnt('Chọn khối DVD Rebar (hoặc hình DVD Rebar AutoCAD đã nạp) cần sửa', { filter: e => !!hitOf(e) });
+    const e = pick && pick.ent; if(!e) return;
+    const h = hitOf(e); if(!h){ C.log('DVDSUA: đối tượng không thuộc cấu kiện DVD Rebar nào có dữ liệu trong bản vẽ' + (xdApp(e, 'DVDRebar') || xdApp(e, 'DVDCAD') ? ' (hình của DVD Rebar AutoCAD: chạy DVDNAPBANVE để nạp).' : '.')); return; }
+    const r = h.r;
+    const m = await call('describe', { kind: r.kind, xml: r.xml });
+    const res = await paramDialog({ title: r.catalog, member: m, okText: 'Vẽ lại', checkName: n => mkey(r.kind, n) !== mkey(r.kind, r.name) && findRec(r.kind, n) ? dupMsg(r.catalog, n) : null });
+    if(!res){ C.log('*Huỷ*'); return; }
+    if(h.src || srcEnts(r).length){ const x = await editSource(C, r, res);
+      C.log('DVDSUA: ' + r.catalog + ' ' + r.name + ' — xoá ' + x.removed + ' đối tượng của hình AutoCAD gốc, chèn khối ' + x.block + ' tại chỗ (' + x.how + (x.dev != null ? ', lệch khung bao ' + Math.round(x.dev) + ' mm' : '') + ')' + (x.inserts ? ' · vẽ lại ' + x.inserts + ' bản chèn' : '') + ' · ' + x.counts + '. U: trả hình gốc + dữ liệu.'); return; }
+    const x = await editMember(C, r, res);
+    C.log('DVDSUA: ' + r.catalog + ' ' + r.name + ' — vẽ lại ' + x.n + ' bản chèn tại chỗ · ' + x.counts + '.');
+  }catch(err){ report(C, err, 'DVDSUA'); }
+}
+
+/* ======================================================================= bước 3b: nạp cấu kiện từ bản vẽ DVD Rebar bản AutoCAD (DVDNAPBANVE) */
+const kvOf = items => { const o = {}; const L = Array.isArray(items) ? items : []; for(let i = 0; i + 1 < L.length; i += 2){ if(L[i][0] === 1000) o[String(L[i][1]).toUpperCase()] = L[i + 1][1]; } return o; };
+// loại bản vẽ liên kết (XDATA TYPE của nhóm) → mã loại của lõi
+const DRAW_KIND = { BEAMDRAW: 'beam', COLDRAW: 'column', PILECAPDRAW: 'pile_cap', WALLDRAW: 'wall', COREDRAW: 'core_wall', STAIRDRAW: 'stair' };
+function linkGroups(){
+  const out = []; let G = [];
+  try{ G = (DVDCAD.groups ? DVDCAD.groups() : (A.agroupList ? A.agroupList() : [])) || []; }catch(_){}
+  for(const g of G){ const xd = (g.xd || []).find(x => /^(DVDRebar|DVDCAD)$/i.test(x[0])); if(!xd) continue; const o = kvOf(xd[1]); const t = String(o.TYPE || '').toUpperCase();
+    let kind = DRAW_KIND[t] || null; if(t === 'FOOTINGDRAW') kind = String(o.KIND || '').toUpperCase() === 'BANG' ? 'strip_footing' : 'isolated_footing';
+    if(!kind) continue;
+    const name = String(o.BEAM || o.COLUMN || o.CAP || o.WALL || o.CORE || o.STAIR || o.NAME || '').trim();
+    out.push({ kind, name, group: g.name, handle: g.handle || '', handles: g.handles || [], at: isFinite(+o.X) && isFinite(+o.Y) && o.X != null ? [+o.X, +o.Y] : null, legacy: /^DVDCAD$/i.test(xd[0]) }); }
+  return out; }
+// ô sàn khai báo bằng XDATA (TYPE = SLAB trên đường bao) — chưa có trong lõi web
+function slabDecls(){ const s = new Set(); for(const e of ME()){ const o = kvOf(xdApp(e, 'DVDRebar') || xdApp(e, 'DVDCAD')); if(String(o.TYPE || '') === 'SLAB') s.add(String(o.NAME || o.MEMBER || o.SLAB || '?')); } return s; }
+
+async function cmdImport(C){
+  try{
+    const nod = (DVDCAD.namedObjects ? DVDCAD.namedObjects() : []).filter(n => /^(DVDRebar|DVDCAD)$/i.test(n.name));
+    if(!nod.length){ C.log('DVDNAPBANVE: bản vẽ không có dữ liệu cấu kiện của DVD Rebar bản AutoCAD (từ điển NOD › DVDRebar; bản vẽ trước 03/11/2026: DVDCAD). Mở tệp DWG / DXF do DVD Rebar AutoCAD lưu.'); return; }
+    C.log('DVDNAPBANVE: đọc dữ liệu ' + nod.map(n => n.name).join(' + ') + '…');
+    const res = await call('importDwg', { nod });
+    const groups = linkGroups(), usedG = new Set();
+    // liên kết hình gốc: handle nhóm ghi trong mô hình (LinkGroup) → nhóm cùng handle; không có thì nhóm cùng loại + tên (XDATA của nhóm)
+    const rows = res.members.map(m => {
+      let g = m.link && m.link.group ? groups.find(x => x.handle && x.handle.toUpperCase() === String(m.link.group).toUpperCase() && !usedG.has(x.group)) : null;
+      if(!g) g = groups.find(x => x.kind === m.kind && mkey(x.kind, x.name) === mkey(m.kind, m.name) && !usedG.has(x.group)) || null;
+      if(g) usedG.add(g.group);
+      const ents = g ? ME().filter(e => Array.isArray(e.agrp) && e.agrp.includes(g.group)) : [];
+      return { m, g, ents, have: findRec(m.kind, m.name) };
+    });
+    const noLink = groups.filter(g => !usedG.has(g.group));
+    const unsup = res.members.filter(m => !m.supported);
+    const html = CSS + '<div class="dvdr-ql" translate="no"><div style="margin-bottom:6px;white-space:normal">Dữ liệu <b>' + esc(res.root || '?') + '</b>' + (res.legacy ? ' (bản vẽ trước 03/11/2026)' : '') + ': ' + res.members.length + ' cấu kiện. Chọn cấu kiện cần nạp — dữ liệu lưu vào bản vẽ (DVDCAD_DATA), hình AutoCAD gốc giữ nguyên tới khi DVDSUA vẽ lại.</div>'
+      + '<div style="max-height:calc(100vh - 330px);overflow:auto"><table><thead><tr><th><input type="checkbox" data-all checked title="Chọn hết"></th><th>Loại</th><th>Tên</th><th>Nguồn</th><th>Hình AutoCAD gốc</th><th>Trong bản vẽ</th></tr></thead><tbody>'
+      + rows.map((x, i) => { const ok = x.m.supported; return '<tr' + (ok ? '' : ' style="opacity:.6"') + '><td><input type="checkbox" data-i="' + i + '"' + (ok && !x.have ? ' checked' : '') + (ok ? '' : ' disabled') + '></td><td>' + esc(x.m.catalog) + '</td><td><b>' + esc(x.m.name) + '</b>' + (x.m.error ? '<div style="color:#ff9a6a;font-size:11px;white-space:normal">⚠ ' + esc(x.m.error) + '</div>' : '') + (ok ? '' : '<div style="color:#ff9a6a;font-size:11px">' + esc(x.m.note || 'chưa hỗ trợ') + '</div>') + '</td><td>' + esc(x.m.source) + '</td>'
+        + '<td>' + (x.g ? esc(x.g.group) + '<div style="color:#9aa4b2;font-size:11px">' + x.ents.length + ' đối tượng' + (x.g.at ? ' · gốc ' + Math.round(x.g.at[0]) + ', ' + Math.round(x.g.at[1]) : '') + '</div>' : '<span style="color:#9aa4b2">— (chỉ dữ liệu)</span>') + '</td>'
+        + '<td>' + (x.have ? 'đã có <label style="white-space:nowrap"><input type="checkbox" data-rep="' + i + '"> thay</label>' : 'mới') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      + (noLink.length ? '<div style="margin-top:6px;color:#9aa4b2;white-space:normal">Nhóm hình không có cấu kiện trong dữ liệu: ' + esc(noLink.map(g => g.group).join(', ')) + '</div>' : '')
+      + '<div style="margin-top:6px;color:#9aa4b2;white-space:normal">Chưa nạp được (giữ nguyên trong bản vẽ): ' + esc(res.raw.map(r => r.key + (r.count ? ' (' + r.count + ')' : '')).join(', ') || 'không có') + (unsup.length ? ' · ' + unsup.length + ' cấu kiện loại web chưa sửa được' : '') + '.</div>'
+      + '<div style="color:#9aa4b2;white-space:normal">' + res.notes.map(esc).join('<br>') + '</div></div>';
+    const pick = await new Promise(done => A.dialog({ title: 'DVD Rebar — nạp cấu kiện từ bản vẽ AutoCAD (DVDNAPBANVE)', wide: true, html, okText: 'Nạp', cancelText: 'Huỷ', help: false,
+      ok: root => { const sel = []; root.querySelectorAll('input[data-i]').forEach(b => { if(b.checked){ const i = +b.dataset.i; const rep = root.querySelector('input[data-rep="' + i + '"]'); sel.push({ i, rep: !!(rep && rep.checked) }); } }); done(sel); },
+      cancel: () => done(null),
+      onOpen: root => { const md = root.querySelector('.modal'); if(md){ md.style.width = 'min(1100px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+        const all = root.querySelector('[data-all]'); if(all) all.onchange = () => root.querySelectorAll('input[data-i]').forEach(b => { if(!b.disabled) b.checked = all.checked; }); } }));
+    if(!pick){ C.log('*Huỷ*'); return; }
+    const tx = dataTx([]); let nNew = 0, nRep = 0, nSkip = 0, nLink = 0, nEnt = 0; const skipped = [];
+    const stamp = new Date().toISOString(), file = docName();
+    for(const { i, rep } of pick){ const x = rows[i]; const m = x.m;
+      const src = { file, root: res.root, key: m.source, at: x.g && x.g.at ? x.g.at : null, link: m.link && m.link.x != null ? [m.link.x, m.link.y] : null, group: x.g ? x.g.group : null, ghandle: x.g ? x.g.handle : null,
+        handles: x.g ? x.g.handles.slice(0, 5000) : [], bbox: x.ents.length ? bboxOf(x.ents) : null, n: x.ents.length, imported: stamp };
+      let r = findRec(m.kind, m.name);
+      if(r && !rep){ nSkip++; skipped.push(m.catalog + ' ' + m.name); continue; }
+      if(r){ r.xml = m.xml; r.catalog = m.catalog; r.mod = stamp; r.src = src; nRep++; }
+      else { r = { kind: m.kind, catalog: m.catalog, name: m.name, xml: m.xml, block: uniqueBlock(blockNameFor(m.kind, m.name), null), base: null, mod: stamp, src }; DB.members.push(r); nNew++; }
+      if(x.ents.length){ stampSrc(x.ents, r, tx); nLink++; nEnt += x.ents.length; } }
+    tx.end();
+    C.log('DVDNAPBANVE: nạp ' + (nNew + nRep) + ' cấu kiện (' + nNew + ' mới' + (nRep ? ', ' + nRep + ' thay' : '') + ')' + (nSkip ? ' · bỏ ' + nSkip + ' trùng tên đã có (' + skipped.join(', ') + ' — chọn "thay" để ghi đè)' : '')
+      + ' · ' + nLink + ' cấu kiện liên kết hình AutoCAD gốc (' + nEnt + ' đối tượng). DVDSUA trên hình gốc để sửa / vẽ lại; DVDQUANLY để xem danh sách. U: bỏ lần nạp.');
+    const sd = slabDecls(); if(sd.size) C.log('DVDNAPBANVE: ' + sd.size + ' ô sàn khai báo bằng XDATA (TYPE = SLAB) chưa nạp được — bản web chưa có sàn.');
+    if(res.raw.some(r => /^PLANBUILD$/i.test(r.key))) C.log('DVDNAPBANVE: PLANBUILD (thông số dựng mặt bằng kết cấu) giữ nguyên trong bản vẽ — lõi web chưa có.');
+  }catch(err){ report(C, err, 'DVDNAPBANVE'); }
+}
+
+// cấu kiện có trên bản vẽ (ít nhất một bản chèn)
+function present(){ const used = new Map(); for(const e of ME()){ if(!e || !e.grp || !e.bm) continue; const b = baseBlock(e.bm.name).toUpperCase(); if(!b.startsWith('DVDR_')) continue; let s = used.get(b); if(!s){ s = new Set(); used.set(b, s); } s.add(e.grp); }
+  // bước 3b: hình AutoCAD gốc đã nạp (s = số đối tượng) — đếm một lượt cho mọi cấu kiện
+  const srcN = new Map(), byGroup = new Map(); for(const r of DB.members) if(r.src && r.src.group) byGroup.set(r.src.group, r);
+  for(const e of ME()){ if(!e) continue; const s = strsOf(xdOf(e)); let r = null;
+    if(s.length >= 3 && s[2] === SRC_TAG) r = findRec(s[0], s[1]); else if(Array.isArray(e.agrp)) for(const g of e.agrp){ r = byGroup.get(g) || null; if(r) break; }
+    if(r) srcN.set(r, (srcN.get(r) || 0) + 1); }
+  return DB.members.map(r => ({ r, n: (used.get(String(r.block).toUpperCase()) || new Set()).size, s: srcN.get(r) || 0 })); }
+const fmtN = (v, d) => (+v).toLocaleString('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+async function cmdSchedule(C){
+  try{
+    // cấu kiện có khối trên bản vẽ + cấu kiện nạp từ bản vẽ DVD Rebar AutoCAD (còn hình gốc, hoặc chỉ có dữ liệu như bảng của bản AutoCAD)
+    const list = present(), use = list.filter(x => x.n > 0 || x.s > 0 || (x.r.src && !x.r.src.replaced));
+    if(!use.length){ C.log('DVDTHONGKE: bản vẽ chưa có khối DVD Rebar nào' + (DB.members.length ? ' (' + DB.members.length + ' cấu kiện có dữ liệu nhưng đã xoá khối)' : '') + '.'); return; }
+    const onlyData = use.filter(x => !x.n && !x.s).map(x => x.r.name), fromSrc = use.filter(x => !x.n && x.s).length;
+    const title = 'BẢNG THỐNG KÊ THÉP';
+    const items = use.map(x => ({ kind: x.r.kind, name: x.r.name, xml: x.r.xml }));
+    const s = await call('schedule', { items, title, packet: true });
+    const rows = s.groups.map(g => g.rows.map((r, i) => '<tr><td>' + (i ? '' : esc(g.label)) + '</td><td>' + esc(r.mark) + '</td><td>' + esc(r.dims) + '</td><td class="n">' + fmtN(r.dia, 0) + '</td><td>' + esc(r.grade) + '</td><td class="n">' + fmtN(r.length, 0) + '</td><td class="n">' + r.members + '</td><td class="n">' + r.perMember + '</td><td class="n">' + r.bars + '</td><td class="n">' + fmtN(r.totalM, 2) + '</td><td class="n">' + fmtN(r.kg, 2) + '</td></tr>').join('')
+      + '<tr class="sub"><td colspan="10">' + esc(g.label) + ' — cộng</td><td class="n">' + fmtN(g.kg, 2) + '</td></tr>').join('');
+    const dia = s.byDia.map(x => 'Ø' + fmtN(x.dia, 0) + ': ' + x.bars + ' thanh · ' + fmtN(x.m, 2) + ' m · ' + fmtN(x.kg, 2) + ' kg').join('<br>');
+    const multi = use.filter(x => x.n > 1).map(x => x.r.name + ' ×' + x.n);
+    const html = CSS + '<div class="dvdr-tk" translate="no">' + (s.denied ? '<div style="color:#ff9a6a;margin-bottom:6px;white-space:normal">⚠ ' + esc(s.denied) + '</div>' : '')
+      + '<div style="margin-bottom:6px">' + s.members + ' cấu kiện · <b>Tổng khối lượng thép ' + esc(s.totalText) + ' kg</b>' + (s.failed.length ? ' · <span style="color:#ff8080">' + s.failed.length + ' cấu kiện không vẽ được: ' + esc(s.failed.map(f => f.name + ' (' + f.error + ')').join('; ')) + '</span>' : '') + '</div>'
+      + (fromSrc || onlyData.length ? '<div style="color:#9aa4b2;margin-bottom:6px;white-space:normal">Gồm cấu kiện nạp từ bản vẽ DVD Rebar AutoCAD (DVDNAPBANVE): ' + fromSrc + ' còn hình AutoCAD gốc' + (onlyData.length ? ', ' + onlyData.length + ' chỉ có dữ liệu (' + esc(onlyData.join(', ')) + ')' : '') + ' — tính lại bằng lõi DVD Rebar web.</div>' : '')
+      + (multi.length ? '<div style="color:#9aa4b2;margin-bottom:6px;white-space:normal">Khối chèn nhiều lần (' + esc(multi.join(', ')) + ') tính một lần — số lượng cấu kiện lấy theo thông số "số lượng" của từng cấu kiện, như trang Thống kê của DVD Rebar.</div>' : '')
+      + '<div class="box"><table><thead><tr><th>Cấu kiện</th><th>SH</th><th>Kích thước (mm)</th><th>Ø</th><th>Mác</th><th>L 1 thanh</th><th>Số CK</th><th>Thanh/CK</th><th>Tổng thanh</th><th>Tổng dài (m)</th><th>KL (kg)</th></tr></thead><tbody>' + rows
+      + '</tbody><tfoot><tr class="sub"><td colspan="10">Tổng khối lượng thép</td><td class="n">' + esc(s.totalText) + '</td></tr></tfoot></table></div>'
+      + '<div style="margin-top:6px;color:#9aa4b2">' + dia + '</div>' + (s.notes.length ? '<div style="margin-top:4px;color:#9aa4b2;white-space:normal">' + s.notes.map(esc).join('<br>') + '</div>' : '') + '</div>';
+    const act = await new Promise(res => { let d = null; d = A.dialog({ title: 'DVD Rebar — thống kê thép (DVDTHONGKE)', wide: true, html, okText: 'Chèn bảng…', cancelText: 'Đóng', help: false,
+      left: '<button type="button" data-csv="1">Xuất CSV</button>', ok: () => { if(s.denied){ say(s.denied); return false; } res('insert'); },
+      cancel: () => res(null), onOpen: r => { const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1200px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+        const b = r.querySelector('[data-csv]'); if(b) b.onclick = () => { d && d.close(); res('csv'); }; } }); });
+    if(act === 'csv'){ const c = await call('schedule', { items, title, csv: true });
+      if(c.denied || c.csvDenied){ report(C, new CoreError('denied', c.denied || c.csvDenied), 'Xuất CSV'); return; }
+      if(!c.csv){ C.log('DVDTHONGKE: không có dòng thống kê.'); return; }
+      const nm = String(docName() || 'banve').replace(/\.[^.]+$/, '') + '_thong-ke-thep.csv'; DVDCAD.download(nm, c.csv, 'text/csv;charset=utf-8'); C.log('DVDTHONGKE: đã xuất ' + nm + ' (tổng ' + c.totalText + ' kg).'); return; }
+    if(act !== 'insert') return;
+    const d = s.packet; const err = d ? check(d) : 'không có gói hình'; if(err){ C.log('DVDTHONGKE: ' + err); return; }
+    ensureLayers(d);
+    const bb = Array.isArray(d.bbox) ? d.bbox : [0, 0, 0, 0];
+    const p = await A.getPoint('Góc trên trái của bảng thống kê', { rubber: false, preview: dragPreview(d, q => ({ x: q.x - bb[0], y: q.y - bb[3] })) });
+    if(!p || !p.pt) return;
+    const tx = dataTx(['DVDR_TK_' + ((DB.sched | 0) + 1)]);
+    DB.sched = (DB.sched | 0) + 1; const name = 'DVDR_TK_' + DB.sched; const defs = window._dvdBlocks || (window._dvdBlocks = {});
+    defs[name] = { name, base: { x: 0, y: 0 }, entities: defEnts(d, bb[0], bb[3]), _dvdr: sigOf(d) };
+    const ents = build(d, p.pt.x - bb[0], p.pt.y - bb[3]); const gid = A.newGroupId('B'); const bm = { name, src: 'file', lay: (A.LS && A.LS.cur) || '0', a: 1, b: 0, c: 0, d: 1, e: p.pt.x, f: p.pt.y };
+    for(const e of ents){ e.grp = gid; e.blk = name; e.bm = bm; e.bip = { x: p.pt.x, y: p.pt.y }; e.bxd = [[APP, [[1000, 'schedule'], [1000, name], [1070, STORE_V]]]]; }
+    A.commit({ add: ents }, 'DVDTHONGKE: bảng thống kê ' + s.members + ' cấu kiện, tổng ' + s.totalText + ' kg → khối ' + name);
+    tx.end();
+    C.log('DVDTHONGKE: ' + s.members + ' cấu kiện · tổng ' + s.totalText + ' kg · khối ' + name + '.');
+  }catch(err){ report(C, err, 'DVDTHONGKE'); }
+}
+
+function selectInserts(r){ const ins = insertsOf(r.block); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  try{ selEnts.clear(); }catch(_){}
+  const src = srcEnts(r); if(src.length) ins.set('__src', src);   // hình AutoCAD gốc đã nạp
+  for(const mem of ins.values()) for(const e of mem){ try{ selEnts.add(e); }catch(_){} let b = null; try{ b = entBBox(e); }catch(_){} if(b){ x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); } }
+  if(isFinite(x0) && typeof zoomToWorldRect === 'function'){ const m = Math.max(x1 - x0, y1 - y0) * 0.08; try{ zoomToWorldRect(x0 - m, y0 - m, x1 + m, y1 + m); }catch(_){} }
+  try{ DVDCmd.refreshPalette && DVDCmd.refreshPalette(true); }catch(_){} try{ draw(); }catch(_){}
+  return ins.size; }
+
+async function cmdManage(C){
+  for(;;){
+    const list = present();
+    if(!list.length){ C.log('DVDQUANLY: bản vẽ chưa có cấu kiện DVD Rebar.'); return; }
+    const html = CSS + '<div class="dvdr-ql"><table translate="no"><thead><tr><th>Loại</th><th>Tên</th><th>Bản chèn</th><th>Sửa lúc</th><th></th></tr></thead><tbody>'
+      + list.map((x, i) => '<tr><td>' + esc(x.r.catalog) + '</td><td><b>' + esc(x.r.name) + '</b><div style="color:#9aa4b2;font-size:11px">' + esc(x.r.block) + '</div></td><td>'
+        + (x.n ? x.n : '') + (x.s ? (x.n ? ' + ' : '') + 'hình AutoCAD gốc <span style="color:#9aa4b2;font-size:11px">(' + x.s + ' đối tượng)</span>' : '')
+        + (!x.n && !x.s ? (x.r.src ? '<span style="color:#9aa4b2">chỉ dữ liệu (nạp từ bản vẽ AutoCAD)</span>' : '<span style="color:#ff9a6a">0 (đã xoá khối)</span>') : '') + '</td><td>' + esc(x.r.mod ? new Date(x.r.mod).toLocaleString('vi-VN') : '') + '</td><td>'
+        + '<button type="button" data-a="sel" data-i="' + i + '"' + (x.n || x.s ? '' : ' disabled') + '>Chọn</button><button type="button" data-a="edit" data-i="' + i + '"' + (x.n || x.s || x.r.src ? '' : ' disabled') + '>Sửa…</button><button type="button" data-a="ins" data-i="' + i + '">Chèn…</button>'
+        + '<button type="button" data-a="ren" data-i="' + i + '">Đổi tên</button><button type="button" data-a="dup" data-i="' + i + '">Chép</button><button type="button" data-a="del" data-i="' + i + '">Xoá</button></td></tr>').join('') + '</tbody></table>'
+      + '<div style="margin-top:6px;color:#9aa4b2;white-space:normal">' + list.length + ' cấu kiện. Dữ liệu cấu kiện lưu trong bản vẽ (DVDCAD_DATA), khối mang XDATA ' + APP + '. Đổi tên / Chép / Chèn vẽ lại bằng lõi DVD Rebar (cần bản quyền). Cấu kiện nạp từ bản vẽ DVD Rebar AutoCAD (DVDNAPBANVE): Sửa… vẽ lại hình gốc thành khối tại chỗ.</div></div>';
+    const a = await new Promise(res => A.dialog({ title: 'DVD Rebar — cấu kiện trong bản vẽ (DVDQUANLY)', wide: true, html, noOk: true, cancelText: 'Đóng', help: false, cancel: () => res(null),
+      onOpen: r => r.addEventListener('click', ev => { const b = ev.target.closest('button[data-a]'); if(!b) return; const x = list[+b.dataset.i]; if(!x) return; const ov = b.closest('.overlay'); if(ov) ov.remove(); res({ a: b.dataset.a, r: x.r }); }) }));
+    if(!a) return;
+    const r = a.r;
+    try{
+      if(a.a === 'sel'){ const n = selectInserts(r); C.log('DVDQUANLY: chọn ' + n + ' bản chèn của ' + r.catalog + ' ' + r.name + '.'); return; }
+      if(a.a === 'edit'){ const m = await call('describe', { kind: r.kind, xml: r.xml });
+        const res = await paramDialog({ title: r.catalog, member: m, okText: 'Vẽ lại', checkName: n => mkey(r.kind, n) !== mkey(r.kind, r.name) && findRec(r.kind, n) ? dupMsg(r.catalog, n) : null });
+        if(res){ if(srcEnts(r).length){ const x = await editSource(C, r, res, 'DVDQUANLY'); C.log('DVDQUANLY: ' + r.catalog + ' ' + r.name + ' — hình AutoCAD gốc (' + x.removed + ' đối tượng) vẽ lại thành khối ' + x.block + ' (' + x.how + ').'); }
+          else { const x = await editMember(C, r, res); C.log('DVDQUANLY: ' + r.catalog + ' ' + r.name + ' — vẽ lại ' + x.n + ' bản chèn.'); } } continue; }
+      if(a.a === 'ins'){ const rr = await call('render', { kind: r.kind, xml: r.xml }); if(await insertMember(C, r, rr.packet)) C.log('DVDQUANLY: chèn thêm ' + r.catalog + ' ' + r.name + '.'); return; }
+      if(a.a === 'ren' || a.a === 'dup'){
+        const s = await A.getStr((a.a === 'ren' ? 'Tên mới của ' : 'Tên bản chép của ') + r.catalog + ' ' + r.name, { def: a.a === 'ren' ? r.name : uniqueName(r.kind, (catOf(r.kind) || {}).prefix || r.name.replace(/\d+$/, '')) });
+        const nm = String((s && s.str) || '').trim(); if(!nm || (a.a === 'ren' && nm === r.name)) continue;
+        if(findRec(r.kind, nm) && !(a.a === 'ren' && mkey(r.kind, nm) === mkey(r.kind, r.name))){ C.log('DVDQUANLY: ' + dupMsg(r.catalog, nm)); continue; }
+        const x = await call('set', { kind: r.kind, xml: r.xml, field: 'Name', text: nm });
+        if(x.fieldError){ C.log('DVDQUANLY: ' + x.fieldError); continue; }
+        if(a.a === 'ren'){ const y = await editMember(C, r, { xml: x.xml, name: x.name }); C.log('DVDQUANLY: đổi tên thành ' + r.name + ' — vẽ lại ' + y.n + ' bản chèn.'); continue; }
+        const rr = await call('render', { kind: r.kind, xml: x.xml });
+        const c = { kind: r.kind, catalog: r.catalog, name: x.name, xml: x.xml, block: uniqueBlock(blockNameFor(r.kind, x.name), null), base: r.base ? r.base.slice() : null, mod: new Date().toISOString() };
+        const tx = dataTx([c.block]);
+        if(await insertMember(C, c, rr.packet)){ DB.members.push(c); tx.end(); C.log('DVDQUANLY: chép ' + r.name + ' → ' + c.name + ' (khối ' + c.block + ').'); }
+        return; }
+      if(a.a === 'del'){
+        const ins = insertsOf(r.block), ns = srcEnts(r).length; const ok = await new Promise(res => A.dialog({ title: 'Xoá cấu kiện', html: '<div style="white-space:pre-wrap">Xoá ' + esc(r.catalog + ' ' + r.name) + ': dữ liệu cấu kiện và ' + ins.size + ' bản chèn trên bản vẽ?' + (ns ? '\nHình AutoCAD gốc (' + ns + ' đối tượng) giữ nguyên.' : '') + '\nU (UNDO) lấy lại cả hình lẫn dữ liệu cấu kiện.</div>', okText: 'Xoá', ok: () => res(true), cancel: () => res(false) }));
+        if(!ok) continue;
+        const tx = dataTx([r.block]);
+        const del = [...ins.values()].flat(); if(del.length) A.commit({ del }, 'DVDQUANLY: xoá ' + r.catalog + ' ' + r.name);
+        DB.members = DB.members.filter(x => x !== r); try{ if(window._dvdBlocks) delete window._dvdBlocks[r.block]; }catch(_){} tx.end();
+        C.log('DVDQUANLY: đã xoá ' + r.catalog + ' ' + r.name + ' (' + ins.size + ' bản chèn).'); continue; }
+    }catch(err){ report(C, err, 'DVDQUANLY'); return; }
+  }
+}
+
+async function cmdStatus(C){
+  try{ const s = await call('status');
+    C.log('DVD Rebar: lõi ' + CORE.origin + ' (giao thức ' + CORE.proto + ') · ' + s.licenseText + (s.devServer ? ' · máy chủ bản quyền thử' : '') + (s.canInsert ? ' · chèn được' : ' · CHƯA chèn được: ' + (s.notice || '')));
+    C.log('DVD Rebar: ' + DB.members.length + ' cấu kiện lưu trong bản vẽ.');
+  }catch(err){ report(C, err, 'trạng thái'); }
+}
+
+/* ======================================================================= cấu hình */
+function settings(){
+  DVDCAD.dialog({ title: 'DVD Rebar — cấu hình',
+    html: '<label style="display:block;margin-bottom:4px">Địa chỉ trang DVD Rebar web (chế độ nhúng):</label>'
+      + '<input data-u type="text" style="width:100%" value="' + esc(urlOf()) + '">'
+      + '<div style="color:#9aa4b2;font-size:12px;margin:4px 0 10px">Mặc định ' + esc(DEF_URL) + ' (chạy cục bộ). Chỉ nhận hình / trả lời từ đúng nguồn (origin) của địa chỉ này. Lõi chạy ngầm dùng cùng địa chỉ với ?nhung=api.</div>'
+      + '<label><input data-b type="checkbox" style="width:auto"' + (useBlock() ? ' checked' : '') + '> Gom hình chèn từ bảng thành một khối (DVDR_&lt;tên&gt;)</label>',
+    ok: r => { const u = String(r.querySelector('[data-u]').value || '').trim(); put(KEY.block, r.querySelector('[data-b]').checked ? '1' : '0');
+      if(u && u !== urlOf()){ if(!originOf(u)){ DVDCAD.toast('Địa chỉ không hợp lệ.'); return; } put(KEY.url, u === DEF_URL ? null : u); const open = !!S.panel; closePanel(); dropCore(); if(open) openPanel(); } }
+  });
+}
+
+DVDCAD.addCommand('DVDREBAR', 'Mở bảng DVD Rebar (web) — đăng nhập bản quyền, chọn cấu kiện, chèn hình thép vào bản vẽ', async C => {
+  if(S.panel && S.panel.style.display !== 'none'){
+    const k = await C.getKeyword('Bảng DVD Rebar đang mở', ['Dong', 'Taila', 'Diachi', 'Chenlai', 'Trangthai', 'Napluoi'], 'Dong');
+    if(k === 'Dong'){ S.panel.style.display = 'none'; CORE.stale = true; }
+    else if(k === 'Taila'){ S.ready = false; S.frame.src = urlOf(); }
+    else if(k === 'Diachi') settings();
+    else if(k === 'Chenlai') await insertPacket(C, S.last);
+    else if(k === 'Trangthai') await cmdStatus(C);
+    else if(k === 'Napluoi'){ dropCore(); await cmdStatus(C); }
+    return;
+  }
+  openPanel();
+  C.log('DVD Rebar: ' + urlOf() + ' — chọn cấu kiện rồi bấm "Chèn vào bản vẽ" trong bảng. Lệnh vẽ thẳng: DVDVEDAM, DVDVECOT, DVDVEMONGCOC, DVDVE; sửa: DVDSUA; thống kê: DVDTHONGKE; danh sách: DVDQUANLY.');
+}, { aliases: ['DVDR'] });
+DVDCAD.addCommand('DVDCHEN', 'Chèn lại hình DVD Rebar nhận lần cuối', async C => { await insertPacket(C, S.last); });
+DVDCAD.addCommand('DVDVEDAM', 'DVD Rebar: vẽ dầm (hộp thoại thông số → điểm chèn → khối, dữ liệu lưu trong bản vẽ)', C => drawNew(C, 'beam'), { aliases: ['DVDDAM'] });
+DVDCAD.addCommand('DVDVECOT', 'DVD Rebar: vẽ cột', C => drawNew(C, 'column'), { aliases: ['DVDCOT'] });
+DVDCAD.addCommand('DVDVEMONGCOC', 'DVD Rebar: vẽ móng cọc (đài cọc)', C => drawNew(C, 'pile_cap'), { aliases: ['DVDMONGCOC'] });
+DVDCAD.addCommand('DVDVE', 'DVD Rebar: vẽ cấu kiện — chọn loại (dầm, cột, móng cọc, móng đơn, móng băng, vách, lõi, cầu thang… theo lõi)', C => drawNew(C, null));
+DVDCAD.addCommand('DVDSUA', 'DVD Rebar: chọn khối DVD Rebar → sửa thông số đã lưu → vẽ lại tại chỗ', C => cmdEdit(C));
+DVDCAD.addCommand('DVDTHONGKE', 'DVD Rebar: thống kê thép mọi cấu kiện trên bản vẽ → chèn bảng / xuất CSV', C => cmdSchedule(C), { aliases: ['DVDTK'] });
+DVDCAD.addCommand('DVDQUANLY', 'DVD Rebar: danh sách cấu kiện trong bản vẽ (chọn, sửa, đổi tên, chép, xoá)', C => cmdManage(C), { aliases: ['DVDQL'] });
+DVDCAD.addCommand('DVDCHENCAD', 'DVD Rebar: chèn rời một cấu kiện của bản vẽ bằng thực thể CAD thật (kích thước, khối tag + thuộc tính, kiểu chữ DVD_TEXT) như bản AutoCAD', C => cmdInsertCad(C));
+DVDCAD.addCommand('DVDNAPBANVE', 'DVD Rebar: nạp cấu kiện từ bản vẽ do DVD Rebar bản AutoCAD tạo (liên kết hình gốc; DVDSUA để vẽ lại)', C => cmdImport(C), { aliases: ['DVDNAP'] });
+
+/* ======================================================================= ribbon: thẻ "DVD Rebar" */
+function ribbon(){
+  try{ const R = A.ribbon; if(!R || !R.RIB) return;
+    const big = (cmd, vi, en) => ({ t: 'big', cmd, en, vi, icon: 'ADDINCMD' }), sm = (cmd, vi, en) => ({ t: 'sm', cmd, en, vi, icon: 'ADDINCMD' });
+    R.RIB.dvdrebar = { en: 'DVD Rebar', vi: 'DVD Rebar', panels: [
+      { id: 'dvdr-draw', en: 'Draw', vi: 'Vẽ thép', items: [big('DVDVEDAM', 'Dầm', 'Beam'), big('DVDVECOT', 'Cột', 'Column'), big('DVDVEMONGCOC', 'Móng\ncọc', 'Pile\ncap'), { t: 'col', items: [sm('DVDVE', 'Loại khác…', 'Other…')] }] },
+      { id: 'dvdr-edit', en: 'Edit', vi: 'Sửa', items: [big('DVDSUA', 'Sửa\ncấu kiện', 'Edit\nmember'), big('DVDQUANLY', 'Quản lý', 'Manager'), big('DVDNAPBANVE', 'Nạp\nbản vẽ', 'Import\ndrawing')] },
+      { id: 'dvdr-sched', en: 'Schedule', vi: 'Thống kê', items: [big('DVDTHONGKE', 'Thống kê\nthép', 'Rebar\nschedule')] },
+      { id: 'dvdr-web', en: 'Web', vi: 'Bản web', items: [big('DVDREBAR', 'Bảng\nDVD Rebar', 'DVD Rebar\npanel'), { t: 'col', items: [sm('DVDCHEN', 'Chèn lại', 'Insert again')] }] } ] };
+    for(const w of Object.values(R.WS || {})) if(w && Array.isArray(w.tabs) && !w.tabs.includes('dvdrebar')) w.tabs.push('dvdrebar');
+    R.render();
+  }catch(err){ console.warn('dvdrebar ribbon', err); }
+}
+ribbon();
+
+window.__dvdrebarBridge = { dispose(){ window.removeEventListener('message', onMessage); closePanel(); dropCore(); }, state: S, core: CORE, db: DB, call, recOfEnt, insertsOf, hitOf, srcEnts, present,
+  insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd };
