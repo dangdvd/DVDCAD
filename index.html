@@ -1143,13 +1143,24 @@ function parseDXF(text){
   const xclOf=g=>{ if(!xclMap.size) return null; for(const it of g) if(it.code===360){ const P=xclMap.get(it.value.trim().toUpperCase()); if(P) return P; } return null; };
   const all=(g,c)=>{ const o=[]; for(const it of g) if(it.code===c) o.push(parseFloat(it.value)); return o; };
   // bảng STYLE (kiểu chữ) -> họ font TrueType + hệ số rộng
+  // v6p: kiểu kích thước (DIMSTYLE) của tệp → giữ để ghi lại khi lưu + gắn tên kiểu (mã 3) vào từng kích thước
+  { const _recs=tab=>{ const out=[]; let i=0; for(;i<pairs.length;i++){ if(pairs[i].code===2&&pairs[i].value.trim()===tab&&i>0&&pairs[i-1].code===0&&pairs[i-1].value.trim()==='TABLE') break; } if(i>=pairs.length) return out;
+      for(let j=i+1;j<pairs.length&&!(pairs[j].code===0&&pairs[j].value.trim()==='ENDTAB');j++){ if(pairs[j].code===0&&pairs[j].value.trim()===tab){ const g=[]; let k=j+1; for(;k<pairs.length&&pairs[k].code!==0;k++) g.push(pairs[k]); out.push(g); j=k-1; } } return out; };
+    const brN={}; for(const g of _recs('BLOCK_RECORD')){ const h=str(g,5), n=str(g,2); if(h&&n) brN[h.toUpperCase()]=n; }
+    const D={}; for(const g of _recs('DIMSTYLE')){ const n=str(g,2); if(!n) continue; const v=(c,d)=>{ const x=num(g,c); return x==null||!isFinite(x)?d:x; }, t=v(140,2.5)>0?v(140,2.5):2.5;
+      const bk=String(brN[String(str(g,342)||'').toUpperCase()]||'').toUpperCase(), aci=c=>{ const x=num(g,c); return x==null||x===0?'':x===256?'BYLAYER':(typeof aciHex==='function'?aciHex(x):''); };
+      D[n]={name:n, txt:t, scl:v(40,1)||1, asz:v(41,2.5)/t, exo:v(42,0.625)/t, dli:v(43,3.75)/t, exe:v(44,1.25)/t, dle:v(46,0)/t, gap:Math.abs(v(147,0.625))/t, dec:v(271,2)|0, lfac:v(144,1)||1, rnd:v(45,0),
+        tvp:v(77,1)===0?'centered':'above', tal:v(73,0)===1?'horizontal':'aligned', arrow:(v(142,0)>0||/ARCHTICK/.test(bk))?'tick':/OBLIQUE/.test(bk)?'oblique':'arrow', tz:(v(78,0)&8)?1:0, lz:(v(78,0)&4)?1:0,
+        dsep:String.fromCharCode(v(278,46)||46), clrd:aci(176), clre:aci(177), clrt:aci(178), se1:v(75,0)|0, se2:v(76,0)|0, sd1:v(281,0)|0, sd2:v(282,0)|0}; }
+    window._dvdDimStyles=D; }
   const styleMap={};
   { let i=0; for(; i<pairs.length; i++){ if(pairs[i].code===2 && pairs[i].value.trim()==='STYLE' && i>0 && pairs[i-1].code===0 && pairs[i-1].value.trim()==='TABLE') break; }
     if(i<pairs.length){ let j=i+1; while(j<pairs.length && !(pairs[j].code===0 && pairs[j].value.trim()==='ENDTAB')){ if(pairs[j].code===0 && pairs[j].value.trim()==='STYLE'){ let k=j+1; const g=[]; while(k<pairs.length && pairs[k].code!==0){ g.push(pairs[k]); k++; } const nm=str(g,2); if(nm){ const sx=shxOfStyle(str(g,3),str(g,4)); styleMap[nm]={ff:ttfFamily(str(g,3)), wf:num(g,41)||1, shx:sx.f, big:sx.b}; } j=k; } else j++; } } }
   // kiểu nét (6), tỉ lệ nét riêng (48), bề rộng nét (370: >0 = 1/100mm, -2 = ByBlock)
   function entExtra(e,g,rt){
     // XDATA của ứng dụng khác (LISP / add-in): giữ lại để (entget e '("APP")) đọc được và lưu ra như cũ
-    if(_agH){ const h=str(g,5); const ag=h&&_agH.get(h.toUpperCase()); if(ag) e.agrp=ag; }   // thuộc nhóm (GROUP) mang XDATA ứng dụng khác
+    if(_agH){ const h=str(g,5); const ag=h&&_agH.get(h.toUpperCase()); if(ag) e.agrp=ag; }   // thuộc nhóm (GROUP)
+    { const h=str(g,5); if(h) e.hnd=h.toUpperCase(); }   // v6p: handle trong tệp (DVDCAD.handleOf, XDATA 1005 trỏ đối tượng được đổi theo khi lưu)
     { let xd=null; for(let q=0;q<g.length;q++){ if(g[q].code!==1001) continue; const app=String(g[q].value).trim(), own=/^DVDCAD$/i.test(app); if(!own&&/^(DVDCAD|AcDb|AcCm|ACAD|AcadAnnotative|AcadAnnoPO)/i.test(app)) continue; const items=[];
         for(let r=q+1;r<g.length&&g[r].code!==1001;r++){ const c=g[r].code; if(c>=1010&&c<=1013){ const y=g[r+1]&&g[r+1].code===c+10?parseFloat(g[r+1].value):0, z=g[r+2]&&g[r+2].code===c+20?parseFloat(g[r+2].value):0; items.push([c,[parseFloat(g[r].value),y,z]]); continue; }
           if(c>=1020&&c<=1033) continue; if((c>=1040&&c<=1042)) items.push([c,parseFloat(g[r].value)]); else if(c===1070||c===1071) items.push([c,parseInt(g[r].value,10)]); else if(c>=1000&&c<1072) items.push([c,String(g[r].value)]); }
@@ -1219,7 +1230,7 @@ function parseDXF(text){
       }
       case 'INSERT':{ const o={type:'INSERT',layer,name:str(g,2)||'',ix:num(g,10)||0,iy:num(g,20)||0,sx:(num(g,41)??1),sy:(num(g,42)??1),rot:num(g,50)||0,cols:num(g,70)||1,rows:num(g,71)||1,csp:num(g,44)||0,rsp:num(g,45)||0}; const xc=xclOf(g); if(xc) o.xc=xc; const xd=str(g,360); if(xd) o._xd=xd.toUpperCase(); return o; }
       case 'DIMENSION':{ const nm=str(g,2)||''; if(!nm) return null; const P=(a,b)=>{const x=num(g,a),y=num(g,b); return (isFinite(x)&&isFinite(y))?{x,y}:null;};
-        return {type:'INSERT',layer,name:nm,ix:0,iy:0,sx:1,sy:1,rot:0,cols:1,rows:1,csp:0,rsp:0,_dim:true,_dd:{t:(num(g,70)||0)&7,p1:P(13,23),p2:P(14,24),L:P(10,20),ov:str(g,1)||'',meas:num(g,42)}}; }
+        return {type:'INSERT',layer,name:nm,ix:0,iy:0,sx:1,sy:1,rot:0,cols:1,rows:1,csp:0,rsp:0,_dim:true,_dd:{t:(num(g,70)||0)&7,p1:P(13,23),p2:P(14,24),L:P(10,20),ov:str(g,1)||'',meas:num(g,42),sn:str(g,3)||''}}; }
       case 'SPLINE':{
         const cx=all(g,10),cy=all(g,20),v=[]; for(let k=0;k<Math.min(cx.length,cy.length);k++) v.push({x:cx[k],y:cy[k]});
         const fx=all(g,11),fy=all(g,21),fit=[]; for(let k=0;k<Math.min(fx.length,fy.length);k++) fit.push({x:fx[k],y:fy[k]});
@@ -1553,7 +1564,7 @@ function transformPrim(e,M){
     default: return null;
   }
 }
-let _blkGid=0;
+let _blkGid=0, _nbSeq=0;
 // ix: ngữ cảnh kế thừa từ INSERT cha {layer, lt, lw, lts, grp, blk}
 function explodeInto(list,blocks,M,out,depth,ctxAci,ix){
   if(depth>12) return;
@@ -1571,18 +1582,19 @@ function explodeInto(list,blocks,M,out,depth,ctxAci,ix){
       const insAci=(e.aci>=1&&e.aci<=255)?e.aci:(e.aci===0?(ctxAci!=null?ctxAci:7):layerAci(effL));
       const insLt=e.lt==='BYBLOCK'?((ix&&ix.lt)||'CONTINUOUS'):(e.lt||LAYER_LT[effL]||'CONTINUOUS');
       const insLw=e.lw>0?e.lw:(e.lwb?((ix&&ix.lw)||0):(LAYER_LW[effL]||0));
-      const nx={layer:effL, lt:insLt, lw:insLw, lts:(e.lts||1)*((ix&&ix.lts)||1), grp:ix&&ix.grp, blk:ix&&ix.blk, bip:ix&&ix.bip, bm:ix&&ix.bm, dv:ix&&ix.dv, dyn:ix&&ix.dyn, dvs:_dvN||(ix&&ix.dvs)||null, hid:!!((ix&&ix.hid)||(e.inv&&_dvN)), bxd:depth===0?(e.xd||null):(ix&&ix.bxd)||null, agrp:depth===0?(e.agrp||null):(ix&&ix.agrp)||null};   // bxd: XDATA (ứng dụng khác) của khối chèn ngoài cùng; agrp: nhóm (GROUP) của khối đó
+      const nx={layer:effL, lt:insLt, lw:insLw, lts:(e.lts||1)*((ix&&ix.lts)||1), grp:ix&&ix.grp, blk:ix&&ix.blk, bip:ix&&ix.bip, bm:ix&&ix.bm, dv:ix&&ix.dv, dyn:ix&&ix.dyn, dvs:_dvN||(ix&&ix.dvs)||null, hid:!!((ix&&ix.hid)||(e.inv&&_dvN)), bxd:depth===0?(e.xd||null):(ix&&ix.bxd)||null, agrp:depth===0?(e.agrp||null):(ix&&ix.agrp)||null, bhnd:depth===0?(e.hnd||null):(ix&&ix.bhnd)||null, nb:(ix&&ix.nb)||null};   // bxd: XDATA (ứng dụng khác) của khối chèn ngoài cùng; agrp: nhóm (GROUP) của khối đó
       // khối động: bản chèn trỏ khối ẩn danh *U → tên khối gốc (DVDCAD: XDATA dbn; AutoCAD: AcDbBlockRepBTag), trạng thái hiển thị theo các nét đang hiện
       const _tn=depth===0?((e._x&&e._x.dbn)||blk.trueName||null):null, _tb=_tn&&blocks[_tn], _dv=(_tb&&_tb.dynVis)||(_tn&&blk.dynVis)||null;
       if(depth===0&&_dv&&!(e._x&&e._x.dbn)){ nx.dv=_dv; const ds=e._dst&&e._dst[_dv.id]; nx.dyn={st:ds&&_dv.states.includes(ds)?ds:_dv.stateOf(blk.entities),L:{},fx:0,fy:0}; }
       const t=(e.rot||0)*Math.PI/180, cosT=Math.cos(t), sinT=Math.sin(t);
       const cols=Math.max(1,e.cols||1), rows=Math.max(1,e.rows||1);
-      const _attOut=()=>{ if(!e.attribs) return; for(const at of e.attribs){ if(HIDDEN_LAYERS.has(at.layer)) continue; const tt=transformPrim(at,M); if(!tt) continue; const x=Object.assign({},tt,{col:resolveColor(at.aci,at.layer,ctxAci)}); x.att=at.att; if(at.ff) x.ff=at.ff; if(nx.grp){ x.grp=nx.grp; x.blk=nx.blk; if(nx.bip) x.bip=nx.bip; if(nx.bm) x.bm=nx.bm; if(nx.bxd) x.bxd=nx.bxd; if(nx.agrp) x.agrp=nx.agrp; } out.push(x); } };
+      const _attOut=()=>{ if(!e.attribs) return; for(const at of e.attribs){ if(HIDDEN_LAYERS.has(at.layer)) continue; const tt=transformPrim(at,M); if(!tt) continue; const x=Object.assign({},tt,{col:resolveColor(at.aci,at.layer,ctxAci)}); x.att=at.att; if(at.ff) x.ff=at.ff; if(nx.grp){ x.grp=nx.grp; x.blk=nx.blk; if(nx.bip) x.bip=nx.bip; if(nx.bm) x.bm=nx.bm; if(nx.bxd) x.bxd=nx.bxd; if(nx.agrp) x.agrp=nx.agrp; if(nx.bhnd) x.bhnd=nx.bhnd; if(nx.nb) x.nb=nx.nb; } out.push(x); } };
       for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
         if(depth===0 && _groupBlocks){ nx.grp='F'+(++_blkGid).toString(36); nx.blk=e._dim?'*DIM':(_tn||e.name); }   // khối/dim của file: chọn cả cụm như AutoCAD
         const ox=c*(e.csp||0), oy=r*(e.rsp||0);
         const cell=Object.assign({},e,{ix:(e.ix||0)+(cosT*ox - sinT*oy), iy:(e.iy||0)+(sinT*ox + cosT*oy)});
-        const Mi=mMul(M, insertMatrix(cell, blk.base));
+        const _Mc=insertMatrix(cell, blk.base), Mi=mMul(M, _Mc);
+        if(depth>=1 && !String(e.name).startsWith('*') && !e._dim) nx.nb=((ix&&ix.nb)||[]).concat([{n:e.name, m:{a:_Mc.a,b:_Mc.b,c:_Mc.c,d:_Mc.d,e:_Mc.e,f:_Mc.f}, id:'N'+(++_nbSeq).toString(36), lay:effL}]);   // v6p: khối lồng — ghi lại INSERT trong định nghĩa khối cha khi lưu
         if(depth===0 && _groupBlocks && !e._dim){ nx.bip={x:cell.ix, y:cell.iy}; const _fl=e._x&&Array.isArray(e._x.dfl)?e._x.dfl:null, Mb=_fl?mMul(Mi,mS(+_fl[0]<0?-1:1,+_fl[1]<0?-1:1)):Mi;   // khối động đang lật (DVDCAD ghi INSERT không lật như AutoCAD): ma trận khối gồm cả phép lật
           nx.bm={name:_tn||e.name, lay:effL, a:Mb.a, b:Mb.b, c:Mb.c, d:Mb.d, e:Mb.e, f:Mb.f}; }
         const _o0=out.length;
@@ -1600,7 +1612,8 @@ function explodeInto(list,blocks,M,out,depth,ctxAci,ix){
         if(e.lt==='BYBLOCK'){ if(ix&&ix.lt&&ix.lt!=='CONTINUOUS') x.lt=ix.lt; else if(ix) x.lt='CONTINUOUS'; }
         else if(e.lt) x.lt=e.lt;
         const ls=(e.lts||1)*(ix&&e.lt==='BYBLOCK'?(ix.lts||1):1); if(Math.abs(ls-1)>1e-9) x.lts=ls;
-        if(ix&&ix.grp){ x.grp=ix.grp; x.blk=ix.blk; if(ix.bip) x.bip=ix.bip; if(ix.bxd) x.bxd=ix.bxd; if(ix.agrp) x.agrp=ix.agrp; if(ix.bm){ x.bm=ix.bm; if(effL!==(e.layer||'0')) x.l0=1; } }
+        if(ix&&ix.grp){ x.grp=ix.grp; x.blk=ix.blk; if(ix.bip) x.bip=ix.bip; if(ix.bxd) x.bxd=ix.bxd; if(ix.agrp) x.agrp=ix.agrp; if(ix.bhnd) x.bhnd=ix.bhnd; if(ix.nb) x.nb=ix.nb; if(ix.bm){ x.bm=ix.bm; if(effL!==(e.layer||'0')) x.l0=1; } }
+        if(depth===0){ if(e.agrp) x.agrp=e.agrp; if(e.hnd) x.hnd=e.hnd; }   // v6p: nhóm + handle của đối tượng thường
         if(e.style!=null)x.style=e.style; { const xx=e._x; delete x._x; if(xx&&depth===0) Object.assign(x, xx); else if(xx&&depth===1&&ix&&ix.grp){ if(xx.dvs) x.dvs=xx.dvs; if(xx.dyn) x.dyn=xx.dyn; if(xx.ull){ x.ull=xx.ull; if(xx.ulh) x.vh=1; if(xx.ulc) x.ulc=xx.ulc; } } }
         if(ix&&ix.dv&&!x.dvs){ const d=depth===1?(e._et!=null?ix.dv.by.get(e._et):null):ix.dvs; if(d){ x.dvs=d.slice(); if(ix.dyn) x.dyn=Object.assign({},ix.dyn); } }   // khối động AutoCAD (cả nét của khối lồng)
         delete x._et; delete x._h; delete x.inv;
@@ -1626,6 +1639,7 @@ function dimDefFromFile(d, out, i0){
   const lfac= (pureNum && isFinite(num) && num>0) ? (Math.abs(num/meas-1)<1e-3 ? 1 : +(num/meas).toPrecision(6)) : 1;
   let pre='', suf=''; if(ovRaw.includes('<>')){ const parts=ovRaw.split('<>'); pre=decodeCAD(parts[0]||''); suf=decodeCAD(parts[1]||''); }
   owner.dimd={k:'lin', p1:d.p1, p2:d.p2, L:d.L, phi, ov, s:{txt:owner.h||2.5, arrow:solid?'arrow':'tick', dec, lfac, exo:0.6, exe:0.8, gap:0.5, asz:1, dli:1.8, prefix:pre, suffix:suf}};
+  if(d.sn){ const S=(window._dvdDimStyles||{})[d.sn]; Object.assign(owner.dimd.s, {name:d.sn}, S?{exo:S.exo, exe:S.exe, gap:S.gap, asz:S.asz, dli:S.dli, dle:S.dle, tvp:S.tvp, tal:S.tal, clrd:S.clrd, clre:S.clre, clrt:S.clrt}:{}); }   // v6p: kiểu kích thước của tệp
 }
 // Trả về danh sách hình gốc đã khai triển hết INSERT/DIMENSION
 let _mlfSeq=0;
@@ -4631,7 +4645,7 @@ function dwgEntity(e){
     case 'SOLID': case '3DFACE': { const cc=[e.corner1,e.corner2,e.corner3,e.corner4||e.corner3].filter(Boolean); const c=cc.map(p=>({x:p.x,y:p.y})); if(c.length<3) return null; return e.type==='3DFACE'?Object.assign({type:'SOLID',layer,pts:c,face:1,zs:cc.map(p=>p.z||0)},(e.flag&15)?{ie:e.flag&15}:{}):{type:'SOLID',layer,pts:c}; }
     case 'INSERT':{ if(!e.name) return null; const o={type:'INSERT',layer,name:e.name,ix:(e.insertionPoint?e.insertionPoint.x:0),iy:(e.insertionPoint?e.insertionPoint.y:0),sx:(e.xScale??1),sy:(e.yScale??1),rot:deg(e.rotation||0),cols:e.columnCount||1,rows:e.rowCount||1,csp:e.columnSpacing||0,rsp:e.rowSpacing||0}; const xk=e.ownerDictionaryHardId&&String(e.ownerDictionaryHardId).toUpperCase(); if(_dwgXcl&&xk&&_dwgXcl.has(xk)) o.xc=_dwgXcl.get(xk); return o; }
     case 'DIMENSION': { if(!e.name) return null; const P=q=>(q&&isFinite(q.x)&&isFinite(q.y))?{x:q.x,y:q.y}:null;
-      return {type:'INSERT',layer,name:e.name,ix:0,iy:0,sx:1,sy:1,rot:0,cols:1,rows:1,csp:0,rsp:0,_dim:true,_dd:{t:(e.dimensionType||0)&7,p1:P(e.subDefinitionPoint1),p2:P(e.subDefinitionPoint2),L:P(e.definitionPoint),ov:String(e.text||''),meas:e.measurement}}; }
+      return {type:'INSERT',layer,name:e.name,ix:0,iy:0,sx:1,sy:1,rot:0,cols:1,rows:1,csp:0,rsp:0,_dim:true,_dd:{t:(e.dimensionType||0)&7,p1:P(e.subDefinitionPoint1),p2:P(e.subDefinitionPoint2),L:P(e.definitionPoint),ov:String(e.text||''),meas:e.measurement,sn:String(e.styleName||e.dimStyleName||'')}}; }
     case 'SPLINE':{
       const ctrl=(e.controlPoints||[]).map(p=>({x:p.x,y:p.y})), fit=(e.fitPoints||[]).map(p=>({x:p.x,y:p.y})), cl=((e.flag||0)&1)===1;
       const verts=splineToVertices({degree:e.degree||3,ctrl,knots:e.knots,weights:(e.weights&&e.weights.length?e.weights:null),fit,closed:cl});
@@ -4670,6 +4684,16 @@ function dwgMline(e){
   return out;
 }
 // DWG do DVDCAD ghi (dvd-dwg.js): khối "DVDCADX1" giữa các section = XDATA "DVDCAD" theo handle + DVDCAD_DATA (ràng buộc, khối động)
+// v6p: kiểu kích thước (DIMSTYLE) trong DWG (libredwg-web: db.tables.DIMSTYLE.entries) → cùng dạng với bản DXF (_dvdDimStyles)
+function dwgDimStyles(db){ const D={};
+  try{ const T=db&&db.tables&&db.tables.DIMSTYLE; const L=(T&&T.entries)||[];
+    for(const r of L){ const n=r&&r.name; if(!n) continue; const v=(k,d)=>{ const x=r[k]; return x==null||!isFinite(+x)?d:+x; }, t=v('dimtxt',2.5)>0?v('dimtxt',2.5):2.5;
+      const aci=k=>{ const x=r[k]; const c=x&&typeof x==='object'?x.index:x; return c==null||+c===0?'':+c===256?'BYLAYER':(typeof aciHex==='function'?aciHex(+c):''); };
+      const bk=String(r.dimblkName||r.dimblk1Name||'').toUpperCase();
+      D[n]={name:n, txt:t, scl:v('dimscale',1)||1, asz:v('dimasz',2.5)/t, exo:v('dimexo',0.625)/t, dli:v('dimdli',3.75)/t, exe:v('dimexe',1.25)/t, dle:v('dimdle',0)/t, gap:Math.abs(v('dimgap',0.625))/t, dec:v('dimdec',2)|0, lfac:v('dimlfac',1)||1,
+        tvp:v('dimtad',1)===0?'centered':'above', tal:v('dimtih',0)?'horizontal':'aligned', arrow:(v('dimtsz',0)>0||/ARCHTICK/.test(bk))?'tick':/OBLIQUE/.test(bk)?'oblique':'arrow', tz:(v('dimzin',0)&8)?1:0, lz:(v('dimzin',0)&4)?1:0,
+        clrd:aci('dimclrd'), clre:aci('dimclre'), clrt:aci('dimclrt')}; } }catch(err){ console.warn('DIMSTYLE (DWG)', err); }
+  return D; }
 function dvdDwgPrivate(buf){
   try{ const u=new Uint8Array(buf), M=[68,86,68,67,65,68,88,49], lim=Math.min(u.length-12, 1<<26);
     for(let i=0;i<lim;i++){ if(u[i]!==68||u[i+1]!==86) continue; let ok=true; for(let k=2;k<8;k++) if(u[i+k]!==M[k]){ ok=false; break; } if(!ok) continue;
@@ -4701,7 +4725,8 @@ function dwgList(arr){
     if(c&&_dwgDyn&&e.handle!=null){ const h=String(e.handle).toUpperCase(); c._h=h; if(e.type==='INSERT'&&_dwgDyn.insSt.has(h)) c._dst={dwg:_dwgDyn.insSt.get(h)}; }
     if(c&&X&&e.handle!=null){ const it=X[String(e.handle).toUpperCase()]; if(it) dvdApplyX(c,it); }
     if(c&&!c.xd&&window._dvdDwgEed&&e.handle!=null){ const xd=window._dvdDwgEed.get(String(e.handle).toUpperCase()); if(xd) c.xd=xd; }   /* XDATA của ứng dụng khác (EED đọc thẳng từ LibreDWG) */
-    if(c&&window._dvdAGrpH&&e.handle!=null){ const ag=window._dvdAGrpH.get(String(e.handle).toUpperCase()); if(ag) c.agrp=ag; }   /* thuộc nhóm (GROUP) mang XDATA ứng dụng khác */
+    if(c&&window._dvdAGrpH&&e.handle!=null){ const ag=window._dvdAGrpH.get(String(e.handle).toUpperCase()); if(ag) c.agrp=ag; }   /* thuộc nhóm (GROUP) */
+    if(c&&e.handle!=null) c.hnd=String(e.handle).toUpperCase();   /* v6p: handle trong tệp */
     if(c){
       c.aci=e.colorIndex;
       if(typeof e.color==='number' && e.color>0 && e.color!==16777215) c.rgb=e.color; // true color: ưu tiên hơn ACI, đúng như AutoCAD hiển thị
@@ -5115,7 +5140,8 @@ async function loadDWG(arrayBuffer, srcName){
     const db=lib.convert(ptr); _dwgDyn=dwgDynInfo(lib, ptr, db); _dwgLayTp=dwgLayerTpRaw(lib, ptr);   // khối động AutoCAD, độ trong suốt lớp: đọc trước khi giải phóng
     const _A=window.DVDAcad; const _nod=_A&&_A.nodFromDwg?_A.nodFromDwg(lib, ptr, _acv):[];   // từ điển gốc (NOD) / XRECORD của ứng dụng khác
     window._dvdDwgEed=(!window._dvdDwgX&&_A&&_A.eedFromDwg)?_A.eedFromDwg(lib, ptr, _acv):null;   // XDATA của ứng dụng khác (DWG của AutoCAD; DWG do DVDCAD ghi: lấy từ khối DVDCADX1)
-    const _agL=(!window._dvdDwgX&&_A&&_A.groupsFromDwg)?_A.groupsFromDwg(lib, ptr, _acv):[]; window._dvdAGrpH=_agL.length&&_A.agroupMap?_A.agroupMap(_agL):null;   // nhóm (GROUP) mang XDATA ứng dụng khác
+    const _agL=(_A&&_A.groupsFromDwg)?_A.groupsFromDwg(lib, ptr, _acv, window._dvdDwgX&&window._dvdDwgX.x):[]; window._dvdAGrpH=_agL.length&&_A.agroupMap?_A.agroupMap(_agL):null;   // nhóm (GROUP); DWG do DVDCAD ghi: XDATA nhóm trong khối riêng DVDCADX1 (v6p)
+    window._dvdDimStyles=dwgDimStyles(db);   // v6p: kiểu kích thước của tệp
     _dwgImgDef=new Map(); try{ for(const d of ((db.objects&&db.objects.IMAGEDEF)||[])) if(d&&d.handle!=null) _dwgImgDef.set(String(d.handle), d.fileName||''); }catch(_){}
     try{ lib.dwg_free(ptr); }catch(_){}   // giải phóng cấu trúc C NGAY sau convert (db đã là bản sao JS độc lập) -> hạ đỉnh RAM khi mở file lớn trên iPhone
     const built=dwgBuild(db); window._dvdDwgX=null; window._dvdDwgEed=null; window._dvdAGrpH=null; _dwgDyn=null; _dwgImgDef=null;   // dữ liệu riêng chỉ cho bản vẽ này (không áp nhầm sang XREF / so sánh)
@@ -6260,6 +6286,7 @@ if('serviceWorker' in navigator && !window.dvdDesktop){
 <script src="./dvd-lisp4.js"></script>
 <script src="./dvd-lisp5.js"></script>
 <script src="./dvd-addins.js"></script>
+<script src="./dvd-addins-ev.js"></script>
 <script src="./dvd-acad-pgp.js"></script>
 <script src="./dvd-acad-cmdline.js"></script>
 <script src="./dvd-help.js"></script>

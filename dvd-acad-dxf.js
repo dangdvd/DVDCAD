@@ -174,7 +174,11 @@
   A._agroups = [];
   const agMap = L => { const m = new Map(); for(const g of L || []) for(const h of g.handles){ let a = m.get(h); if(!a){ a = []; m.set(h, a); } a.push(g.name); } return m.size ? m : null; };
   A.agroupMap = agMap;
-  A.groupsFromDwg = function(lib, ptr, acv){ try{
+  // v6p: mọi nhóm (kể cả không có XDATA) — DVDCAD ghi lại khi lưu; priv = dữ liệu riêng DVDCADX1 (DWG do DVDCAD ghi: XDATA nhóm ở đó)
+  const privXd = it => { try{ const v = (it || []).find(x => +x[0] === 1000 && String(x[1]).startsWith('XD:')); if(!v) return null; const ux = JSON.parse(String(v[1]).slice(3));
+      return ux.map(([a, its]) => { const o = []; for(let i = 0; i < its.length; i++){ const c = +its[i][0], w = its[i][1]; if(c >= 1010 && c <= 1013){ const y = its[i + 1] && +its[i + 1][0] === c + 10 ? parseFloat(its[++i][1]) : 0, z = its[i + 1] && +its[i + 1][0] === c + 20 ? parseFloat(its[++i][1]) : 0; o.push([c, [parseFloat(w) || 0, y, z]]); }
+        else if(c >= 1040 && c <= 1042) o.push([c, parseFloat(w) || 0]); else if(c === 1070 || c === 1071) o.push([c, parseInt(w, 10) || 0]); else o.push([c, String(w)]); } return [a, o]; }); }catch(_){ return null; } };
+  A.groupsFromDwg = function(lib, ptr, acv, priv){ try{
     const X = dwgCtx(lib, acv); if(!X || !ptr || !X.W.dwg_dynapi_common_value) return []; const W = X.W, n = W.dwg_get_num_objects(ptr), apps = dwgApps(X, ptr), names = new Map(), G = [];
     for(let i = 0; i < n; i++){ const o = W.dwg_get_object(ptr, i); if(!o) continue; const dn = W.dwg_object_get_dxfname(o);
       if(dn === 'GROUP') G.push(o);
@@ -182,9 +186,10 @@
         const refs = W.dwg_ptr_to_object_ref_array(ih, ni);
         for(let k = 0; k < ni; k++){ const r = refs[k]; if(r) names.set(Number(r.absolute_ref).toString(16).toUpperCase(), X.txt(new DataView(W.HEAPU8.buffer).getUint32(tx + 4 * k, true))); } } }
     const out = [];
-    for(const o of G){ const t = W.dwg_object_to_object_tio(o); const xd = eedOf(X, apps, t); if(!xd) continue; const h = X.hex(o);
+    for(const o of G){ const t = W.dwg_object_to_object_tio(o); const h = X.hex(o); const xd = (priv && priv[h] ? privXd(priv[h]) : null) || eedOf(X, apps, t);
       const ng = X.val(t, 'num_groups') | 0, gp = X.val(t, 'groups'); const refs = ng && gp ? W.dwg_ptr_to_object_ref_array(gp, ng) : [];
-      const d = X.val(t, 'name'); out.push({ name: names.get(h) || ('*A' + h), handle: h, desc: typeof d === 'string' ? d : X.txt(d | 0), handles: refs.filter(Boolean).map(r => Number(r.absolute_ref).toString(16).toUpperCase()), xd }); }
+      const d = X.val(t, 'name'), nm = names.get(h); out.push({ name: nm || ('*A' + h), handle: h, desc: typeof d === 'string' ? d : X.txt(d | 0), handles: refs.filter(Boolean).map(r => Number(r.absolute_ref).toString(16).toUpperCase()), xd: xd || null,
+        sel: (X.val(t, 'selectable') | 0) ? 1 : 0, anon: (X.val(t, 'unnamed') | 0) || !nm ? 1 : 0 }); }
     return out;
   }catch(err){ console.warn('GROUP (DWG)', err); return []; } };
   // DXF: GROUP trong OBJECTS (5 handle, 300 mô tả, 340 thực thể, 1001… XDATA), tên = mục của từ điển (3 / 350)
@@ -200,14 +205,15 @@
         for(let r = q + 1; r < g.length && g[r].code !== 1001; r++){ const c = g[r].code; if(c >= 1010 && c <= 1013){ const y = g[r + 1] && g[r + 1].code === c + 10 ? parseFloat(g[r + 1].value) : 0, z = g[r + 2] && g[r + 2].code === c + 20 ? parseFloat(g[r + 2].value) : 0; items.push([c, [parseFloat(g[r].value), y, z]]); continue; }
           if(c >= 1020 && c <= 1033) continue; if(c >= 1040 && c <= 1042) items.push([c, parseFloat(g[r].value)]); else if(c === 1070 || c === 1071) items.push([c, parseInt(g[r].value, 10)]); else if(c >= 1000 && c < 1072) items.push([c, String(g[r].value)]); }
         if(own && !legacyXd(items)) continue; xd.push([app, items]); }
-      if(!xd.length) continue; const h = hp.value.trim().toUpperCase(); const d = g.find(x => x.code === 300);
-      out.push({ name: h, handle: h, desc: d ? String(d.value) : '', handles: g.filter(x => x.code === 340).map(x => x.value.trim().toUpperCase()), xd }); }
+      const h = hp.value.trim().toUpperCase(); const d = g.find(x => x.code === 300), f70 = g.find(x => x.code === 70), f71 = g.find(x => x.code === 71);
+      out.push({ name: h, handle: h, desc: d ? unU(unCaret(String(d.value))) : '', handles: g.filter(x => x.code === 340).map(x => x.value.trim().toUpperCase()), xd: xd.length ? xd : null, anon: f70 && +f70.value ? 1 : 0, sel: f71 ? (+f71.value ? 1 : 0) : 1 }); }
     for(const x of out){ const nm = names.get(x.name); x.name = nm || ('*A' + x.name); }
     return out;
   }catch(err){ console.warn('GROUP (DXF)', err); return []; } };
   // mở bản vẽ: lấy dữ liệu từ bộ đọc (window._dvdNod / _dvdAGroups — chỉ khi vừa mở tệp; đổi layout / so sánh không đụng tới)
   A.onLoad = (function(prev){ return function(){ try{ if(window._dvdNod !== undefined){ A._nod = Array.isArray(window._dvdNod) ? window._dvdNod : []; window._dvdNod = undefined;
-    A._agroups = Array.isArray(window._dvdAGroups) ? window._dvdAGroups : []; window._dvdAGroups = undefined; } }catch(_){} if(prev) prev.apply(this, arguments); }; })(A.onLoad);
+    A._agroups = Array.isArray(window._dvdAGroups) ? window._dvdAGroups : []; window._dvdAGroups = undefined;
+    A._docDimStyles = window._dvdDimStyles && typeof window._dvdDimStyles === 'object' ? window._dvdDimStyles : {}; window._dvdDimStyles = undefined; } }catch(_){} if(prev) prev.apply(this, arguments); }; })(A.onLoad);
   /* API cho add-in (window.DVDCAD.dictionary / namedObjects / setDictionary / xdata — xem ADDIN-API.md mục XDATA) */
   const nodFind = name => { const k = String(name == null ? '' : name).toUpperCase(); return (A._nod || []).find(x => String(x.name).toUpperCase() === k) || null; };
   A.nodEntries = () => nodClone(A._nod || []);
@@ -357,6 +363,40 @@
         inserts.set(gid, { D, m: f.bm, mem, xR }); for(const x of mem) done.add(x); continue; }
       if(String(f.blk || '').startsWith('*DIM')){ const t = mem.find(x => x.dimd && x.type === 'TEXT'); if(t && /^(lin|rad|dia|ang)$/.test(t.dimd.k)){ dims.set(gid, { t, mem, hBR: H(), hB: H(), hE: H() }); for(const x of mem) done.add(x); } }
     }
+    // ---------- khối lồng (v6p): thành phần mang e.nb = [{ n, m (ma trận trong khối cha), id, lay }…] (cấp ngoài → trong) → INSERT trong định nghĩa khối cha ----------
+    const nbIn = (x, lvl) => { const q = x && x.nb && x.nb[lvl || 0]; return !!(q && q.n && q.m && !String(q.n).startsWith('*')); };
+    const nestBuild = (D, lvl) => { if(lvl > 8 || !D.ents.some(x => nbIn(x, lvl))) return;
+      const plain = [], grp = new Map(); for(const x of D.ents){ if(!nbIn(x, lvl)){ plain.push(x); continue; } const q = x.nb[lvl]; let a = grp.get(q.id); if(!a){ a = { q, mem: [] }; grp.set(q.id, a); } a.mem.push(x); }
+      D.ents = plain; D.atts = plain.filter(x => x.att); D.nest = [];
+      for(const { q, mem } of grp.values()){ const Mi2 = inv(q.m), nm = bnm(q.n); if(!Mi2 || !nm){ D.ents.push(...mem); continue; }
+        const own = x => !nbIn(x, lvl + 1);   // thuộc tính của chính bản chèn lồng này (không phải của khối lồng sâu hơn)
+        const loc2 = mem.map(x => A.xformEnt(clone(x), Mi2)); const bb2 = bbox(loc2.filter(x => !x.att)) || { x0: 0, y0: 0, x1: 0, y1: 0 };
+        const tol = Math.max(bb2.x1 - bb2.x0, bb2.y1 - bb2.y0, 1) * 1e-6, same = D0 => !D0.raw && D0.n === mem.length && Math.abs(D0.bb.x0 - bb2.x0) <= tol && Math.abs(D0.bb.y0 - bb2.y0) <= tol && Math.abs(D0.bb.x1 - bb2.x1) <= tol && Math.abs(D0.bb.y1 - bb2.y1) <= tol;
+        const fam = blockFam.get(nm) || []; let D2 = fam.find(same);
+        if(!D2){ const vn = fam.length ? nm + '$' + fam.length : nm; D2 = { name: vn, ents: loc2, n: mem.length, bb: bb2, atts: loc2.filter(x => x.att && own(x)), hBR: H(), hB: H(), hE: H() }; fam.push(D2); blockFam.set(nm, fam); blockDefs.set(vn, D2); nestBuild(D2, lvl + 1); }
+        D.nest.push({ D: D2, m: q.m, lay: q.lay || (mem.find(x => !x.att) || mem[0]).layer || '0', atts: mem.filter(x => x.att && x.type === 'TEXT' && own(x)) }); } };
+    for(const D of [...blockDefs.values()]) if(!D.dyn && !D.anon && !D.rep) nestBuild(D, 0);
+    // ---------- nhóm (GROUP) — v6p: bảng nhóm của bản vẽ (A._agroups, đọc từ tệp / DVDCAD.group.add) + tên nhóm trên đối tượng (e.agrp) ----------
+    const GRP = [], grpH = new Map();
+    if(full){ const addG = g => { const k = String(g.name).toUpperCase(); if(grpH.has(k)) return; const x = { g, h: H(), mem: [] }; grpH.set(k, x); GRP.push(x); };
+      for(const g of A._agroups || []) if(g && g.name) addG(g);
+      for(const e of ents) for(const n of e.agrp || []) addG({ name: String(n), desc: '', anon: /^\*A/i.test(String(n)) ? 1 : 0, sel: 1 }); }
+    const rxW = (e, h) => { const a = e && e.agrp; if(!a || !a.length || !grpH.size) return; const xs = []; for(const n of a){ const x = grpH.get(String(n).toUpperCase()); if(x && !xs.includes(x)) xs.push(x); } if(!xs.length) return;
+      P(102, '{ACAD_REACTORS'); for(const x of xs){ P(330, x.h); x.mem.push(h); } P(102, '}'); };
+    const hOut = new Map(), hFix = [];   // đối tượng → handle mới; vị trí giá trị XDATA 1005 trong L (handle cũ → mới sau khi ghi xong)
+    const P1005 = v => { P(1005, v); hFix.push(L.length - 1); };
+    // ---------- kiểu kích thước (DIMSTYLE) — v6p: Standard + kiểu của các kích thước + kiểu của tệp đã mở + kiểu hiện hành ----------
+    const DSV = [], dsMap = new Map();
+    { const put = (n, s) => { n = String(n || 'Standard').trim() || 'Standard'; const k = n.toUpperCase(); if(dsMap.has(k)) return; const x = { name: k === 'STANDARD' ? 'Standard' : n, s: s || {}, h: k === 'STANDARD' ? hDsStd : H() }; dsMap.set(k, x); DSV.push(x); };
+      let lib = {}; try{ lib = (A.dimStyles && A.dimStyles.lib) ? A.dimStyles.lib() : {}; }catch(_){}
+      const cur = A.DS || {}; put('Standard', lib.Standard || ((cur.name || 'Standard') === 'Standard' ? cur : null));
+      for(const e of scanE) if(e.type === 'TEXT' && e.dimd && e.dimd.s) put(e.dimd.s.name || 'Standard', e.dimd.s);
+      for(const [n, s] of Object.entries(A._docDimStyles || {})) put(n, s);
+      if(cur.name) put(cur.name, cur); }
+    const dsName = s => { const x = dsMap.get(String((s && s.name) || 'Standard').toUpperCase()); return x ? x.name : 'Standard'; };
+    const arrowD = {}, rawBlk = (name, body) => { const D = { name, ents: [], n: 0, bb: { x0: -0.5, y0: -0.5, x1: 0.5, y1: 0.5 }, atts: [], hBR: H(), hB: H(), hE: H(), raw: body }; blockDefs.set(name, D); return D; };
+    if(dims.size && DSV.some(x => x.s.arrow === 'tick') && !blockDefs.has('_ArchTick')) arrowD.tick = rawBlk('_ArchTick', hBR => { P(0, 'LWPOLYLINE'); P(5, H()); P(330, hBR); P(100, 'AcDbEntity'); P(8, '0'); P(62, 0); P(100, 'AcDbPolyline'); P(90, 2); P(70, 0); P(43, 0.15); P(10, -0.5); P(20, -0.5); P(10, 0.5); P(20, 0.5); });
+    if(dims.size && DSV.some(x => x.s.arrow === 'oblique') && !blockDefs.has('_Oblique')) arrowD.oblique = rawBlk('_Oblique', hBR => { P(0, 'LINE'); P(5, H()); P(330, hBR); P(100, 'AcDbEntity'); P(8, '0'); P(62, 0); P(100, 'AcDbLine'); P(10, -0.5); P(20, -0.5); P(30, 0); P(11, 0.5); P(21, 0.5); P(31, 0); });
     let dn = 0; for(const d of dims.values()) d.bn = '*D' + (++dn);
     // ---------- HEADER ----------
     P(0, 'SECTION'); P(2, 'HEADER');
@@ -415,11 +455,23 @@
       for(const [n, o] of stUsed){ rec('STYLE', o.h, 'AcDbTextStyleTableRecord'); P(2, dxfStr(n)); P(70, 0); P(40, 0); P(41, 1); P(50, 0); P(71, 0); P(42, 2.5); P(3, o.f); P(4, o.b || ''); }
       if(hStShx){ rec('STYLE', hStShx, 'AcDbTextStyleTableRecord'); P(2, ''); P(70, 1); P(40, 0); P(41, 1); P(50, 0); P(71, 0); P(42, 2.5); P(3, 'ltypeshp.shx'); P(4, ''); } });
     table('VIEW', 0, () => {}); table('UCS', 0, () => {});
-    const dynApps = (DYNX && dynBase.size ? ['AcDbDynamicBlockTrueName', 'AcDbDynamicBlockGUID', 'AcDbBlockRepETag', 'AcDbBlockRepBTag'] : []).concat([...new Set(ents.flatMap(e => (e.xd || []).concat(e.bxd || []).map(x => String(x[0]))).concat(A.regApps ? A.regApps() : []))].filter(n => !/^(ACAD|DVDCAD|AcCmTransparency|AcDbDynamicBlockTrueName|AcDbDynamicBlockGUID|AcDbBlockRepETag|AcDbBlockRepBTag)$/i.test(n)).map(dxfStr));
+    const dynApps = (DYNX && dynBase.size ? ['AcDbDynamicBlockTrueName', 'AcDbDynamicBlockGUID', 'AcDbBlockRepETag', 'AcDbBlockRepBTag'] : []).concat([...new Set(ents.flatMap(e => (e.xd || []).concat(e.bxd || []).map(x => String(x[0]))).concat(A.regApps ? A.regApps() : []).concat(GRP.flatMap(x => (x.g.xd || []).map(q => String(q[0])))))].filter(n => !/^(ACAD|DVDCAD|AcCmTransparency|AcDbDynamicBlockTrueName|AcDbDynamicBlockGUID|AcDbBlockRepETag|AcDbBlockRepBTag)$/i.test(n)).map(dxfStr));
     table('APPID', 3 + dynApps.length, () => { rec('APPID', hApAcad, 'AcDbRegAppTableRecord'); P(2, 'ACAD'); P(70, 0); rec('APPID', hApDvd, 'AcDbRegAppTableRecord'); P(2, 'DVDCAD'); P(70, 0); rec('APPID', H(), 'AcDbRegAppTableRecord'); P(2, 'AcCmTransparency'); P(70, 0);
       for(const n of dynApps){ rec('APPID', H(), 'AcDbRegAppTableRecord'); P(2, n); P(70, 0); } });
     const dt = A.dimTxt ? A.dimTxt() : 2.5;
-    table('DIMSTYLE', 1, () => { rec('DIMSTYLE', hDsStd, 'AcDbDimStyleTableRecord', 105); P(2, 'Standard'); P(70, 0); P(40, 1); P(41, dt * ((A.DS && A.DS.asz) || 1)); P(42, dt * ((A.DS && A.DS.exo) || 0.6)); P(44, dt * ((A.DS && A.DS.exe) || 0.8)); P(140, dt); P(147, dt * ((A.DS && A.DS.gap) || 0.5)); P(77, 1); P(271, (A.DS && A.DS.dec) | 0); P(340, hStStd); },
+    // v6p: đủ các kiểu (biến DIM* đổi từ bội số cao chữ của DVDCAD sang giá trị tuyệt đối như AutoCAD); mũi tên vạch xiên = khối _ArchTick / _Oblique
+    const dsAci = v => { v = String(v == null ? '' : v); if(!v || /^BYBLOCK$/i.test(v)) return 0; if(/^BYLAYER$/i.test(v)) return 256; if(/^#/.test(v)) return A.aciNear(v); const n = parseInt(v, 10); return isFinite(n) ? n : 0; };
+    const dsW = x => { const s = x.s, k = (v, d) => (v == null || v === '' || !isFinite(+v)) ? d : +v, scl = k(s.scl, 1) || 1, t = k(s.txt, 0) > 0 ? +s.txt : dt / scl;
+      rec('DIMSTYLE', x.h, 'AcDbDimStyleTableRecord', 105); P(2, dxfStr(x.name)); P(70, 0);
+      if(s.prefix || s.suffix) P(3, dxfStr((s.prefix || '') + '<>' + (s.suffix || '')));
+      P(40, scl); P(41, k(s.asz, 1) * t); P(42, k(s.exo, 0.6) * t); P(43, k(s.dli, 1.8) * t); P(44, k(s.exe, 0.8) * t); P(45, k(s.rnd, 0)); P(46, k(s.dle, 0) * t);
+      P(73, s.tal === 'horizontal' ? 1 : 0); P(74, s.tal === 'horizontal' || s.tal === 'iso' ? 1 : 0); P(75, s.se1 ? 1 : 0); P(76, s.se2 ? 1 : 0);
+      P(77, s.tvp === 'centered' ? 0 : s.tvp === 'outside' ? 2 : s.tvp === 'jis' ? 3 : s.tvp === 'below' ? 4 : 1); P(78, (s.lz ? 4 : 0) | (s.tz ? 8 : 0));
+      P(140, t); P(141, k(s.cens, 0.5) * t * (s.cen === 'line' ? -1 : s.cen === 'none' ? 0 : 1)); P(144, k(s.lfac, 1) || 1); P(147, k(s.gap, 0.5) * t);
+      P(172, 1); P(173, 0); P(176, dsAci(s.clrd)); P(177, dsAci(s.clre)); P(178, dsAci(s.clrt)); P(179, k(s.adec, k(s.dec, 0)) | 0);
+      P(271, k(s.dec, 0) | 0); P(272, k(s.tdec, 2) | 0); P(277, { sci: 1, dec: 2, eng: 3, arch: 4, frac: 5 }[s.lunit] || 2); P(278, String(s.dsep || '.').charCodeAt(0) || 46); P(281, s.sd1 ? 1 : 0); P(282, s.sd2 ? 1 : 0); P(289, 3);
+      P(340, s.tstyle && stUsed.has(s.tstyle) ? stUsed.get(s.tstyle).h : hStStd); const ab = arrowD[s.arrow]; if(ab) P(342, ab.hBR); };
+    table('DIMSTYLE', DSV.length, () => { for(const x of DSV) dsW(x); },
       () => { P(100, 'AcDbDimStyleTable'); P(71, 1); P(340, hDsStd); });
     const allBlocks = [...blockDefs.values(), ...dims.values()];
     table('BLOCK_RECORD', 1 + lays.length + allBlocks.length, () => {
@@ -441,10 +493,10 @@
       const lw = e.lw > 0 ? lwStd(e.lw) : (e.lwb ? -2 : null);
       const tc = V2004 && aci !== 256 && !isAciColor(e.col) ? hexRGB(e.col) : null;
       let wrote = false;
-      const head = (t, sub, hh) => { wrote = true; const h = hh || H(); if(o.hs) o.hs.push(h); P(0, t); P(5, h); P(330, owner); P(100, 'AcDbEntity'); if(curPS) P(67, 1); P(8, ly); if(e.vh) P(60, 1); if(elt && t !== 'HATCH' && t !== 'TEXT' && t !== 'MTEXT') P(6, elt); if(aci !== 256) P(62, aci); if(tc != null) P(420, tc); if(lw != null) P(370, lw); if(e.tp > 0 && V2004) P(440, (0x02000000 | Math.round(255 * (1 - Math.min(90, e.tp) / 100))) >>> 0); if(e.lts && Math.abs(e.lts - 1) > 1e-9 && t !== 'TEXT' && t !== 'MTEXT') P(48, e.lts); if(sub) P(100, sub); return h; };
+      const head = (t, sub, hh) => { wrote = true; const h = hh || H(); if(o.hs) o.hs.push(h); P(0, t); P(5, h); if(!o.inBlock && !o.dimBlock){ rxW(e, h); if(!hOut.has(e)) hOut.set(e, h); } P(330, owner); P(100, 'AcDbEntity'); if(curPS) P(67, 1); P(8, ly); if(e.vh) P(60, 1); if(elt && t !== 'HATCH' && t !== 'TEXT' && t !== 'MTEXT') P(6, elt); if(aci !== 256) P(62, aci); if(tc != null) P(420, tc); if(lw != null) P(370, lw); if(e.tp > 0 && V2004) P(440, (0x02000000 | Math.round(255 * (1 - Math.min(90, e.tp) / 100))) >>> 0); if(e.lts && Math.abs(e.lts - 1) > 1e-9 && t !== 'TEXT' && t !== 'MTEXT') P(48, e.lts); if(sub) P(100, sub); return h; };
       const xd = () => { if(o.dimBlock) return;
         // XDATA của ứng dụng / LISP (regapp + entmod -3): ghi lại nguyên như AutoCAD
-        const xdW = (app, items) => { P(1001, dxfStr(app)); for(const [c, v] of items){ if(c >= 1010 && c <= 1013){ const q = Array.isArray(v) ? v : [0, 0, 0]; P(c, +q[0] || 0); P(c + 10, +q[1] || 0); P(c + 20, +q[2] || 0); } else P(c, typeof v === 'string' ? dxfStr(v) : v); } };
+        const xdW = (app, items) => { P(1001, dxfStr(app)); for(const [c, v] of items){ if(c >= 1010 && c <= 1013){ const q = Array.isArray(v) ? v : [0, 0, 0]; P(c, +q[0] || 0); P(c + 10, +q[1] || 0); P(c + 20, +q[2] || 0); } else if(c === 1005) P1005(String(v).trim().toUpperCase()); else P(c, typeof v === 'string' ? dxfStr(v) : v); } };
         // "DVDCAD" trong e.xd = XDATA của DVD Rebar bản cũ (A.legacyXd): ghi sau cùng, chỉ khi DVDCAD không cần ghi dữ liệu riêng cùng tên ứng dụng (mỗi ứng dụng một lần)
         let lgXd = null;
         if(e.xd && !o.inBlock) for(const [app, items] of e.xd){ if(/^DVDCAD$/i.test(app)){ if(A.legacyXd(items)) lgXd = items; continue; } xdW(app, items); }
@@ -570,7 +622,15 @@
     const blk = (hB, hE, hBR, name, flags, body) => { P(0, 'BLOCK'); P(5, hB); P(330, hBR); P(100, 'AcDbEntity'); P(8, '0'); P(100, 'AcDbBlockBegin'); P(2, name); P(70, flags); P(10, 0); P(20, 0); P(30, 0); P(3, name); P(1, ''); if(body){ curOwner = hBR; body(); curOwner = hBRmodel; } P(0, 'ENDBLK'); P(5, hE); P(330, hBR); P(100, 'AcDbEntity'); P(8, '0'); P(100, 'AcDbBlockEnd'); };
     blk(hBlkModel, hEndModel, hBRmodel, '*Model_Space', 0, null);
     lays.forEach((Lp, i) => blk(Lp.hB, Lp.hE, Lp.hBR, Lp.bn, 0, i ? () => paperBody(Lp) : null));
-    for(const D of blockDefs.values()) blk(D.hB, D.hE, D.hBR, dxfStr(D.name), (D.atts.length ? 2 : 0) | (D.anon ? 1 : 0), () => { for(const x of D.ents){ const o2 = { inBlock: true, dyn: D.dyn ? 1 : D.anon ? 2 : 0, hs: D.g ? [] : null }; emit(x, D.hBR, o2); if(o2.hs) x._hs = o2.hs; } });
+    // thuộc tính (ATTRIB) của bản chèn; bản chèn lồng trong định nghĩa khối (v6p)
+    const attW = (a, hI) => { const al = a.layer || '0'; const byL2 = a.bl || String(a.col || '').toLowerCase() === String(A.layerHex(al)).toLowerCase(); const hj = a.ha === 'center' ? 1 : (a.ha === 'right' || a.ha === 'end') ? 2 : 0, vj = a.va === 'bottom' ? 1 : a.va === 'middle' ? 2 : a.va === 'top' ? 3 : 0;
+      P(0, 'ATTRIB'); P(5, H()); P(330, hI); P(100, 'AcDbEntity'); P(8, dxfStr(al)); if(!byL2) P(62, A.aciNear(a.col || '#ffffff')); P(100, 'AcDbText'); P(10, a.x); P(20, a.y); P(30, 0); P(40, a.h || 2.5); P(1, dxfStr(a.text || '')); if(a.rot) P(50, a.rot); if(a.style && stUsed.has(a.style)) P(7, dxfStr(a.style)); if(hj) P(72, hj); if(hj || vj){ P(11, a.x); P(21, a.y); P(31, 0); }
+      P(100, 'AcDbAttribute'); P(2, dxfStr(a.att)); P(70, 0); if(vj) P(74, vj); };
+    const insNest = (owner, N) => { const m = N.m, sx = Math.hypot(m.a, m.b), det = m.a * m.d - m.b * m.c, sy = det / (sx || 1), rot = Math.atan2(m.b, m.a) * R2D, hI = H(), lyn = dxfStr(String(N.lay || '0'));
+      P(0, 'INSERT'); P(5, hI); P(330, owner); P(100, 'AcDbEntity'); P(8, lyn); P(100, 'AcDbBlockReference'); if(N.atts.length) P(66, 1); P(2, dxfStr(N.D.name)); P(10, m.e); P(20, m.f); P(30, 0);
+      if(Math.abs(sx - 1) > 1e-12) P(41, sx); if(Math.abs(sy - 1) > 1e-12) P(42, sy); if(Math.abs(sx - 1) > 1e-12 || Math.abs(sy - 1) > 1e-12) P(43, 1); if(Math.abs(rot) > 1e-12) P(50, rot);
+      if(N.atts.length){ for(const a of N.atts) attW(a, hI); P(0, 'SEQEND'); P(5, H()); P(330, hI); P(100, 'AcDbEntity'); P(8, lyn); } };
+    for(const D of blockDefs.values()) blk(D.hB, D.hE, D.hBR, dxfStr(D.name), (D.atts.length ? 2 : 0) | (D.anon ? 1 : 0), () => { if(D.raw) return D.raw(D.hBR); for(const x of D.ents){ const o2 = { inBlock: true, dyn: D.dyn ? 1 : D.anon ? 2 : 0, hs: D.g ? [] : null }; emit(x, D.hBR, o2); if(o2.hs) x._hs = o2.hs; } for(const N of D.nest || []) insNest(D.hBR, N); });
     for(const d of dims.values()) blk(d.hB, d.hE, d.hBR, d.bn, 1, () => { for(const x of d.mem) emit(x, d.hBR, { dimBlock: true }); });
     P(0, 'ENDSEC');
     // ---------- ENTITIES ----------
@@ -579,19 +639,17 @@
     const xcl = [], dynIns = [];
     // XDATA (ứng dụng khác) của khối chèn / kích thước đọc từ tệp: nằm ở e.bxd của các đối tượng thành phần
     const bxdW = (mem, own) => { const bx = ((mem || []).find(x => x.bxd) || {}).bxd; if(!bx) return; for(const [app, items] of bx){ if(/^DVDCAD$/i.test(app) && (own || !A.legacyXd(items))) continue;   // DVDCAD bản cũ của DVD Rebar: chỉ khi DVDCAD không tự ghi "DVDCAD" cho khối này
-      P(1001, dxfStr(app)); for(const [c, v] of items){ if(c >= 1010 && c <= 1013){ const q = Array.isArray(v) ? v : [0, 0, 0]; P(c, +q[0] || 0); P(c + 10, +q[1] || 0); P(c + 20, +q[2] || 0); } else P(c, typeof v === 'string' ? dxfStr(v) : v); } } };
+      P(1001, dxfStr(app)); for(const [c, v] of items){ if(c >= 1010 && c <= 1013){ const q = Array.isArray(v) ? v : [0, 0, 0]; P(c, +q[0] || 0); P(c + 10, +q[1] || 0); P(c + 20, +q[2] || 0); } else if(c === 1005) P1005(String(v).trim().toUpperCase()); else P(c, typeof v === 'string' ? dxfStr(v) : v); } } };
     for(const ins of inserts.values()){ const m = ins.m; const sx = Math.hypot(m.a, m.b), det = m.a * m.d - m.b * m.c, sy = det / (sx || 1), rot = Math.atan2(m.b, m.a) * R2D; const f = ins.mem[0];
-      const lyn = dxfStr(String(m.lay || f.layer || '0')); const atts = ins.mem.filter(x => x.att && x.type === 'TEXT'); const hI = H();
-      P(0, 'INSERT'); P(5, hI); if(ins.dyn && DYNX){ ins.hI = hI; ins.hIX = H(); dynIns.push(ins); P(102, '{ACAD_XDICTIONARY'); P(360, ins.hIX); P(102, '}'); } if(ins.xR && window.xclipFor){ const X = { hI, hXD: H(), hFD: H(), hSF: H(), R: ins.xR, m }; xcl.push(X); P(102, '{ACAD_XDICTIONARY'); P(360, X.hXD); P(102, '}'); } P(330, hBRmodel); P(100, 'AcDbEntity'); P(8, lyn); P(100, 'AcDbBlockReference'); if(atts.length) P(66, 1); P(2, dxfStr(ins.D.name)); P(10, m.e); P(20, m.f); P(30, 0); if(Math.abs(sx - 1) > 1e-12) P(41, sx); if(Math.abs(sy - 1) > 1e-12) P(42, sy); if(Math.abs(sx - 1) > 1e-12 || Math.abs(sy - 1) > 1e-12) P(43, 1); if(Math.abs(rot) > 1e-12) P(50, rot);
+      const lyn = dxfStr(String(m.lay || f.layer || '0')); const atts = ins.mem.filter(x => x.att && x.type === 'TEXT' && !(!ins.dyn && nbIn(x, 0))); const hI = H();
+      P(0, 'INSERT'); P(5, hI); rxW(ins.mem.find(x => x.agrp) || f, hI); for(const x of ins.mem) hOut.set(x, hI); if(ins.dyn && DYNX){ ins.hI = hI; ins.hIX = H(); dynIns.push(ins); P(102, '{ACAD_XDICTIONARY'); P(360, ins.hIX); P(102, '}'); } if(ins.xR && window.xclipFor){ const X = { hI, hXD: H(), hFD: H(), hSF: H(), R: ins.xR, m }; xcl.push(X); P(102, '{ACAD_XDICTIONARY'); P(360, X.hXD); P(102, '}'); } P(330, hBRmodel); P(100, 'AcDbEntity'); P(8, lyn); P(100, 'AcDbBlockReference'); if(atts.length) P(66, 1); P(2, dxfStr(ins.D.name)); P(10, m.e); P(20, m.f); P(30, 0); if(Math.abs(sx - 1) > 1e-12) P(41, sx); if(Math.abs(sy - 1) > 1e-12) P(42, sy); if(Math.abs(sx - 1) > 1e-12 || Math.abs(sy - 1) > 1e-12) P(43, 1); if(Math.abs(rot) > 1e-12) P(50, rot);
       bxdW(ins.mem, !!ins.dyn);   // XDATA của khối chèn (ứng dụng khác) đọc từ tệp
       if(ins.dyn){ const js = JSON.stringify(ins.fl ? { dbn: ins.dyn.dynName, dfl: ins.fl } : { dbn: ins.dyn.dynName }); P(1001, 'DVDCAD'); for(let k = 0; k < js.length; k += 240) P(1000, (k ? 'P+' : 'P:') + js.slice(k, k + 240)); }   // tên khối động gốc (DVDCAD đọc lại)
-      if(atts.length){ for(const a of atts){ const al = a.layer || '0'; const byL2 = a.bl || String(a.col || '').toLowerCase() === String(A.layerHex(al)).toLowerCase(); const { hj, vj } = { hj: a.ha === 'center' ? 1 : (a.ha === 'right' || a.ha === 'end') ? 2 : 0, vj: a.va === 'bottom' ? 1 : a.va === 'middle' ? 2 : a.va === 'top' ? 3 : 0 };
-          P(0, 'ATTRIB'); P(5, H()); P(330, hI); P(100, 'AcDbEntity'); P(8, dxfStr(al)); if(!byL2) P(62, A.aciNear(a.col || '#ffffff')); P(100, 'AcDbText'); P(10, a.x); P(20, a.y); P(30, 0); P(40, a.h || 2.5); P(1, dxfStr(a.text || '')); if(a.rot) P(50, a.rot); if(hj) P(72, hj); if(hj || vj){ P(11, a.x); P(21, a.y); P(31, 0); }
-          P(100, 'AcDbAttribute'); P(2, dxfStr(a.att)); P(70, 0); if(vj) P(74, vj); }
+      if(atts.length){ for(const a of atts) attW(a, hI);
         P(0, 'SEQEND'); P(5, H()); P(330, hI); P(100, 'AcDbEntity'); P(8, lyn); } }
     for(const d of dims.values()){ const t = d.t, D = t.dimd; const lyn = dxfStr(String(t.layer || '0'));
-      P(0, 'DIMENSION'); P(5, H()); P(330, hBRmodel); P(100, 'AcDbEntity'); P(8, lyn); P(100, 'AcDbDimension'); P(2, d.bn);
-      const common = (p10, type) => { P(10, p10.x); P(20, p10.y); P(30, 0); P(11, t.x); P(21, t.y); P(31, 0); P(70, 32 + type); if(D.ov) P(1, dxfStr(D.ov)); P(3, 'Standard'); };
+      const hD = H(); P(0, 'DIMENSION'); P(5, hD); rxW(d.mem.find(x => x.agrp) || t, hD); for(const x of d.mem) hOut.set(x, hD); P(330, hBRmodel); P(100, 'AcDbEntity'); P(8, lyn); P(100, 'AcDbDimension'); P(2, d.bn);
+      const common = (p10, type) => { P(10, p10.x); P(20, p10.y); P(30, 0); P(11, t.x); P(21, t.y); P(31, 0); P(70, 32 + type); if(D.ov) P(1, dxfStr(D.ov)); P(3, dxfStr(dsName(D.s))); };
       if(D.k === 'lin'){ const ph = (D.phi || 0) * D2R, ux = Math.cos(ph), uy = Math.sin(ph), nx = -uy, ny = ux; const d2 = (D.L.x - D.p2.x) * nx + (D.L.y - D.p2.y) * ny;
         common({ x: D.p2.x + nx * d2, y: D.p2.y + ny * d2 }, 0); P(100, 'AcDbAlignedDimension'); P(13, D.p1.x); P(23, D.p1.y); P(33, 0); P(14, D.p2.x); P(24, D.p2.y); P(34, 0); P(50, D.phi || 0); P(100, 'AcDbRotatedDimension'); }
       else if(D.k === 'ang'){ const R = Math.max(Math.hypot(D.L.x - D.V.x, D.L.y - D.V.y), 1e-9); const aL = Math.atan2(D.L.y - D.V.y, D.L.x - D.V.x); let r1 = D.d1, sw = 0;
@@ -603,6 +661,9 @@
       bxdW(d.mem); }
     paperBody(lays[0]);
     P(0, 'ENDSEC');
+    // v6p: handle trong tệp trước (e.hnd / e.bhnd, nhóm) → handle mới: XDATA 1005 trỏ đối tượng được đổi theo (như AutoCAD giữ liên kết)
+    const oldNew = new Map(); for(const [e, h] of hOut){ const o0 = e.grp ? e.bhnd : e.hnd; if(o0){ const k = String(o0).toUpperCase(); if(!oldNew.has(k)) oldNew.set(k, h); } }
+    for(const x of GRP) if(x.g.handle){ const k = String(x.g.handle).toUpperCase(); if(!oldNew.has(k)) oldNew.set(k, x.h); }
     // ---------- OBJECTS ----------
     P(0, 'SECTION'); P(2, 'OBJECTS');
     const dict = (h, owner, entries, hard) => { P(0, 'DICTIONARY'); P(5, h); if(owner !== '0'){ P(102, '{ACAD_REACTORS'); P(330, owner); P(102, '}'); } P(330, owner); P(100, 'AcDbDictionary'); if(hard) P(280, 1); P(281, 1); for(const [k, v] of entries){ P(3, k); P(350, v); } };
@@ -635,7 +696,10 @@
       P(10, r6(geo.dx)); P(20, r6(geo.dy)); P(30, 0); P(11, r6(geo.lon)); P(21, r6(geo.lat)); P(31, r6(geo.elev)); P(40, 1); P(91, un); P(41, 1); P(92, un); P(210, 0); P(220, 0); P(230, 1);
       P(12, r6(-Math.sin(nr))); P(22, r6(Math.cos(nr))); P(95, 1); P(141, 1); P(294, 0); P(142, 0); P(143, 6378137); P(301, ''); P(302, '<georss:point>' + (+geo.lat).toFixed(6) + ' ' + (+geo.lon).toFixed(6) + '</georss:point>');
       P(305, ''); P(306, ''); P(307, ''); P(93, 0); P(96, 0); }
-    dict(hGroupD, hRoot, []);
+    dict(hGroupD, hRoot, GRP.map(x => [dxfStr(x.g.name), x.h]));
+    for(const x of GRP){ const g = x.g; P(0, 'GROUP'); P(5, x.h); P(102, '{ACAD_REACTORS'); P(330, hGroupD); P(102, '}'); P(330, hGroupD); P(100, 'AcDbGroup'); P(300, dxfStr(g.desc || '')); P(70, g.anon || /^\*A/i.test(String(g.name)) ? 1 : 0); P(71, g.sel === 0 ? 0 : 1);
+      for(const h of x.mem) P(340, h);
+      for(const [app, items] of g.xd || []){ if(/^DVDCAD$/i.test(app) && !A.legacyXd(items)) continue; P(1001, dxfStr(app)); for(const [c, v] of items){ if(c >= 1010 && c <= 1013){ const q = Array.isArray(v) ? v : [0, 0, 0]; P(c, +q[0] || 0); P(c + 10, +q[1] || 0); P(c + 20, +q[2] || 0); } else if(c === 1005) P1005(String(v).trim().toUpperCase()); else P(c, typeof v === 'string' ? dxfStr(v) : v); } } }
     dict(hLayoutD, hRoot, lays.map(Lp => [dxfStr(Lp.name), Lp.hLay]).concat([['Model', hLayModel]]));
     dict(hMlsD, hRoot, [['Standard', hMlsStd]]);
     dict(hPsetD, hRoot, psets.map(q => [dxfStr(q.name), q.h]));
@@ -742,6 +806,11 @@
       dict(N7.scl, hRoot, [['A0', N7.sc11]]);
       P(0, 'SCALE'); P(5, N7.sc11); P(102, '{ACAD_REACTORS'); P(330, N7.scl); P(102, '}'); P(330, N7.scl); P(100, 'AcDbScale'); P(70, 0); P(300, '1:1'); P(140, 1); P(141, 1); P(290, 1); }
     P(0, 'ENDSEC'); P(0, 'EOF');
+    for(const i of hFix){ const v = String(L[i]).toUpperCase(); if(oldNew.has(v)) L[i] = oldNew.get(v); }
+    if(full && !(opt && opt.noStamp)){ for(const [e, h] of hOut){ if(e.grp) e.bhnd = h; else e.hnd = h; } for(const x of GRP){ x.g.handle = x.h; x.g.handles = x.mem.slice(); }   // handle của tệp vừa ghi (DVDCAD.handleOf)
+      // XDATA 1005 trong bộ nhớ đi theo handle mới (lần lưu sau vẫn trỏ đúng, như AutoCAD)
+      const fixX = L0 => { for(const [, items] of L0 || []) for(const it of items || []) if(it[0] === 1005){ const k = String(it[1]).toUpperCase(); if(oldNew.has(k)) it[1] = oldNew.get(k); } }, seenX = new Set();
+      for(const e of ents) for(const L0 of [e.xd, e.bxd]) if(L0 && !seenX.has(L0)){ seenX.add(L0); fixX(L0); } for(const x of GRP) fixX(x.g.xd); }
     L[seedAt] = hseq.toString(16).toUpperCase();
     return L.join('\r\n') + '\r\n';
   }

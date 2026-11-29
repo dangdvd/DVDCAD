@@ -117,7 +117,7 @@ Tệp do LISP ghi (`open … "w"`) nằm trong thư mục hỗ trợ của DVDCA
     - `DVDCAD.dictionary("TÊN")` → các nút con của mục NOD tên đó (mục là XRECORD: mảng một nút), không có → `null`. Ví dụ dữ liệu dầm DVD Rebar: `DVDCAD.dictionary("DVDRebar").find(n => n.name === "BEAMS").items.filter(i => i[0] === 1).map(i => i[1]).join("")` → XML `BeamList`.
     - `DVDCAD.setDictionary("TÊN", nút | [nút…] | null)` thay / thêm / bỏ một mục NOD (mảng = DICTIONARY chứa các nút); lưu bản vẽ thì ghi ra tệp. Trả về bản sao — sửa kết quả của `dictionary()` không đổi bản vẽ.
     - Cũng có trên `DVDCAD.engine` (`dictionary`, `nodEntries`, `setDictionary`, `xdataOf`).
-  - **Nhóm (GROUP) của AutoCAD** mang XDATA ứng dụng khác (vd bản vẽ cấu kiện DVD Rebar: nhóm `DVDDAM_…`, XDATA `TYPE` = `BEAMDRAW`, điểm gốc `X` / `Y`): đọc khi mở DWG / DXF do AutoCAD lưu. `DVDCAD.groups()` → `[{ name, handle, desc, handles: [handle thực thể], xd }]`; thực thể thuộc nhóm mang `e.agrp = [tên nhóm]` (thành phần khối chèn / kích thước: nhóm của khối ngoài cùng). Chỉ đọc: DVDCAD chưa có GROUP nên lưu tệp không ghi lại nhóm (`e.agrp` mất sau khi lưu / mở lại — muốn liên kết bền thì ghi XDATA riêng lên đối tượng).
+  - **Nhóm (GROUP)** (v6p): đọc mọi nhóm khi mở DWG / DXF (của AutoCAD hay DVDCAD) và **ghi lại khi lưu** DXF / DWG (tên, mô tả, không tên `*A…`, chọn được, thành viên, XDATA của nhóm). Thực thể thuộc nhóm mang `e.agrp = [tên nhóm]` (thành phần khối chèn / kích thước: nhóm của khối ngoài cùng). `DVDCAD.groups()` → `[{ name, handle, desc, handles, xd, sel, anon, count }]`; tạo / bỏ nhóm bằng `DVDCAD.group` (mục 2 › Sự kiện, XDATA, nhóm, khối lồng).
   - XDATA ứng dụng `DVDCAD` do **DVD Rebar bản cũ** ghi (bản vẽ trước 03/11/2026, trùng tên ứng dụng riêng của DVDCAD; dạng cặp khóa–giá trị, cặp đầu `1000 "TYPE"`): giữ ở `e.xd` / `e.bxd` như XDATA ứng dụng khác và ghi lại khi lưu, trừ đối tượng mà DVDCAD cần ghi dữ liệu riêng `DVDCAD` của nó. `DVDCAD.xdata(e, app)` tìm cả trong `e.xd` lẫn `e.bxd`.
 - **`ssget`**:
   - Bộ lọc logic `(-4 . "<OR")` … `(-4 . "OR>")`, `<AND`, `<NOT`, `<XOR`; so sánh `(-4 . ">")` `"<"` `">="` `"<="` `"!="` `"*"` cho số, chuỗi, điểm.
@@ -175,7 +175,7 @@ Tiện ích viết cho AutoCAD hay gọi các hàm `acet-*` của Express Tools.
 Chưa làm được như AutoCAD:
 - `trans` trả nguyên điểm (DVDCAD vẽ trên một hệ toạ độ WCS); `osnap` trả nguyên điểm.
 - OpenDCL (`dcl_…`) chưa có. COM khác ngoài các lớp kể trên (Word, Access, ADODB…) chưa có. Excel làm lại không tính công thức (ghi công thức vào tệp, Excel tính khi mở).
-- XDATA của khối chèn (INSERT) đọc từ tệp: giữ ở `e.bxd` và ghi lại khi lưu (khối lồng bên trong khối chỉ giữ XDATA của khối ngoài cùng). Handle trong XDATA / XRECORD (1005, 330…) giữ nguyên chữ nhưng DVDCAD đánh lại handle khi lưu nên có thể không còn trỏ đúng đối tượng. Nhóm (GROUP) và từ điển mở rộng của từng đối tượng chưa giữ. `(namedobjdict)` / `dictsearch` trong AutoLISP chưa đọc các mục NOD này.
+- XDATA của khối chèn (INSERT) đọc từ tệp: giữ ở `e.bxd` và ghi lại khi lưu (khối lồng bên trong khối chỉ giữ XDATA của khối ngoài cùng). DVDCAD đánh lại handle khi lưu: XDATA **1005** trỏ một đối tượng của bản vẽ được đổi theo handle mới (như AutoCAD); handle trong XRECORD (330, 340…) giữ nguyên chữ. Từ điển mở rộng của từng đối tượng chưa giữ. `(namedobjdict)` / `dictsearch` trong AutoLISP chưa đọc các mục NOD này.
 - Registry, `getcfg` lưu trong máy (trình duyệt), không phải registry Windows.
 
 Ví dụ:
@@ -231,6 +231,62 @@ Dữ liệu đối tượng (toạ độ bản vẽ, góc theo độ):
 - LINE `{x1, y1, x2, y2}`; CIRCLE `{cx, cy, r}`; ARC `{cx, cy, r, a1, a2}`.
 - TEXT `{x, y, h, text, rot, ha, va}`; POLYLINE `{vertices: [{x, y}], closed}`.
 - Thuộc tính chung: `layer`, `col` (#rrggbb), `bl` (ByLayer).
+
+### Sự kiện, XDATA, nhóm, khối lồng (v6p)
+
+Dành cho add-in cần biết người dùng sửa gì trên bản vẽ (vd liên kết dữ liệu ngoài với từng đối tượng). Dựa cùng chỗ với reactor AutoLISP (`vlr-…`): mọi lệnh và mọi bước UNDO.
+
+**Sự kiện** — `DVDCAD.on(tên, fn)` (trả `fn`), `DVDCAD.off(tên, fn)`, `DVDCAD.once(tên, fn)`. **Gom theo lệnh**: mọi thay đổi trong một lệnh (kể cả lệnh lồng và `(command …)` của LISP) báo **một lần** khi lệnh ngoài cùng kết thúc; thay đổi ngoài lệnh (API, kéo nắm trên điện thoại…) báo ngay sau bước đó. Một đối tượng thêm rồi sửa trong cùng lệnh chỉ báo `appended` (bản cuối); thêm rồi xoá: không báo.
+
+| Tên | `ev` |
+|---|---|
+| `commandWillStart` | `{ command, nested }` |
+| `appended` | `{ command, entities, objects, copies: [{ entity, source }], sourceOf(e) }` — gồm đối tượng do COPY / MIRROR / ARRAY / kéo-chép tạo ra, `source` = đối tượng nguồn (nếu biết) |
+| `modified` | `{ command, pairs: [{ before, after }], entities, objects }` — `before` = bản trước lệnh, `after` = bản đang trên bản vẽ |
+| `erased` | `{ command, entities, objects }` |
+| `grip` | `{ command: 'GRIP', pairs: [{ before, after }] }` — sau khi kéo nắm (grip) / kéo giãn bằng nắm; kèm `modified` |
+| `commandEnded` | `{ command, appended, modified, erased, copies }` — cả lô của lệnh (rỗng nếu lệnh không đổi gì) |
+| `doubleclick` | `{ entity, object, xdata, preventDefault() }` — nhấp đúp một đối tượng khi không chạy lệnh; `ev.preventDefault()` bỏ hành vi mặc định (sửa chữ, bảng thuộc tính, sửa khối) để add-in mở hộp thoại riêng |
+| `undo` / `redo` | `{ appended, erased, modified }` — đối tượng thêm lại / gỡ đi / đổi qua lại của bước vừa hoàn tác / làm lại |
+| `drawingLoaded` | `{ name }` |
+
+- `objects` gom thành **đối tượng logic**: khối chèn / kích thước (mọi thành phần cùng `e.grp`) là một đối tượng `{ id, type: 'INSERT' | 'DIMENSION' | loại, block, entities }`. `DVDCAD.objectOf(e)` → đối tượng logic chứa `e`.
+- Mỗi đối tượng có mã bền `e._oid` (giữ qua sửa, UNDO; không ghi ra tệp). Bản sao nhận mã mới. `DVDCAD.oidOf(e)`, `DVDCAD.byOid(id)`; `DVDCAD.live(e)` → bản đang sống của một đối tượng đã bị lệnh sửa thay (cùng `_oid`). `xdata.set` / `group.add` tự nhận đối tượng cũ theo cách này.
+- Hàm nghe chạy đồng bộ sau khi bước UNDO đã ghi; lỗi trong hàm chỉ báo ở dòng lệnh. Muốn đổi bản vẽ theo sự kiện: gọi API như thường (một bước UNDO riêng), hoặc `DVDCAD.commitWith(thayĐổi, { undo, redo })` (hình + dữ liệu riêng của add-in trong một bước UNDO).
+
+```js
+DVDCAD.on('appended', ev => { for (const c of ev.copies) if (DVDCAD.xdata.get(c.source, 'MYAPP')) DVDCAD.log('Chép ' + c.source.type + ' có dữ liệu MYAPP'); });
+DVDCAD.on('doubleclick', ev => { const d = DVDCAD.xdata.get(ev.entity, 'MYAPP'); if (d) { ev.preventDefault(); suaThanh(ev.object, d); } });
+```
+
+**XDATA từng đối tượng** — chính thức, một bước UNDO, đi theo COPY / MIRROR / ARRAY, ghi ra DXF / DWG như AutoCAD:
+
+| API | Kết quả |
+|---|---|
+| `DVDCAD.xdata.get(e, 'APP')` | `[[mã, giá trị]…]` hoặc `null` (cũng `DVDCAD.xdata(e, 'APP')` như trước) |
+| `DVDCAD.xdata.set(e \| [e…], 'APP', [[mã, giá trị]…])` | ghi (thay cả danh sách của ứng dụng đó), trả các đối tượng mới. Khối chèn / kích thước: XDATA của INSERT / DIMENSION (mọi thành phần) |
+| `DVDCAD.xdata.remove(e, 'APP')` · `DVDCAD.xdata.apps(e)` · `DVDCAD.xdata.find('APP', loc?)` | bỏ · tên ứng dụng · đối tượng (mỗi khối một thành phần) mang XDATA của ứng dụng |
+
+Mã dùng được: 1000 chuỗi (≤ 255 ký tự), 1002 `'{'` / `'}'`, 1003 lớp, 1004 nhị phân (hex), 1005 handle (hex), 1010–1013 điểm `[x, y, z]`, 1040–1042 số thực, 1070 số nguyên 16 bit, 1071 số nguyên 32 bit; ≤ 16 KB mỗi ứng dụng. Tên ứng dụng `DVDCAD` dành riêng cho DVDCAD.
+
+**Handle** — DVDCAD đánh lại handle mỗi lần lưu. `DVDCAD.handleOf(e)` → handle của đối tượng (khối chèn / kích thước: của INSERT / DIMENSION) trong tệp vừa mở / vừa lưu (`null` nếu đối tượng mới chưa lưu); `DVDCAD.byHandle(h)`. XDATA 1005 trỏ một đối tượng của bản vẽ được đổi theo handle mới khi lưu (cả trong bộ nhớ). Liên kết bền giữa các đối tượng: tốt nhất là mã riêng của add-in trong XDATA (1000) trên cả hai phía; 1005 dùng được khi đối tượng đích đã có handle.
+
+**Nhóm (GROUP)** — như AutoCAD, ghi ra DXF / DWG (đối tượng GROUP trong `ACAD_GROUP`, reactor trên thành viên):
+
+| API | Kết quả |
+|---|---|
+| `DVDCAD.group.add(tên, [e…], { desc, selectable, xdata: { APP: [[mã, giá trị]…] } })` | tạo nhóm (tên rỗng → nhóm không tên `*A<n>`), một bước UNDO; thành viên là khối chèn / kích thước thì cả khối |
+| `DVDCAD.group.remove(tên)` · `get(tên)` · `members(tên)` · `list()` · `setXdata(tên, 'APP', [[…]] \| null)` | bỏ nhóm (đối tượng giữ nguyên) · thông tin · thành phần · mọi nhóm · XDATA của nhóm |
+
+**Khối lồng** — khối có INSERT bên trong (vd khối cấu kiện chứa khối tag có thuộc tính) giữ nguyên cấu trúc khi mở và lưu DXF / DWG. Trong DVDCAD khối được tách thành thành phần (cùng `e.grp`, ma trận `e.bm` của bản chèn ngoài cùng); thành phần của khối lồng mang thêm `e.nb = [{ n: tên khối, m: { a, b, c, d, e, f } (ma trận bản chèn lồng trong toạ độ khối cha), id, lay }]` (cấp ngoài → trong; thuộc tính của bản chèn lồng: chữ có `e.att` cùng `e.nb`). Add-in tự dựng khối lồng: gán `e.nb` như trên cho thành phần (cùng `id` cho một bản chèn lồng) — khi lưu, DVDCAD ghi INSERT + ATTRIB trong định nghĩa khối cha.
+
+**Kiểu kích thước** — DXF / DWG ghi đủ bảng DIMSTYLE: `Standard`, mọi kiểu mà kích thước trên bản vẽ dùng, kiểu đọc từ tệp đã mở và kiểu hiện hành; biến DIM* đổi từ bội số cao chữ của DVDCAD sang giá trị như AutoCAD (DIMSCALE, DIMTXT, DIMASZ, DIMEXO, DIMEXE, DIMGAP, DIMDLI, DIMDLE, DIMTAD, DIMDEC…); mũi tên vạch xiên → khối `_ArchTick` / `_Oblique`. Mỗi DIMENSION trỏ đúng kiểu của nó; mở lại thì kích thước mang lại tên kiểu (`e.dimd.s.name`).
+
+Đã kiểm (30/11): `tools/e2e/run.mjs` (Edge headless) — 11/11 bài bộ máy (gồm hồi quy `sample.dxf` / `sample.dwg` đi một vòng DXF + DWG giữ nguyên số đối tượng theo loại) + 8/8 bài add-in DVD Rebar; tệp DVDCAD ghi (DXF 2018 / 2010, DWG 2018 / 2013 / 2004 / 2000) mở bằng AutoCAD 2022 (`tools/e2e/acad/check.ps1`, accoreconsole): AUDIT 0 lỗi, nhóm + XDATA nhóm, kiểu kích thước, XDATA, khối lồng + thuộc tính, 1005 trỏ đúng. Cùng đợt sửa hai lỗi ghi DWG có sẵn: ATTRIB (R2010+) thừa một byte phiên bản → AutoCAD bỏ INSERT có thuộc tính và cả LAYOUT; khối kích thước ẩn danh ghi tên có số (`*D1`) → AUDIT "Invalid anonymous name" (DWG ghi `*D`, AutoCAD tự đánh số).
+
+### Kiểm đầu–cuối (`tools/e2e/`)
+
+`node tools/e2e/run.mjs [--only <biểu thức>] [--out <thư mục>]` — máy chủ tĩnh (cổng 5390) + Edge / Chromium headless qua CDP (chỉ thư viện có sẵn của Node ≥ 22): bài sự kiện (gom theo lệnh, COPY / MIRROR / ARRAY + nguồn, UNDO, kéo nắm bằng chuột thật, nhấp đúp), XDATA, nhóm, khối lồng, kiểu kích thước, lưu–mở DXF / DWG. Kết quả `out/e2e.md` + `e2e.json`, tệp `out/files/*.dxf|dwg` (thư mục `out/` không commit). `tools/e2e/acad/check.ps1 -Dir out/files` mở từng tệp bằng AutoCAD (accoreconsole, khoá `%TEMP%\dvdcad_acad.lock`) → AUDIT + `check.lsp` (nhóm, DIMSTYLE, XDATA, khối, handle 1005). Bài add-in DVD Rebar: xem `addins/dvdrebar.md`.
 
 Add-in mẫu: `addins/qs-khoi-luong.js` (TONGDAI, TONGDT: tổng chiều dài / diện tích theo lớp, chèn bảng, xuất CSV).
 

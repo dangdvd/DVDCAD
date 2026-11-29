@@ -241,7 +241,7 @@
     DIM_LIN: 21, DIM_ALI: 22, DIM_ANG3: 23, DIM_RAD: 25, DIM_DIA: 26, POINT: 27, FACE3D: 28, SOLID: 31, VIEWPORT: 34, ELLIPSE: 35, RAY: 40, XLINE: 41,
     DICT: 42, MTEXT: 44, BLOCK_CONTROL: 48, BLOCK_HEADER: 49, LAYER_CONTROL: 50, LAYER: 51, STYLE_CONTROL: 52, STYLE: 53,
     LTYPE_CONTROL: 56, LTYPE: 57, VIEW_CONTROL: 60, UCS_CONTROL: 62, VPORT_CONTROL: 64, VPORT: 65, APPID_CONTROL: 66, APPID: 67,
-    DIMSTYLE_CONTROL: 68, DIMSTYLE: 69, VX_CONTROL: 70, MLINESTYLE: 73, LWPOLYLINE: 77, HATCH: 78, XRECORD: 79,
+    DIMSTYLE_CONTROL: 68, DIMSTYLE: 69, VX_CONTROL: 70, GROUP: 72, MLINESTYLE: 73, LWPOLYLINE: 77, HATCH: 78, XRECORD: 79,
     DICTWDFLT: 500, PLACEHOLDER: 501, LAYOUT: 502 };
   const ODBX = 'ObjectDBX Classes';
   // lớp (class) dùng được: tên DXF → [lớp C++, ứng dụng, cờ proxy, là thực thể]; số lớp (500, 501…) cấp theo thứ tự dùng
@@ -417,7 +417,7 @@
       if(R10){ o.d.B(I(295, 0)); o.d.BD(0); o.T(''); o.d.BD(0); o.T(''); }   // DIMTXTDIRECTION, DIMALTMZF/S, DIMMZF/S
       o.hd.H(5, ref(r.get(340)) || hStd);
       o.d.BS(I(371, -2) & 0xffff); o.d.BS(I(372, -2) & 0xffff); o.d.B(0);
-      o.hd.H(5, 0); o.hd.H(5, 0); o.hd.H(5, 0); o.hd.H(5, 0);
+      for(const c of [341, 342, 343, 344]) o.hd.H(5, ref(r.get(c)));   // v6p: DIMLDRBLK, DIMBLK, DIMBLK1, DIMBLK2 (khối mũi tên)
       if(R07){ o.hd.H(5, 0); o.hd.H(5, 0); o.hd.H(5, 0); }   // DIMLTYPE, DIMLTEX1, DIMLTEX2
     }
 
@@ -459,7 +459,7 @@
     // từ điển mở rộng của thực thể (INSERT của khối động → AcDbBlockRepresentation) được giữ, các đối tượng khác thuộc thực thể thì bỏ
     const entXd = new Set(); if(R07) for(const [, bi] of blockInfo) for(const r of bi.main) for(const v of r.group102('ACAD_XDICTIONARY')) entXd.add(ref(v));
     { const dropped = new Set(); let changed = true; const isEnt = h => entH.has(h);
-      const cand = objsDxf.filter(r => ['DICTIONARY', 'ACDBDICTIONARYWDFLT', 'ACDBPLACEHOLDER', 'MLINESTYLE', 'LAYOUT', 'PLOTSETTINGS', 'XRECORD', 'IMAGEDEF', 'IMAGEDEF_REACTOR', 'RASTERVARIABLES'].includes(r.type) || (hasWipe && r.type === 'WIPEOUTVARIABLES') || (R10 && r.type === 'GEODATA') || (R07 && DYNT.includes(r.type)));
+      const cand = objsDxf.filter(r => ['DICTIONARY', 'ACDBDICTIONARYWDFLT', 'ACDBPLACEHOLDER', 'MLINESTYLE', 'GROUP', 'LAYOUT', 'PLOTSETTINGS', 'XRECORD', 'IMAGEDEF', 'IMAGEDEF_REACTOR', 'RASTERVARIABLES'].includes(r.type) || (hasWipe && r.type === 'WIPEOUTVARIABLES') || (R10 && r.type === 'GEODATA') || (R07 && DYNT.includes(r.type)));
       for(const r of objsDxf) if(!cand.includes(r)) dropped.add(ref(r.get(5)));
       while(changed){ changed = false; for(const r of cand){ const h = ref(r.get(5)); if(dropped.has(h)) continue; const ow = ref(r.plain().get(330)); if(h !== H_NOD && ((isEnt(ow) && !entXd.has(h) && r.type !== 'IMAGEDEF_REACTOR') || dropped.has(ow))){ dropped.add(h); changed = true; } } }
       for(const r of cand){ const h = ref(r.get(5)); if(!dropped.has(h)){ keep.push(r); outObjH.add(h); } } }
@@ -473,7 +473,7 @@
       const fl = b ? b.blk.int(70) : 0; const base = b ? b.blk.pt(10) : [0, 0, 0];
       let hB = b ? ref(b.blk.get(5)) : 0, hE = b && b.end ? ref(b.end.get(5)) : 0; if(!hB) hB = newH(); if(!hE) hE = newH();
       const xdh = xdicOf.get(h) || 0;   // từ điển mở rộng của bản ghi khối (vd ACAD_GEOGRAPHICDATA của *Model_Space)
-      const o = obj(T.BLOCK_HEADER, h, r); tableRec(o, 1, name, xdh);
+      const o = obj(T.BLOCK_HEADER, h, r); tableRec(o, 1, (fl & 1) && /^\*D\d+$/i.test(name) ? '*D' : name, xdh);   // v6p: khối kích thước ẩn danh trong DWG ghi tên không số (*D) — AutoCAD tự đánh số khi mở (có số → AUDIT 'Invalid anonymous name')
       o.d.B(fl & 1); o.d.B(fl & 2); o.d.B(fl & 4); o.d.B(fl & 8); o.d.B(0);
       if(R04 && !(fl & 4)) o.d.BL(info.main.length);   // R2004+: số thực thể sở hữu (thay cho handle đầu/cuối)
       o.d.BD3(base); o.T(b ? b.blk.get(1, '') : ''); o.d.RC(0); o.T(b ? b.blk.get(4, '') : ''); o.d.BL(0);
@@ -499,14 +499,14 @@
     function entCommon(o, c){
       const P = c.props || { layer: c.layer || hLayer0, color: 256, ltf: 0, lth: 0, lts: 1, lw: 29, inv: 0 };
       const xd = c.xdic || 0;
-      o.d.B(0); o.d.BB(c.mode); o.d.BL(0);
+      const rx = c.rx || []; o.d.B(0); o.d.BB(c.mode); o.d.BL(rx.length);
       if(R04) o.d.B(xd ? 0 : 1); if(R13) o.d.B(0); if(!R04) o.d.B(0);   // R2004+: có / không có từ điển mở rộng; R2013+: không có dữ liệu DS; R2000: nolinks = 0 (có handle trước/sau)
       if(R04) o.d.ENC(P.color, P.rgb, P.alpha); else o.d.CMC(P.color & 0xffff);
       o.d.BD(P.lts); o.d.BB(P.ltf);
       if(R07){ o.d.BB(0); o.d.BB(0); o.d.RC(0); } else o.d.BB(0);   // (R2007+ vật liệu, ) kiểu in, (R2007+ bóng đổ) — đều theo lớp
       if(R10){ o.d.B(0); o.d.B(0); o.d.B(0); }   // không gán kiểu hiển thị riêng
       o.d.BS(P.inv); o.d.RC(P.lw);
-      if(c.mode === 0) o.hd.H(4, c.owner); if(!R04){ o.hd.H(3, xd); o.hd.H(4, c.prev || 0); o.hd.H(4, c.next || 0); } else if(xd) o.hd.H(3, xd); o.hd.H(5, P.layer); if(P.ltf === 3) o.hd.H(5, P.lth);
+      if(c.mode === 0) o.hd.H(4, c.owner); for(const x of rx) o.hd.H(4, x); if(!R04){ o.hd.H(3, xd); o.hd.H(4, c.prev || 0); o.hd.H(4, c.next || 0); } else if(xd) o.hd.H(3, xd); o.hd.H(5, P.layer); if(P.ltf === 3) o.hd.H(5, P.lth);
     }
     function styleH(r){ return STYLES.get(up(r.get(7, 'Standard'))) || hStd; }
     function textData(o, r, sub2){   // TEXT / ATTRIB / ATTDEF (R2000: dataflags)
@@ -530,6 +530,7 @@
       if(it.length) PRIV[h.toString(16).toUpperCase()] = it; }
     function entity(r, link, att){
       const h = ref(r.get(5)), P = entProps(r), c = Object.assign({ props: P }, link); let o; keepX(r, h);
+      c.rx = reactorsOf(r).filter(v => outObjH.has(v));   // v6p: nhóm (GROUP) chứa thực thể
       { const x = r.group102('ACAD_XDICTIONARY').map(ref).find(v => outObjH.has(v)); if(x) c.xdic = x; }
       const t = r.type;
       if(t === 'LINE'){ o = obj(T.LINE, h, r); entCommon(o, c); const a = r.pt(10), b = r.pt(11); const zz = a[2] === 0 && b[2] === 0;
@@ -592,7 +593,7 @@
         if(A){ const hs = A.atts.map(a => ref(a.get(5))); let hq = A.seq ? ref(A.seq.get(5)) : 0; if(!hq) hq = newH();
           if(R04) for(const x of hs) o.hd.H(4, x); else { o.hd.H(4, hs[0]); o.hd.H(4, hs[hs.length - 1]); } o.hd.H(3, hq);
           A.atts.forEach((a, i) => { const oa = obj(T.ATTRIB, hs[i]); entCommon(oa, { props: entProps(a), mode: 0, owner: h, prev: i ? hs[i - 1] : 0, next: i + 1 < hs.length ? hs[i + 1] : 0 });
-            const s2 = a.after('AcDbAttribute'); textData(oa, a, s2); attData(oa, s2); if(R10) oa.d.RC(0); oa.hd.H(5, styleH(a)); });
+            const s2 = a.after('AcDbAttribute'); textData(oa, a, s2); attData(oa, s2); oa.hd.H(5, styleH(a)); });   // v6p: ATTRIB không có RC phiên bản thứ hai (chỉ ATTDEF có, trước lời nhắc) — AutoCAD đọc sai cả INSERT + LAYOUT
           const os = obj(T.SEQEND, hq); entCommon(os, { props: A.seq ? entProps(A.seq) : P, mode: 0, owner: h }); } }
       else if(t === 'POLYLINE'){ const P3 = att || { verts: [] }; const V = P3.verts; o = obj(T.POLYLINE_3D, h, r); entCommon(o, c);   // đa tuyến 3D: kiểu đường cong (75), cờ (70: bit 1 = kín)
         o.d.RC(r.int(75)); o.d.RC(r.int(70) & 1); if(R04) o.d.BL(V.length);
@@ -723,6 +724,9 @@
         if(r.type === 'ACDBDICTIONARYWDFLT') o.hd.H(5, ref(r.after('AcDbDictionaryWithDefault').get(340)));
       }
       else if(r.type === 'ACDBPLACEHOLDER'){ const o = obj(cls('ACDBPLACEHOLDER'), h); objCommon(o, owner, rx); }
+      // v6p: nhóm (GROUP): TV mô tả, BS không tên, BS chọn được, BL số + handle thực thể (hard pointer); XDATA của nhóm = EED + khối riêng DVDCADX1
+      else if(r.type === 'GROUP'){ const o = obj(T.GROUP, h, r); objCommon(o, owner, rx); const s = r.after('AcDbGroup'); o.T(s.get(300, '')); o.d.BS(s.int(70)); o.d.BS(s.int(71, 1));
+        const hs = s.all(340).map(ref).filter(v => entH.has(v)); o.d.BL(hs.length); for(const v of hs) o.hd.H(5, v); keepX(r, h); }
       else if(r.type === 'IMAGEDEF'){ const o = obj(cls('IMAGEDEF'), h); objCommon(o, owner, rx); const s = r.after('AcDbRasterImageDef');   // BL bản, 2RD cỡ (điểm ảnh), TV tệp, B đã nạp, RC đơn vị, 2RD cỡ 1 điểm ảnh
         o.d.BL(s.int(90)); o.d.RD2([s.num(10, 1), s.num(20, 1)]); o.T(s.get(1, '')); o.d.B(s.int(280, 1)); o.d.RC(s.int(281)); o.d.RD2([s.num(11, 1), s.num(21, 1)]); }
       else if(r.type === 'IMAGEDEF_REACTOR'){ const o = obj(cls('IMAGEDEF_REACTOR'), h); objCommon(o, owner, rx); o.d.BL(r.after('AcDbRasterImageDefReactor').int(90, 2)); }
