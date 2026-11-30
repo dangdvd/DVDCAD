@@ -18,7 +18,8 @@ Panel, nhãn (tiếng Việt / tiếng Anh theo ngôn ngữ giao diện), thứ 
 |  | **Cột / Vách ▾**: Vẽ thép cột · Lỗ mở vách · Vách lõi; nút nhanh Vẽ Thép Cột, Lỗ Mở Vách | `DVDVECOT` · `DVDLOMOVACH` · `DVDVACHLOI` |
 |  | **Móng ▾**: Vẽ móng cọc · Móng đơn · Móng băng; nút nhanh Móng Cọc, Móng Đơn, Móng Băng | `DVDVEMONGCOC` · `DVDMONGDON` · `DVDMONGBANG` |
 |  | **Cầu Thang ▾**: Vẽ thép cầu thang | `DVDCAUTHANG` |
-| Thép | Sửa Thép · Thông Tin Thép · Chép Thép | `DVDSUATHANH` · `DVDTHONGTINTHEP` · `DVDCHEPTHEP` |
+| Thép | **Tag ▾** · Sửa Thép · Thông Tin Thép · Chép Thép · Rải Thép · Gán Cấu Kiện · **Nhóm Thép ▾** · **Cập Nhật ▾** (Đợt 176 C) | `DVDTAG` · `DVDSOHIEU` · `DVDSUATHANH` · `DVDTHONGTINTHEP` · `DVDCHEPTHEP` · `DVDRAITHEP` · `DVDGANCK` · `DVDNHOMTHEP` · `DVDHUYNHOM` · `DVDCAPNHATTATCA` · `DVDCAPNHAT` · `DVDLINKTK` |
+| Kiểm Tra | Tìm Thép · Lọc (Đợt 176 C) | `DVDTIMTHEP` · `DVDLOC` |
 | Xuất Bản | **Thống Kê ▾**: Thống kê thép | `DVDTHONGKE` |
 |  | **Vẽ Shop Hàng Loạt ▾**: Vẽ lại tại chỗ · Chèn rời cấu kiện đã lưu | `DVDSUA` · `DVDCHENCAD` |
 | Hệ Thống | **Cài Đặt ▾**: Cài đặt (địa chỉ trang, cách chèn, thép chép) · Cách chèn cấu kiện · Tài khoản | `DVDCAIDAT` · `DVDCHEDO` · `DVDTAIKHOAN` |
@@ -277,3 +278,23 @@ Kiểm (`tools/e2e/run.mjs --w2 --cad-dir <bản dựng bật bảng neo> --dvdr
 Lưu DXF / DWG: add-in ghi từ điển gốc › `DVDRebar` như `DwgStore` của bản AutoCAD (XRECORD từng loại — BEAMS, COLUMNS, PILECAPS, FOOTINGS… = XML danh sách cấu kiện do lõi dựng, RPC `storeNodes`), mô hình ghi `LinkGroup` = handle nhóm liên kết **trong tệp vừa ghi**. Cách làm: mỗi khi dữ liệu cấu kiện đổi, add-in gọi `storeNodes` (thép rời: nhóm `DVDR_…` + điểm đặt gói; nhóm chưa có handle → mã giữ chỗ), giữ mẫu; sự kiện `beforeSaveNod` (đồng bộ, nhóm đã có handle mới) thay mã giữ chỗ và đổi mọi `<LinkGroup>` cũ → mới theo tên nhóm, chia lại khúc 1000 ký tự, `DVDCAD.setDictionary('DVDRebar', …)`. Khoá NOD khác của bản vẽ AutoCAD (FLOORS, GRID…) giữ nguyên; cấu kiện có trong NOD của tệp mà chưa nạp (`importDwg` một lần mỗi lần mở) được gửi lại cùng danh sách, không mất. Mở DWG / DXF có NOD `DVDRebar` mà bản vẽ chưa có dữ liệu của add-in, khi bảng neo bật → tự mở `DVDNAPBANVE` (hỏi một lần).
 
 Kiểm: e2e `--w2` thêm 2 bài (lưu DXF 2018 + DWG 2018 → BEAMS có D1, `LinkGroup` 10E = handle mới của nhóm `DVDR_beam_D1`, mở lại DXF / DWG vẫn khớp; tệp chỉ có NOD → tự hỏi nạp → D1 nối hình gốc) — W2 10/10. AutoCAD 2022 (part "Đợt 175 W", `DVDRebar_W0DXF` = `<out>\files\w0`, tệp mong đợi do bài e2e ghi): 5/6 — thực thể / XData 658 / 123, NOD BEAMS đọc lại đúng từng ký tự, `DwgStore.Load` 1, thống kê = web 233,81 kg, sửa lớp bảo vệ → vẽ lại tại chỗ (658 thực thể cũ xoá, nhóm mới); **còn lỗi**: nhóm `DVDR_beam_D1` mang XData loại `beam` thay `BEAMDRAW` và thiếu mốc dời (A1H / A1X…) — nhóm do gói v3 của lõi dựng, chưa theo `CadLink175.Groups` như DXF của trang web.
+
+## Đợt 176 C (W4 lô 1) — lệnh panel Thép / Kiểm tra như bản AutoCAD
+
+Tên lệnh, lời nhắc, từ khoá như DVD Rebar bản AutoCAD. Phần tính ở lõi DVD Rebar web (`Pure\Core\W176C` — cùng hàm bản AutoCAD gọi: `RebarCmd176`, `RebarOps.RenumberSelectedCore`, `RebarFindCore`, `MemberTitleCore`); add-in chỉ hỏi người dùng, gửi mọi đối tượng thép của bản vẽ (`items`, như `copyBars`) và áp `{ add, modify, erase }` trong **một** bước UNDO. Lệnh ghi bản vẽ tính là xuất (cần bản quyền) như `editBar`.
+
+| Lệnh | Việc | RPC |
+|---|---|---|
+| `DVDTAG` | Chọn thép (chọn sẵn dùng luôn) → điểm đặt: mỗi nhóm thép một tag cạnh đầu thanh (trái / phải theo điểm, thép lớp dưới B1… đặt xuống dưới); `TungThanh`: chọn thanh (điểm chỉ = điểm gần nhất trên thanh) → vị trí tag, lặp tới Esc | `tagBars { items, bars, pick }` / `{ items, bar, near, at }` |
+| `DVDRAITHEP` | Thanh gốc → khoảng cách a → điểm đầu / cuối vùng rải → `TatCa` / `ChiDuongRai`: đường rải mới (bỏ đường rải cũ), số thanh theo a, `TatCa` vẽ thêm thanh thể hiện chia đều | `arrayBar { items, handle, spacing, p1, p2, all }` |
+| `DVDSOHIEU` | Chọn thanh (đánh lại số các thanh chọn, giữ số thanh khác) / `TatCa` / `KhuyetSo` (giữ số đã có); tag làm mới | `renumberBars { items, mode, handles? }` |
+| `DVDCAPNHAT` · `DVDCAPNHATTATCA` | Đường rải → chiều dài rải, hình thể hiện nhận lại số liệu thanh gốc, mọi tag; TATCA thêm: đánh số thanh thiếu số hiệu + dựng lại bảng thống kê đã chèn (như `DVDLINKTK`) | `refreshBars { items, renumberMissing? }` |
+| `DVDLINKTK` | Mọi bảng thống kê đã chèn (`DVDTHONGKE › Chèn bảng`, khối `DVDR_TK_…`) dựng lại tại chỗ theo thép hiện tại (cùng khối, cùng điểm) | `scheduleBars` / `schedule` (có sẵn) |
+| `DVDGANCK` | Tiêu đề chữ / block tên cấu kiện ("DẦM D1 (SL=2)", thuộc tính TEN / SL) hoặc `Nhap` (tên, số lượng) → thép (chọn sẵn dùng luôn) | `parseTitle { text }`, `assignMember { items, handles, member, count }` |
+| `DVDNHOMTHEP` · `DVDHUYNHOM` | Gom các thanh giống nhau (Φ, chiều dài) → thanh chính đếm tổng, thanh khác thành hình thể hiện (tag dời sang thanh chính) / hủy nhóm (đánh số thanh thiếu số) | `groupBars { items, handles, main }`, `ungroupBars { items, handles }` |
+| `DVDTIMTHEP` | Cấu kiện / số hiệu / Φ (`*` `?`, nhiều giá trị cách dấu phẩy, `12-20`, `-` = chưa gán), hình thể hiện → bảng gom (số thanh, L, kg) → **Chọn thép** (cả bảng hoặc dòng nhấp) | `findBars { items, member, mark, dia, details }` |
+| `DVDLOC` | Loại đối tượng (thép, đai, hình thể hiện, tag, đường rải, chữ chiều dài đoạn) trong vùng chọn sẵn / cả bản vẽ → Chọn / Ẩn (`HIDEOBJECTS`) / Hiện tất cả | — (đọc XDATA của bản vẽ) |
+
+Thẻ ribbon: panel **Thép** thêm Tag ▾ (Tag, Cập nhật số hiệu), cột Rải Thép · Gán Cấu Kiện · Nhóm Thép ▾ (Nhóm, Hủy nhóm), **Cập Nhật ▾** (tất cả, đường rải + tag, số hiệu, link thống kê); panel mới **Kiểm Tra** (Tìm Thép, Lọc); Thống Kê ▾ thêm Link thống kê. `DVDCHUACOWEB` bỏ các lệnh trên.
+
+Kiểm: `node tools/e2e/run.mjs … --w176c` (`tools/e2e/w176c.mjs`, lõi thật + máy chủ bản quyền thử); DVD Rebar bản AutoCAD: part tự kiểm **"Đợt 176 C"** (thân lệnh cũ = thân mới gọi lõi trên AutoCAD; lõi trên bộ ghi — đường của add-in — = AutoCAD).
