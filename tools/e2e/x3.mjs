@@ -52,6 +52,27 @@ export async function x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveT
         const bars = Object.entries(r.t).filter(([x]) => /:REBAR$/.test(x)).reduce((a, [, v]) => a + v, 0);
         return { ok: bars >= 2 && r.tagIns >= 1 && r.att > 0 && r.bad === 0 && r.ok > 0 && r.groups.length >= 1 && !!r.loose && r.blocks === 0, detail: JSON.stringify(r) };
     });
+    // ---------- T1b (vòng 170): số hiệu trên tag sau khi chèn rời = số hiệu của thanh (XDATA MARK, gói v3) = số hiệu của hình CAD / xem trước của lõi (gói v2), không còn "-";
+    //            chữ thuộc tính DESC (%%c) khớp gói, hiện Ø; số kích thước = số DIMENSION của gói
+    for (const k of kinds) await step("X3", `T1b ${K[k].name} chèn rời: mọi tag DVD_TAG2 hiện đúng số hiệu (= XDATA MARK của thanh, = hình CAD / xem trước của lõi), không còn "-"; DESC + kích thước khớp gói`, async () => {
+        const r = await ev(`(async () => { const B = __dvdrebarBridge, nm = ${JSON.stringify(K[k].name)}, m = B.db.members.find(m => m.name === nm); if (!m || !m.loose) return { err: 'không có cấu kiện rời ' + nm };
+          const ms = L => { const o = {}; for (const v of L) o[v] = (o[v] || 0) + 1; return o; }, eq = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+          const own = __x.objs().filter(e => (e.agrp || []).includes(m.loose.group)), tags = own.filter(e => __x.kv(e).TYPE === 'TAG' && e.bm && e.bm.name === 'DVD_TAG2');
+          const att = (t, a) => { const p = modelEntities.find(x => x.grp === t.grp && x.att === a); return p ? String(p.text) : ''; };
+          const marks = tags.map(t => att(t, 'MARK')), wrong = tags.filter(t => { const b = __x.byH(__x.kv(t).REBAR); return !b || att(t, 'MARK') !== String(__x.kv(b).MARK); }).length;
+          const r3 = await B.call('render', { kind: m.kind, xml: m.xml, v: 3 }), p3 = r3.packet, byH = new Map(p3.ents.map(e => [e.handle, e]));
+          const kv = x => { const o = {}; for (const p of (x && x.pairs) || []) o[p[0]] = p[2]; return o; };
+          const t3 = p3.ents.filter(e => e.xdata && e.xdata.type === 'TAG' && e.attrs), exp3 = t3.map(t => { const b = byH.get(String(kv(t.xdata).REBAR)); return b ? String(kv(b.xdata).MARK) : '?'; });
+          let exp2 = null; if (!/lõi giả/.test(p3.source || '')) { try { const r2 = await B.call('render', { kind: m.kind, xml: m.xml, v: 2 }); exp2 = r2.packet.ents.filter(e => e.type === 'INSERT' && e.attrs && e.attrs.some(a => a.tag === 'MARK')).map(e => String(e.attrs.find(a => a.tag === 'MARK').text)); } catch (_) { } }
+          let pv = null; try { const s = (await B.call('preview', { kind: m.kind, xml: m.xml, cad: true })).svg || ''; const T = [...s.matchAll(/<text[^>]*>([^<]*)<\\/text>/g)].map(x => x[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')); if (T.length) pv = new Set(T); } catch (_) { }
+          const desc = tags.map(t => att(t, 'DESC')), desc3 = t3.map(t => String((t.attrs.find(a => a.tag === 'DESC') || {}).text || ''));
+          const dims = new Set(modelEntities.filter(e => e.grp && e.dimd && (e.agrp || []).includes(m.loose.group)).map(e => e.grp)).size, dims3 = p3.ents.filter(e => e.type === 'DIMENSION').length;
+          const dispDesc = desc.filter(Boolean).map(dispText), notInPv = pv ? marks.concat(dispDesc).filter(v => v && !pv.has(v)) : [];
+          return { n: tags.length, dash: marks.filter(v => v === '-' || !v).length, wrong, m: ms(marks), same3: eq(ms(marks), ms(exp3)), same2: exp2 ? eq(ms(marks), ms(exp2)) : null, pv: pv ? pv.size : null, notInPv: notInPv.slice(0, 8),
+            descSame: eq(ms(desc), ms(desc3)), descPct: desc.filter(d => /%%c/i.test(d)).length, dispOk: dispDesc.every(d => !/%%[cdp]/i.test(d)) && dispDesc.some(d => d.includes('Ø')), dims, dims3 }; })()`, 120000);
+        if (!r || r.err) return { ok: false, detail: r ? r.err : "không có kết quả" };
+        return { ok: r.n > 0 && r.dash === 0 && r.wrong === 0 && r.same3 && r.same2 !== false && !r.notInPv.length && r.descSame && r.dispOk && r.dims === r.dims3, detail: JSON.stringify(r) };
+    });
     // ---------- T2: sửa một thanh (nhấp đúp ở D1; DVDSUATHANH chọn sẵn ở C1 / M1) — Φ đổi, tag cập nhật, một U trả lại
     for (const k of kinds) await step("X3", `T2 sửa thanh ${K[k].name}: ${k === "beam" ? "nhấp đúp thanh" : "DVDSUATHANH (chọn sẵn)"} → hộp sửa thanh (describeBar) → Φ mới (editBar) → thanh + tag; một U trả lại`, async () => {
         const pick = await ev(`(() => { const b = __x.bars(${JSON.stringify(K[k].name)}).find(b => __x.tagsOf(b).length && b.type === 'POLYLINE') || __x.bars(${JSON.stringify(K[k].name)})[0]; window.__b = b; const t = __x.tagsOf(b)[0]; window.__t = t;
@@ -150,14 +171,29 @@ export async function x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveT
     await step("X3", "lưu DXF 2018 + DWG 2018 → mở lại: XDATA DVDRebar từng thanh / tag, 1005 trỏ đúng, nhóm + XDATA nhóm, cấu kiện rời; DVDSUATHANH vẫn chạy", async () => {
         const r = await ev(`(async () => { const s0 = __x.stats(); const t = __e.dxf(); window.__x1 = t; await __e.openDxf(t, 'x3.dxf'); await __e.w(400); const s1 = __x.stats();
           const u8 = __e.dwg('R2018'); window.__x2 = __e.b64(u8); await __e.openDwg(u8, 'x3.dwg'); await __e.w(500); const s2 = __x.stats();
+          const dash2 = __x.objs().filter(e => __x.kv(e).TYPE === 'TAG' && e.bm && e.bm.name === 'DVD_TAG2').filter(t => { const p = modelEntities.find(x => x.grp === t.grp && x.att === 'MARK'); return !p || !p.text || p.text === '-'; }).length;   // vòng 170: số hiệu tag còn sau lưu–mở
           const m = __dvdrebarBridge.db.members.map(m => m.name + (m.loose ? ':rời' : ''));
           const b = __x.bars('D1').find(b => __x.tagsOf(b).length); const h = __x.h(b), d0 = +__x.kv(b).DIA; __x.sel([b]); DVDCmd.run('DVDSUATHANH'); const t0 = Date.now(); while (!__e.okBtn('Sửa') && Date.now() - t0 < 30000) await __e.w(100);
           const i = document.querySelector('.overlay [data-k=dia]'); if (i) i.value = String(d0 === 16 ? 14 : 16); await __e.clickOk('Sửa'); await __x.waitCore(); const d1 = +__x.kv(__x.byH(h)).DIA;
           window.__x3 = __e.b64(__e.dwg('R2018')); window.__x4 = __e.dxf();
-          return { s0, s1, s2, m, edit: [d0, d1] }; })()`, 240000);
+          return { s0, s1, s2, m, edit: [d0, d1], dash2 }; })()`, 240000);
         saveText("x3_r2018.dxf", await getBig("window.__x1")); saveB64("x3_r2018.dwg", await getBig("window.__x2"));
         saveB64("x3_sua_r2018.dwg", await getBig("window.__x3")); saveText("x3_sua_r2018.dxf", await getBig("window.__x4"));
         const same = (a, b) => JSON.stringify(Object.entries(a.t).sort()) === JSON.stringify(Object.entries(b.t).sort()) && a.ok === b.ok && b.bad === a.bad && a.groups.length === b.groups.length;   // 1005 trỏ đối tượng đã xoá (nếu có) giữ nguyên số
-        return { ok: same(r.s0, r.s1) && same(r.s0, r.s2) && r.m.every(x => /:rời$/.test(x)) && r.edit[1] !== r.edit[0], detail: JSON.stringify({ t: r.s0.t, ok: [r.s0.ok, r.s1.ok, r.s2.ok], bad: [r.s0.bad, r.s1.bad, r.s2.bad], t1: r.s1.t, t2: r.s2.t, groups: [r.s0.groups, r.s2.groups], m: r.m, edit: r.edit }).slice(0, 600) };
+        return { ok: same(r.s0, r.s1) && same(r.s0, r.s2) && r.m.every(x => /:rời$/.test(x)) && r.edit[1] !== r.edit[0] && r.dash2 === 0, detail: JSON.stringify({ dash2: r.dash2, t: r.s0.t, ok: [r.s0.ok, r.s1.ok, r.s2.ok], bad: [r.s0.bad, r.s1.bad, r.s2.bad], t1: r.s1.t, t2: r.s2.t, groups: [r.s0.groups, r.s2.groups], m: r.m, edit: r.edit }).slice(0, 600) };
+    });
+    // ---------- T1c (vòng 170): chế độ khối (DVDCHEDO Khoi, gói v2): số hiệu + DESC của tag (chữ trong khối DVDR_…) = gói v2 / hình CAD của lõi, DESC hiện Ø
+    await step("X3", "T1c chế độ khối: D / C / M mới → khối DVDR_…: chữ số hiệu + DESC của tag = gói v2 (hình CAD của lõi), không có \"-\" thừa, %%c hiện Ø", async () => {
+        const r = await ev(`(async () => { const B = __dvdrebarBridge, out = {}; localStorage.setItem('dvdrebar:mode', 'block');
+          try { for (const [cmd, at] of [['DVDVEDAM', '0,60000'], ['DVDVECOT', '40000,60000'], ['DVDVEMONGCOC', '80000,60000']]) { await __e.fresh(); const n0 = B.db.members.length; const r0 = await __x.draw(cmd, at); const m = B.db.members[B.db.members.length - 1];
+              if (B.db.members.length === n0 || m.loose) { out[cmd] = { err: r0 + ' · ' + (m && m.loose ? 'rời' : 'không có cấu kiện') }; continue; }
+              const blk = modelEntities.filter(e => e.bm && e.bm.name === m.block && e.type === 'TEXT' && String(e.text || '').trim()).map(e => String(e.text));
+              const r2 = await B.call('render', { kind: m.kind, xml: m.xml, v: 2 }); const exp = []; for (const t of r2.packet.ents.filter(e => e.type === 'INSERT' && e.attrs)) for (const a of t.attrs) if (a.text && (a.tag === 'MARK' || a.tag === 'DESC')) exp.push(String(a.text));
+              const cnt = L => { const o = {}; for (const v of L) o[v] = (o[v] || 0) + 1; return o; }, cb = cnt(blk), ce = cnt(exp);
+              out[cmd] = { name: m.name, texts: blk.length, exp: exp.length, miss: Object.keys(ce).filter(k => (cb[k] || 0) < ce[k]).slice(0, 6), dashExp: ce['-'] || 0, dashBlk: cb['-'] || 0, disp: blk.filter(s => /%%c/i.test(s)).length > 0 && blk.filter(s => /%%c/i.test(s)).every(s => /Ø/.test(dispText(s)) && !/%%/.test(dispText(s))) }; } }
+          finally { localStorage.removeItem('dvdrebar:mode'); }
+          return out; })()`, 600000);
+        const ok = ["DVDVEDAM", "DVDVECOT", "DVDVEMONGCOC"].every(c => r[c] && !r[c].err && r[c].exp > 0 && !r[c].miss.length && r[c].dashExp === 0 && r[c].disp);
+        return { ok, detail: JSON.stringify(r) };
     });
 }

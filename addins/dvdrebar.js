@@ -708,8 +708,22 @@ const itemOf = (e, extra) => Object.assign({ handle: ensureH(e), xdata: rx(e), g
 // mọi đối tượng thép (một mục cho mỗi khối chèn / kích thước) đang có trên bản vẽ
 function rebarObjs(){ const seen = new Set(), out = []; for(const e of ME()){ if(!e) continue; const k = e.grp || e; if(seen.has(k)) continue; if(!isRebarObj(e)) continue; seen.add(k); out.push(e); } return out; }
 
+/* ---- số hiệu trên tag (vòng 170): lõi web (render v: 3) đánh số hiệu thanh SAU khi tag đã lấy chữ → thuộc tính MARK của mọi tag còn "-" dù XDATA MARK của thanh
+   đã có số (hình xem trước của lõi thì có số). Như TagService của bản AutoCAD: chữ MARK của tag = số hiệu của thanh tag trỏ tới (XDATA REBAR 1005 → MARK). Chỉ điền chỗ
+   đang là "-" / rỗng — tag có số thật (hoặc chữ cố định) giữ nguyên. markOfH(h): số hiệu của thanh đã có trên bản vẽ (kết quả copyBars / editBar trỏ thanh cũ). */
+const tagKv = x => kvOf(xdList(x));
+function marksOf(ents){ const m = new Map(); for(const e of ents || []){ if(!e || !e.handle || !e.xdata) continue; const k = tagKv(e.xdata); if(String(k.TYPE || '').toUpperCase() === 'REBAR' && k.MARK != null && String(k.MARK) !== '') m.set(String(e.handle).toUpperCase(), String(k.MARK)); } return m; }
+function fillTagMarks(ents, markOfH){
+  const local = marksOf(ents); let n = 0;
+  for(const e of ents || []){ if(!e || !Array.isArray(e.attrs) || !e.xdata) continue; const k = tagKv(e.xdata); if(String(k.TYPE || '').toUpperCase() !== 'TAG') continue;
+    const a = e.attrs.find(t => t && String(t.tag).toUpperCase() === 'MARK'); if(!a || !(a.text == null || a.text === '' || a.text === '-')) continue;
+    const h = String(k.REBAR || '').toUpperCase(), m = local.get(h) || (h && markOfH ? markOfH(h) : null); if(m){ a.text = m; n++; } }
+  return n; }
+const markOnDrawing = h => { const o = byH(h); if(!o) return null; const k = rkv(o); return String(k.TYPE || '').toUpperCase() === 'REBAR' && k.MARK != null && String(k.MARK) !== '' ? String(k.MARK) : null; };
+
 /* ---- gói v3 → đối tượng DVDCAD: buildV2 từng thực thể + handle + XDATA DVDRebar; nhóm cấu kiện (GROUP) */
 function buildV3(d, dx, dy, hm){
+  fillTagMarks(d.ents, markOnDrawing);
   hm = hm || new Map(); for(const e of d.ents) if(e && e.handle){ const k = String(e.handle).toUpperCase(); if(!hm.has(k)) hm.set(k, nextHandle()); }
   const byLh = new Map(), out = [];
   buildV2(d, dx, dy, { flat: false, onEnt: (e, parts) => { if(!parts.length) return; out.push(...parts);
@@ -764,7 +778,10 @@ function applyRes(res, label, into){
   const add = [], del = [], rep = [], hm = new Map();
   if(Array.isArray(res.add) && res.add.length){ const d = { v: 3, standards: res.standards || {}, ents: res.add }; ensureLayers(d); add.push(...buildV3(d, 0, 0, hm).ents); }
   const done = new Set();
+  const addMarks = Array.isArray(res.add) ? marksOf(res.add) : new Map();
   for(const m of res.modify || []){ const o = m && byH(m.handle); if(!o || done.has(o.grp || o)) continue; done.add(o.grp || o);
+    if(m.geom && Array.isArray(m.geom.attrs)){ const k = m.xdata != null ? tagKv(m.xdata) : rkv(o);   // tag sửa theo lõi: MARK "-" → số hiệu của thanh
+      if(String(k.TYPE || 'TAG').toUpperCase() === 'TAG') fillTagMarks([{ attrs: m.geom.attrs, xdata: [[1000, 'TYPE'], [1000, 'TAG'], [1000, 'REBAR'], [1005, k.REBAR]] }], h => addMarks.get(h) || markOnDrawing(h)); }
     let pairs = m.geom ? geomTo(o, m.geom) : null; if(!pairs) pairs = partsOf(o).map(p => { const w = jclone(p); delete w.userAdded; return [p, w]; });
     if(m.xdata != null){ const L = xdList(m.xdata); for(const [, w] of pairs){ const k = w.grp ? 'bxd' : 'xd'; const rest = (w[k] || []).filter(x => String(x[0]).toUpperCase() !== RAPP.toUpperCase()); w[k] = L && L.length ? rest.concat([[RAPP, L.map(x => x.slice())]]) : rest; if(!w[k].length) delete w[k]; } }
     rep.push(...pairs); out.mod++; }
@@ -1262,17 +1279,75 @@ DVDCAD.addCommand('DVDTHONGTINTHEP', 'DVD Rebar: thông tin thanh thép (Φ, s�
 DVDCAD.addCommand('DVDCHEPTHEP', 'DVD Rebar: chép thép bằng COPY với cách tính bản chép (hình thể hiện / thống kê thêm)', C => cmdCopyBars(C));
 DVDCAD.addCommand('DVDCHEDO', 'DVD Rebar: cách chèn cấu kiện mới — thực thể rời như AutoCAD (mặc định) hay một khối', C => cmdMode(C));
 DVDCAD.addCommand('DVDNAPBANVE', 'DVD Rebar: nạp cấu kiện từ bản vẽ do DVD Rebar bản AutoCAD tạo (liên kết hình gốc; DVDSUA để vẽ lại)', C => cmdImport(C), { aliases: ['DVDNAP'] });
+// vòng 170: lệnh vẽ theo từng loại lõi web vẽ được (tên như bản AutoCAD); lõi không có loại đó thì lệnh báo rõ (drawNew)
+DVDCAD.addCommand('DVDLOMOVACH', 'DVD Rebar: vẽ vách lỗ mở', C => drawNew(C, 'wall'));
+DVDCAD.addCommand('DVDVACHLOI', 'DVD Rebar: vẽ vách lõi (thang máy / thang bộ)', C => drawNew(C, 'core_wall'));
+DVDCAD.addCommand('DVDMONGDON', 'DVD Rebar: vẽ móng đơn', C => drawNew(C, 'isolated_footing'));
+DVDCAD.addCommand('DVDMONGBANG', 'DVD Rebar: vẽ móng băng', C => drawNew(C, 'strip_footing'));
+DVDCAD.addCommand('DVDCAUTHANG', 'DVD Rebar: vẽ thép cầu thang', C => drawNew(C, 'stair'));
+DVDCAD.addCommand('DVDCAIDAT', 'DVD Rebar: cài đặt của add-in — địa chỉ trang DVD Rebar web, cách chèn cấu kiện, cách tính thép chép', () => settings());
+DVDCAD.addCommand('DVDTAIKHOAN', 'DVD Rebar: tài khoản, bản quyền, trạng thái lõi DVD Rebar web', C => cmdStatus(C));
+DVDCAD.addCommand('DVDHUONGDAN', 'DVD Rebar: hướng dẫn — các lệnh của add-in DVD Rebar trong DVDCAD', () => helpDlg());
+DVDCAD.addCommand('DVDCHUACOWEB', 'DVD Rebar: các nút của ribbon DVD Rebar bản AutoCAD chưa có ở bản web', () => notYetDlg());
 
-/* ======================================================================= ribbon: thẻ "DVD Rebar" */
+/* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
+   Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo
+   ngôn ngữ giao diện DVDCAD. Thẻ đứng ngay sau Trang chủ; lệnh không lặp ở Add-ins › Lệnh add-in (DVDCAD.ribbonTab). */
+const RB = {
+  big: (cmd, vi, en, icon, menu, o) => Object.assign({ t: 'big', cmd, vi, en, icon }, menu ? { menu } : {}, o || {}),
+  sm: (cmd, vi, en, icon, menu) => Object.assign({ t: 'sm', cmd, vi, en, icon }, menu ? { menu } : {}),
+  col: (...items) => ({ t: 'col', items }),
+  m: (cmd, vi, en, icon) => [cmd, en, vi, icon]
+};
+function ribbonDef(){
+  const { big, sm, col, m } = RB;
+  return { en: 'DVD Rebar', vi: 'DVD Rebar', panels: [
+    { id: 'dvdr-project', vi: 'Dự Án', en: 'Project', items: [
+      big('DVDREBAR', 'Studio', 'Studio', 'PROPERTIES', [m('DVDREBAR', 'DVD Rebar Studio (bảng web, đăng nhập)', 'DVD Rebar Studio (web panel, sign in)', 'PROPERTIES'), m('DVDQUANLY', 'Trung tâm cấu kiện', 'Member center', 'LIST'), null,
+        m('DVDVE', 'Vẽ cấu kiện (chọn loại)', 'Draw member (pick type)', 'ADDINCMD'), m('DVDCHEN', 'Chèn lại hình nhận lần cuối', 'Insert last received drawing', 'INSERT')]),
+      big('DVDNAPBANVE', 'Lấy Dữ\nLiệu', 'Get\nData', 'IMPORT', [m('DVDNAPBANVE', 'Nạp bản vẽ DVD Rebar AutoCAD', 'Import DVD Rebar AutoCAD drawing', 'IMPORT')])] },
+    { id: 'dvdr-members', vi: 'Cấu Kiện', en: 'Members', items: [
+      big('DVDVEDAM', 'Dầm', 'Beam', 'RECTANG', [m('DVDVEDAM', 'Vẽ dầm', 'Draw beam', 'RECTANG'), null, m('DVDQUANLY', 'Quản lý cấu kiện', 'Member manager', 'LIST')]),
+      col(sm('DVDVEDAM', 'Vẽ Dầm', 'Draw Beam', 'RECTANG')),
+      big('DVDVECOT', 'Cột /\nVách', 'Column /\nWall', 'BOX', [m('DVDVECOT', 'Vẽ thép cột', 'Draw column rebar', 'BOX'), null, m('DVDLOMOVACH', 'Lỗ mở vách', 'Wall openings', 'REGION'), m('DVDVACHLOI', 'Vách lõi', 'Core wall', 'BOUNDARY')]),
+      col(sm('DVDVECOT', 'Vẽ Thép Cột', 'Column Rebar', 'BOX'), sm('DVDLOMOVACH', 'Lỗ Mở Vách', 'Wall Openings', 'REGION')),
+      big('DVDVEMONGCOC', 'Móng', 'Footing', 'HATCH', [m('DVDVEMONGCOC', 'Vẽ móng cọc', 'Draw pile cap', 'HATCH'), m('DVDMONGDON', 'Móng đơn', 'Isolated footing', 'RECTANG'), m('DVDMONGBANG', 'Móng băng', 'Strip footing', 'PLINE')]),
+      col(sm('DVDVEMONGCOC', 'Móng Cọc', 'Pile Cap', 'HATCH'), sm('DVDMONGDON', 'Móng Đơn', 'Isolated', 'RECTANG'), sm('DVDMONGBANG', 'Móng Băng', 'Strip', 'PLINE')),
+      big('DVDCAUTHANG', 'Cầu\nThang', 'Stair', 'ARRAYRECT', [m('DVDCAUTHANG', 'Vẽ thép cầu thang', 'Draw stair rebar', 'ARRAYRECT')])] },
+    { id: 'dvdr-rebar', vi: 'Thép', en: 'Rebar', items: [
+      col(sm('DVDSUATHANH', 'Sửa Thép', 'Edit Rebar', 'STRETCH'), sm('DVDTHONGTINTHEP', 'Thông Tin Thép', 'Rebar Info', 'ID'), sm('DVDCHEPTHEP', 'Chép Thép', 'Copy Rebar', 'COPY'))] },
+    { id: 'dvdr-publish', vi: 'Xuất Bản', en: 'Publish', items: [
+      big('DVDTHONGKE', 'Thống\nKê', 'Rebar\nSchedule', 'TABLE', [m('DVDTHONGKE', 'Thống kê thép', 'Rebar schedule', 'TABLE')]),
+      big('DVDSUA', 'Vẽ Shop\nHàng Loạt', 'Shop\nDrawings', 'PUBLISH', [m('DVDSUA', 'Vẽ lại tại chỗ', 'Redraw in place', 'REFEDIT'), m('DVDCHENCAD', 'Chèn rời cấu kiện đã lưu', 'Insert stored member (loose)', 'EXPLODE')])] },
+    { id: 'dvdr-system', vi: 'Hệ Thống', en: 'System', items: [
+      big('DVDCAIDAT', 'Cài\nĐặt', 'Settings', 'SETTINGS', [m('DVDCAIDAT', 'Cài đặt', 'Settings', 'SETTINGS'), m('DVDCHEDO', 'Cách chèn cấu kiện', 'Member insert mode', 'BLOCK'), null, m('DVDTAIKHOAN', 'Tài khoản', 'Account', 'ABOUT')]),
+      big('DVDHUONGDAN', 'Trợ\nGiúp', 'Help', 'HELP', [m('DVDHUONGDAN', 'Hướng dẫn', 'Guide', 'HELP'), m('DVDCHUACOWEB', 'Chưa có trên bản web', 'Not yet on the web version', 'ABOUT')])] } ] };
+}
+// nút của ribbon bản AutoCAD chưa có ở bản web (tên theo ribbon AutoCAD)
+const NOT_YET = [
+  ['Dự Án', 'Trung tâm cấu kiện (bảng neo), Tầng dự án, Lưới trục, Mặt bằng kết cấu, Mẫu cấu kiện; Quét mặt bằng, Lấy dữ liệu dầm / cột / móng, Nhập ETABS / IFC, Vị trí 3D'],
+  ['Cấu Kiện', 'Lanh tô, Mặt cắt, Chép dầm, Dầm cong, Thép dầm trên mặt bằng; Quản lý cột / vách, Rải thép đai, Vách vát, Thép chờ vách, Tường vây; Sàn (mọi lệnh), Gia cường; Móng bè, Lồng thép cọc, Bố trí / tọa độ cọc, Giằng móng, Thép lưới móng, Thép chờ cột; Thang xoắn / công xôn / rẻ quạt / limon; Cấu kiện bất kỳ, Cấu kiện đặc biệt, Bể'],
+  ['Thép', 'Vẽ thép theo hình dạng, Thanh thép vẽ tự do, Neo thép, Chuyển thép CAD; Dời thép, Gán cấu kiện; Tag, Rải thép, Nhóm thép; Cập nhật (tất cả, rải + tag, số hiệu, link thống kê)'],
+  ['Cắt Nối', 'Cắt thép, Cắt tự động, Mạch ngừng, Vùng cắt, Chia theo cây, Nối thép, Gộp đoạn'],
+  ['Xuất Bản', 'Thống kê theo cấu kiện, Bê tông / cốp pha, Tổng hợp thép, QS, Bảng cấu kiện, So sánh / sửa / chuyển bảng, BVBS; Vẽ cấu kiện chưa vẽ, Đồng bộ bản vẽ; Dàn trang, Xuất Layout, Ghi chú, Danh mục, Đánh số tờ, Sửa đổi, Mã QR, Mặt bằng định vị; Xuất PDF / Excel, Phối thép'],
+  ['Kiểm Tra · AI', 'Kiểm tra bản vẽ, Va chạm thép, Tìm thép, Lọc, Dọn dữ liệu; Mô hình 3D, Sửa thép trên 3D, Xuất ETABS / IFC; Trợ lý AI, MCP'],
+  ['Tìm Lệnh · Hệ Thống', 'Tìm lệnh, Lệnh gần đây; Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Thư viện thép, Mẫu Excel, Template, Lớp; Có gì mới, Bản mới, Dự án mẫu']];
+function notYetDlg(){
+  DVDCAD.dialog({ title: 'DVD Rebar — chưa có trên bản web', noCancel: true, ok: () => {},
+    html: '<div translate="no" style="max-width:640px"><p style="margin:0 0 8px">Thẻ <b>DVD Rebar</b> bố trí như ribbon của DVD Rebar bản AutoCAD; các nút dưới đây chưa có ở bản web nên không đặt trên thẻ:</p>'
+      + NOT_YET.map(([p, t]) => '<div style="margin:0 0 6px"><b>' + esc(p) + '</b> — ' + esc(t) + '</div>').join('') + '</div>' });
+}
+function helpDlg(){
+  const mine = DVDCmd.commands.filter(c => c.k.some(k => /^DVD/.test(k)) && String(c.addin || '').toLowerCase().includes('dvdrebar'));
+  DVDCAD.dialog({ title: 'DVD Rebar — hướng dẫn', noCancel: true, ok: () => {}, wide: true,
+    html: '<div translate="no"><p style="margin:0 0 8px">Lệnh của add-in DVD Rebar (gõ ở dòng lệnh hoặc bấm trên thẻ ribbon <b>DVD Rebar</b>). Tài liệu: <code>addins/dvdrebar.md</code> · dvdpm.net/dvdrebar/</p><table style="border-collapse:collapse;width:100%">'
+      + mine.map(c => '<tr><td style="padding:2px 8px 2px 0;vertical-align:top;white-space:nowrap"><b>' + esc(c.k[0]) + '</b>' + (c.k.length > 1 ? ' <span style="color:#9aa4b2">(' + esc(c.k.slice(1).join(', ')) + ')</span>' : '') + '</td><td style="padding:2px 0">' + esc(String(c.d || '').replace(/ — [^—]*$/, '')) + '</td></tr>').join('') + '</table></div>' });
+}
 function ribbon(){
-  try{ const R = A.ribbon; if(!R || !R.RIB) return;
-    const big = (cmd, vi, en) => ({ t: 'big', cmd, en, vi, icon: 'ADDINCMD' }), sm = (cmd, vi, en) => ({ t: 'sm', cmd, en, vi, icon: 'ADDINCMD' });
-    R.RIB.dvdrebar = { en: 'DVD Rebar', vi: 'DVD Rebar', panels: [
-      { id: 'dvdr-draw', en: 'Draw', vi: 'Vẽ thép', items: [big('DVDVEDAM', 'Dầm', 'Beam'), big('DVDVECOT', 'Cột', 'Column'), big('DVDVEMONGCOC', 'Móng\ncọc', 'Pile\ncap'), { t: 'col', items: [sm('DVDVE', 'Loại khác…', 'Other…')] }] },
-      { id: 'dvdr-edit', en: 'Edit', vi: 'Sửa', items: [big('DVDSUA', 'Sửa\ncấu kiện', 'Edit\nmember'), big('DVDSUATHANH', 'Sửa\nthanh', 'Edit\nbar'), big('DVDQUANLY', 'Quản lý', 'Manager'), big('DVDNAPBANVE', 'Nạp\nbản vẽ', 'Import\ndrawing'),
-        { t: 'col', items: [sm('DVDTHONGTINTHEP', 'Thông tin thép', 'Bar info'), sm('DVDCHEPTHEP', 'Chép thép…', 'Copy bars…'), sm('DVDCHEDO', 'Cách chèn…', 'Insert mode…')] }] },
-      { id: 'dvdr-sched', en: 'Schedule', vi: 'Thống kê', items: [big('DVDTHONGKE', 'Thống kê\nthép', 'Rebar\nschedule')] },
-      { id: 'dvdr-web', en: 'Web', vi: 'Bản web', items: [big('DVDREBAR', 'Bảng\nDVD Rebar', 'DVD Rebar\npanel'), { t: 'col', items: [sm('DVDCHEN', 'Chèn lại', 'Insert again')] }] } ] };
+  try{
+    if(typeof DVDCAD.ribbonTab === 'function'){ DVDCAD.ribbonTab('dvdrebar', ribbonDef(), { after: 'home' }); return; }
+    const R = A.ribbon; if(!R || !R.RIB) return;   // DVDCAD cũ (chưa có ribbonTab): thêm thẻ cuối, lệnh vẫn lặp ở Add-ins
+    R.RIB.dvdrebar = ribbonDef();
     for(const w of Object.values(R.WS || {})) if(w && Array.isArray(w.tabs) && !w.tabs.includes('dvdrebar')) w.tabs.push('dvdrebar');
     R.render();
   }catch(err){ console.warn('dvdrebar ribbon', err); }

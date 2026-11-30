@@ -143,7 +143,7 @@
         case 'POINT': g.fillRect(X(e.x) - 1.5, Y(e.y) - 1.5, 3, 3); break;
         case 'SOLID': { const p = e.pts || []; const q = p.length === 4 && !e.face ? [p[0], p[1], p[3], p[2]] : p; q.forEach((v, i) => i ? g.lineTo(X(v.x), Y(v.y)) : g.moveTo(X(v.x), Y(v.y))); g.closePath(); g.fill(); break; }
         case 'HATCH': { for(const lp of e.loops || []){ lp.forEach((v, i) => i ? g.lineTo(X(v.x), Y(v.y)) : g.moveTo(X(v.x), Y(v.y))); g.closePath(); } if(e.solid || e.pat === 'SOLID'){ g.fill('evenodd'); } else { g.globalAlpha = 0.25; g.fill('evenodd'); g.globalAlpha = 1; g.stroke(); } break; }
-        case 'TEXT': { const h = (e.h || 2.5) * k; if(h < 2) break; g.save(); g.translate(X(e.x), Y(e.y)); g.rotate(-(e.rot || 0) * Math.PI / 180); g.font = h + 'px Arial'; g.textBaseline = 'alphabetic'; String(e.text || '').split('\n').forEach((l, i) => g.fillText(l, 0, i * h * 1.6)); g.restore(); break; }
+        case 'TEXT': { const h = (e.h || 2.5) * k; if(h < 2) break; g.save(); g.translate(X(e.x), Y(e.y)); g.rotate(-(e.rot || 0) * Math.PI / 180); g.font = h + 'px Arial'; g.textBaseline = 'alphabetic'; (window.dispText ? dispText(e.text) : String(e.text || '')).split('\n').forEach((l, i) => g.fillText(l, 0, i * h * 1.6)); g.restore(); break; }
         case 'IMAGE': { const im = window.DVDImg ? DVDImg.get(e.img) : null; if(im && im.complete){ g.save(); g.translate(X(e.x), Y(e.y)); g.rotate(-(e.rot || 0) * Math.PI / 180); g.drawImage(im, 0, -e.h * k, e.w * k, e.h * k); g.restore(); } break; }
       } }
     return { canvas: cv, w: W0, h: H0 }; }

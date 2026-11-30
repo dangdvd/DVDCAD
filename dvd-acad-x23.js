@@ -256,12 +256,23 @@
     0x309: (c, t) => [[[c - 0.9, t + 1.9], [c - 0.3, t + 2.4], [c + 0.6, t + 2.2], [c + 0.8, t + 1.6], [c + 0.1, t + 1.2], [c + 0.1, t + 0.6]]],   // hỏi
     0x323: (c, t, b) => { const y = b - 1.6, r = 0.4, L = []; for(let k = 0; k <= 8; k++){ const a = k * Math.PI / 4; L.push([c + r * Math.cos(a), y + r * Math.sin(a)]); } return [L]; },   // nặng
   };
+  // ký hiệu của mã %% khi phông LFF thiếu glyph: Ø ↔ ⌀ / ∅, ± — không có thì ghép từ glyph có sẵn (O + gạch chéo; + và gạch dưới; ° = vòng tròn nhỏ)
+  const SYM_ALT = { 0xD8: [0x2300, 0x2205, 0xF8], 0x2300: [0xD8, 0x2205], 0x2205: [0x2300, 0xD8], 0xB1: [], 0xB0: [0x2DA] };
+  function symSynth(F, cp, base){
+    const box = g => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for(const L of g.lines) for(const p of L){ x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } return { x0, x1, y0, y1 }; };
+    const ring = (cx, cy, r) => { const L = []; for(let k = 0; k <= 24; k++){ const a = k * Math.PI / 12; L.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return L; };
+    if(cp === 0xD8 || cp === 0x2300 || cp === 0x2205){ let g = base(F.G.get(0x4F)); if(!g) g = { lines: [ring(3, 4.5, 4.5)], w: 7.5 }; const b = box(g); const dx = (b.x1 - b.x0) * 0.12, dy = (b.y1 - b.y0) * 0.12;
+      g.lines.push([[b.x0 - dx, b.y0 - dy], [b.x1 + dx, b.y1 + dy]]); return g; }
+    if(cp === 0xB1){ const g = base(F.G.get(0x2B)); if(!g) return null; const b = box(g); g.lines.push([[b.x0, b.y0 - 1.5], [b.x1, b.y0 - 1.5]]); return g; }
+    if(cp === 0xB0) return { lines: [ring(1.5, 7.5, 1.5)], w: 3 };
+    return null; }
   function lffGlyph(F, ch){
     const G = F.cache || (F.cache = new Map()); if(G.has(ch)) return G.get(ch);
     const base = g => { if(!g || !g.lines.length) return null; let mx = -Infinity; for(const L of g.lines) for(const p of L) if(p[0] > mx) mx = p[0]; return { lines: g.lines.map(L => L.map(p => [p[0], p[1]])), w: mx }; };
     let r = null, cp = ch.codePointAt(0);
     if(ch === ' ') r = { lines: [], w: F.ws - 1.2 };
     else { let g = base(F.G.get(cp));
+      if(!g && SYM_ALT[cp]){ for(const a of SYM_ALT[cp]){ g = base(F.G.get(a)); if(g) break; } if(!g) g = symSynth(F, cp, base); }   // Ø ° ± (%%c %%d %%p) phông thiếu: ký hiệu tương đương, không có thì ghép nét
       if(!g){ const d = ch.normalize('NFD'), b0 = d.codePointAt(0), marks = [...d].slice(1).map(m => m.codePointAt(0)); let horn = false, bar = false;
         if(cp === 0x111 || cp === 0x110){ g = base(F.G.get(cp === 0x111 ? 0x64 : 0x44)); bar = true; }
         else { const bs = String.fromCodePoint(b0); let src = bs; for(const m of marks.slice()){ const cand = (bs + String.fromCodePoint(m)).normalize('NFC'); if([...cand].length === 1 && F.G.get(cand.codePointAt(0)) && src === bs){ src = cand; marks.splice(marks.indexOf(m), 1); } }   // dùng chữ có sẵn dấu (â, ê, ô, ă) nếu phông có
@@ -284,7 +295,7 @@
     return { lines, miss, w: x }; }
   const lineCache = new Map();
   function layoutOf(e, fs){ const key = fs.main.file + '|' + (fs.big ? fs.big.file : '') + '|' + e.text; let L = lineCache.get(key); if(L) return L; if(lineCache.size > 4000) lineCache.clear();
-    L = String(e.text || '').split('\n').map(t => layoutLine(fs, t)); lineCache.set(key, L); return L; }
+    L = (window.dispText ? dispText(e.text) : String(e.text || '')).split('\n').map(t => layoutLine(fs, t)); lineCache.set(key, L); return L; }   // %%c / %%d / %%p → Ø ° ± khi hiển thị
   // độ dời gốc theo canh lề (đơn vị = cỡ chữ; y hướng lên)
   function place(e, fs, L){ const n = L.length, lh = 5 / 3, dsc = (fs.main.below || 0) / fs.main.above, va = e.va || 'alphabetic', ha = e.ha || 'left';
     const base = va === 'top' ? -1 : va === 'middle' ? (n > 1 ? -0.5 : -0.5) : va === 'bottom' ? dsc : 0;   // đường chân chữ dòng đầu

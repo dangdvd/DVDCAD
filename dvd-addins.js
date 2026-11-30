@@ -65,9 +65,17 @@
       const key = String(name).toUpperCase().trim(); if(!/^[A-Z0-9_\-]{1,32}$/.test(key)) throw new Error('Tên lệnh không hợp lệ: ' + name);
       const keys = [key].concat((opt && opt.aliases) || []).map(s => String(s).toUpperCase());
       DVDCmd.register(keys, (description || 'Lệnh add-in') + (curAddin ? ' — ' + curAddin : ''), () => A.run(key, async () => { await fn(API); }), { engine: true });
-      const c = DVDCmd.commands.find(c => c.k.includes(key)); if(c){ c.addin = curAddin || 'JS'; if(opt && opt.icon) c.icon = opt.icon; }
+      const c = DVDCmd.commands.find(c => c.k.includes(key)); if(c){ c.addin = curAddin || 'JS'; if(opt && opt.icon) c.icon = opt.icon; if(opt && opt.ribbon === false) c.noRibbon = true; else delete c.noRibbon; }
       refreshRibbon(); return key;
     },
+    /** v6r: thẻ ribbon riêng của add-in { en, vi, panels } (khuôn như thẻ có sẵn: nút big / sm / ic, col, menu ▾ [[lệnh, en, vi] | null = vạch ngăn]).
+        opt.after = thẻ đứng trước (mặc định 'home' — thẻ 3D: 'home3d'), opt.before. Lệnh của add-in này không lặp ở Add-ins › Lệnh add-in. */
+    ribbonTab(key, def, opt){
+      key = String(key || '').trim(); if(!/^[a-z0-9_\-]{1,40}$/i.test(key)) throw new Error('Tên thẻ ribbon không hợp lệ: ' + key);
+      if(!def || !Array.isArray(def.panels)) throw new Error('Thẻ ribbon cần { en, vi, panels: [...] }');
+      ownTabs.set(key, { addin: curAddin || 'JS', opt: opt || {} }); TABDEF.set(key, def); placeTab(key); refreshRibbon(); return key;
+    },
+    removeRibbonTab(key){ const R = A.ribbon; ownTabs.delete(key); TABDEF.delete(key); if(R && R.RIB){ delete R.RIB[key]; for(const w of Object.values(R.WS || {})) if(w && Array.isArray(w.tabs)){ const i = w.tabs.indexOf(key); if(i >= 0) w.tabs.splice(i, 1); } } refreshRibbon(); },
     getPoint: async (msg, o) => { const r = await A.getPoint(msg || 'Chỉ định điểm', o && o.base ? { base: P(o.base) } : {}); return r.pt ? P(r.pt) : null; },
     getDistance: async (msg, o) => { const r = await A.getDist(msg || 'Khoảng cách', Object.assign({}, o && o.base ? { base: P(o.base) } : {}, o && o.default != null ? { def: o.default } : {})); return r.num != null ? +r.num : null; },
     getNumber: async (msg, def) => { const r = await A.getNum(msg || 'Nhập số', def != null ? { def } : {}); return r.num != null ? +r.num : (def != null && r.none ? def : null); },
@@ -101,15 +109,29 @@
   window.DVDCAD = API;
 
   /* ---------------- ribbon: thẻ Add-ins ---------------- */
+  // thẻ riêng của add-in (ribbonTab): đặt sau thẻ opt.after (mặc định Trang chủ) trong mọi không gian làm việc; lệnh của add-in có thẻ riêng / addCommand({ ribbon: false }) không vào "Lệnh add-in"
+  const ownTabs = new Map(), TABDEF = new Map();
+  const HOME_OF = { draft: 'home', m3d: 'home3d' };
+  function placeTab(key){
+    const R = A.ribbon; if(!R || !R.RIB || !TABDEF.has(key)) return; R.RIB[key] = TABDEF.get(key); const o = (ownTabs.get(key) || {}).opt || {};
+    for(const [wk, w] of Object.entries(R.WS || {})){ if(!w || !Array.isArray(w.tabs)) continue; const i0 = w.tabs.indexOf(key); if(i0 >= 0) w.tabs.splice(i0, 1);
+      let at = w.tabs.length;
+      if(o.before && w.tabs.includes(o.before)) at = w.tabs.indexOf(o.before);
+      else { const aft = o.after === 'home' || o.after == null ? (w.tabs.includes('home') ? 'home' : HOME_OF[wk] || w.tabs[0]) : o.after; if(w.tabs.includes(aft)) at = w.tabs.indexOf(aft) + 1; }
+      w.tabs.splice(at, 0, key); } }
+  const ownTabAddins = () => new Set([...ownTabs.values()].map(x => x.addin));
+  A.addinRibbonTabs = () => [...ownTabs.keys()];
   function refreshRibbon(){
     try{
       const R = A.ribbon; if(!R || !R.RIB) return;
-      const cmds = DVDCmd.commands.filter(c => c.addin || c.lisp);
+      for(const k of TABDEF.keys()) if(R.RIB[k] !== TABDEF.get(k)) placeTab(k);
+      const own = ownTabAddins();
+      const cmds = DVDCmd.commands.filter(c => (c.addin || c.lisp) && !c.noRibbon && !(c.addin && own.has(c.addin)));
       const items = cmds.slice(0, 24).map(c => ({ t: 'sm', cmd: c.k[0], en: c.k[0], vi: c.k[0], icon: c.icon || (c.lisp ? 'LISPCMD' : 'ADDINCMD') }));
       const cols = []; for(let k = 0; k < items.length; k += 3) cols.push({ t: 'col', items: items.slice(k, k + 3) });
       R.RIB.addins = { en: 'Add-ins', vi: 'Add-in', panels: [
         { id: 'apps', en: 'Applications', vi: 'Ứng dụng', items: [{ t: 'big', cmd: 'APPLOAD', en: 'Load\nApplication', vi: 'Nạp\nứng dụng' }, { t: 'big', cmd: 'VLISP', en: 'Visual\nLISP', vi: 'Bảng\nLISP' }, { t: 'col', items: [{ t: 'sm', cmd: 'SCRIPT', en: 'Run Script', vi: 'Chạy script' }, { t: 'sm', cmd: 'ADDINAPI', en: 'Add-in API', vi: 'Hướng dẫn API' }] }] },
-        { id: 'acmds', en: 'Add-in Commands', vi: 'Lệnh add-in', items: cols.length ? cols : [{ t: 'col', items: [{ t: 'sm', cmd: 'APPLOAD', en: 'No add-ins loaded', vi: 'Chưa nạp add-in', icon: 'ADDINCMD' }] }] }
+        { id: 'acmds', en: 'Add-in Commands', vi: 'Lệnh add-in', items: cols.length ? cols : [{ t: 'col', items: [own.size && DVDCmd.commands.some(c => c.addin) ? { t: 'sm', cmd: 'APPLOAD', en: 'Commands on add-in tabs', vi: 'Lệnh ở thẻ riêng của add-in', icon: 'ADDINCMD' } : { t: 'sm', cmd: 'APPLOAD', en: 'No add-ins loaded', vi: 'Chưa nạp add-in', icon: 'ADDINCMD' }] }] }
       ] };
       for(const w of Object.values(R.WS)) if(!w.tabs.includes('addins')) w.tabs.push('addins');
       R.render();

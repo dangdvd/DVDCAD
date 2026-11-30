@@ -254,6 +254,29 @@ for (const f of ["sample.dxf", "sample.dwg"]) await step("Hồi quy", `${f} → 
     return { ok: r.n0 > 10 && r.same1 && r.same2, detail: JSON.stringify(r) };
 });
 
+// ---------- 10. Mã %% của chữ (v6r): %%c / %%d / %%p / %%% hiện Ø ° ± % như AutoCAD (TEXT, thuộc tính, chữ có định dạng, phông nét LFF thiếu Ø), khung bao theo chữ hiện; chuỗi lưu giữ %%c
+await step("Chữ", "mã %%c / %%d / %%p / %%% hiện Ø ° ± % (TEXT, thuộc tính, chữ có định dạng, phông nét LFF); khung bao theo chữ hiện; lưu DXF / DWG 2018 vẫn ghi %%c", async () => {
+    const r = await ev(`(async () => { await __e.fresh(); const A = DVDAcad;
+      const T = (text, o) => { const e = Object.assign({ type: 'TEXT', x: 0, y: 0, h: 100, text, rot: 0, ha: 'left', va: 'alphabetic' }, o || {}); A.newProps(e); delete e.lt; return e; };
+      const t1 = T('2%%c18 a%%C200 45%%d %%p0.000 50%%%'), t2 = T('%%c8a100', { y: -300, att: 'DESC' }), t3 = T('%%c10a200', { y: -600, rt: [{ t: '%%c10', b: 1 }, { t: 'a200' }], rtx: '%%c10a200' });
+      A.commit({ add: [t1, t2, t3] }, 'e2e chữ %%c'); __e.zoomTo(-200, -800, 3000, 200);
+      const got = []; const P = CanvasRenderingContext2D.prototype, f0 = P.fillText; P.fillText = function(s){ got.push(String(s)); return f0.apply(this, arguments); };
+      try { draw(); } finally { P.fillText = f0; }
+      const disp = dispText(t1.text);
+      await A.lffReady('italicc'); await A.lffReady('romans'); await __e.w(100);
+      const st = (s, ff) => (A.shxStrokes(T(s, { ff })) || []).length;
+      const lff = { ital: st('%%c', 'italic.shx'), italO: st('O', 'italic.shx'), italRaw: st('Ø', 'italic.shx'), romans: st('%%c', 'romans.shx'), deg: st('%%d', 'italic.shx'), pm: st('%%p', 'italic.shx') };
+      const w = e => { const x = textExtent(e); return Math.round(x.xmax - x.xmin); };
+      const ext = { raw: w(T('%%c8a100')), shown: w(T('Ø8a100')) };
+      const dxf = __e.dxf(), u8 = __e.dwg('R2018');
+      // DWG (nén): mở lại với bộ giải mã chữ tạm thời không đổi %% → chuỗi ghi trong tệp
+      const dc0 = window.decodeCAD; let dwgTexts = []; window.decodeCAD = s => String(s == null ? '' : s); try { await __e.openDwg(u8, 'chu.dwg'); dwgTexts = modelEntities.filter(e => e.type === 'TEXT').map(e => e.text); } finally { window.decodeCAD = dc0; }
+      return { disp, drawn: got.filter(s => /Ø|%%/.test(s)), store: [t1.text, t2.text, t3.text], lff, ext,
+        dxfRaw: dxf.includes('2%%c18') && dxf.includes('%%c8a100'), dxfShown: dxf.includes('2Ø18') || dxf.includes('\\\\U+00D8'), dwgTexts, dwgRaw: dwgTexts.some(t => t.includes('2%%c18')) && !dwgTexts.some(t => t.includes('Ø')) }; })()`, 60000);
+    const drawnOk = r.drawn.some(s => s.includes("2Ø18") && s.includes("45°") && s.includes("±0.000") && s.includes("50%") && !s.includes("%%")) && r.drawn.includes("Ø8a100") && r.drawn.includes("Ø10") && !r.drawn.some(s => s.includes("%%"));
+    return { ok: r.disp === "2Ø18 aØ200 45° ±0.000 50%" && drawnOk && r.store[0].includes("%%c") && r.lff.ital > 0 && r.lff.ital === r.lff.italRaw && r.lff.ital === r.lff.italO + 1 && r.lff.romans > 0 && r.lff.deg > 0 && r.lff.pm > 0 && r.ext.raw === r.ext.shown && r.dxfRaw && !r.dxfShown && r.dwgRaw, detail: JSON.stringify(r) };
+});
+
 // ------------------------------------------------------------------ add-in DVD Rebar (X0) — cần lõi + máy chủ bản quyền thử
 const LIC = arg("--lic"), ACCT = arg("--acct"), EMAIL = arg("--email"), KEYS = arg("--keys"), DWG = arg("--dwg");
 async function login(base) {   // đăng nhập bản quyền thử trên trang DVD Rebar ở nguồn base (bộ nhớ trang theo nguồn)
@@ -334,6 +357,30 @@ if (WURL) {
         await ev("(async () => { DVDCmd.run('DVDQUANLY'); return 1; })()");
         const t = await waitFor("(() => { const t = __e.dlgText(); return /DVDQUANLY|cấu kiện trong bản vẽ/.test(t) ? t : null; })()", 30000);
         return { ok: !!t && /D1/.test(t), detail: (t || "").replace(/\s+/g, " ").slice(0, 300) };
+    });
+    // vòng 170: thẻ DVD Rebar như ribbon bản AutoCAD, ngay sau Trang chủ; lệnh không lặp ở Add-ins › Lệnh add-in; mọi nút / mục ▾ trỏ lệnh có thật; nhãn theo ngôn ngữ
+    await step("Add-in", "thẻ ribbon DVD Rebar: panel như bản AutoCAD, ngay sau Trang chủ, mọi nút trỏ lệnh có thật, nhãn Việt / Anh; Add-ins › Lệnh add-in không lặp lệnh DVD Rebar", async () => {
+        const r = await ev(`(async () => { const R = DVDAcad.ribbon, T = R.RIB.dvdrebar; if (!T) return { err: 'không có thẻ dvdrebar' };
+          const flat = []; for (const p of T.panels) for (const it of p.items) for (const x of it.t === 'col' ? it.items : [it]) { flat.push(x.cmd); for (const m of x.menu || []) if (m) flat.push(m[0]); }
+          const has = c => DVDCmd.commands.some(x => x.k.includes(String(c).split('|')[0]));
+          const missing = [...new Set(flat)].filter(c => !has(c));
+          const acm = (R.RIB.addins.panels.find(p => p.id === 'acmds') || { items: [] }).items.flatMap(c => c.items || [c]).map(x => x.cmd);
+          const dup = acm.filter(c => /^DVD/.test(c) && flat.includes(c));
+          const tabs = { draft: R.WS.draft.tabs.slice(0, 3), m3d: R.WS.m3d.tabs.slice(0, 3) };
+          const lang0 = R.lang; R.setLang('vi'); document.querySelector('#acTabs [data-t="dvdrebar"]').click(); await __e.w(200);
+          const vi = { tab: document.querySelector('#acTabs [data-t="dvdrebar"]').textContent, panels: [...document.querySelectorAll('#acRibbon .ac-ptitle')].map(x => x.textContent.trim()), btn: [...document.querySelectorAll('#acRibbon [data-c]')].map(b => b.dataset.c + '=' + b.textContent.replace(/\\s+/g, ' ').trim()) };
+          R.setLang('en'); await __e.w(150); const en = { panels: [...document.querySelectorAll('#acRibbon .ac-ptitle')].map(x => x.textContent.trim()), beam: (document.querySelector('#acRibbon .ac-rbig[data-c="DVDVEDAM"]') || {}).textContent };
+          R.setLang(lang0 || 'vi'); await __e.w(150);
+          // bấm nút thật: Trợ Giúp → DVDHUONGDAN (hộp hướng dẫn liệt kê lệnh), ▾ Studio → danh sách mục
+          document.querySelector('#acTabs [data-t="dvdrebar"]').click(); await __e.w(150);
+          document.querySelector('#acRibbon .ac-rbig[data-c="DVDHUONGDAN"]').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 1, clientY: 1 })); await __e.w(500);
+          const help = __e.dlgText(); for (const o of document.querySelectorAll('.overlay')) o.remove(); DVDAcad.cancel(true);
+          return { missing, dup, acm, tabs, vi, en, help: /DVDVEDAM/.test(help) && /DVDLOMOVACH/.test(help), n: new Set(flat).size }; })()`, 30000);
+        if (r.err) return { ok: false, detail: r.err };
+        const P = ["Dự Án", "Cấu Kiện", "Thép", "Xuất Bản", "Hệ Thống"];
+        const ok = !r.missing.length && !r.dup.length && r.tabs.draft[0] === "home" && r.tabs.draft[1] === "dvdrebar" && r.tabs.m3d[1] === "dvdrebar" && JSON.stringify(r.vi.panels) === JSON.stringify(P)
+            && r.vi.btn.some(b => /^DVDVEDAM=Dầm/.test(b)) && r.vi.btn.some(b => /^DVDVECOT=Cột \/ ?Vách/.test(b)) && /Beam/.test(r.en.beam || "") && r.en.panels.includes("Members") && r.help;
+        return { ok, detail: JSON.stringify({ missing: r.missing, dup: r.dup, acm: r.acm, tabs: r.tabs, panels: r.vi.panels, en: r.en, help: r.help, n: r.n, btn: r.vi.btn.slice(0, 40) }) };
     });
     await step("Add-in", "lưu DXF 2018 + DWG 2018 → mở lại → dữ liệu cấu kiện + khối còn, DVDSUA vẫn nhận", async () => {
         const r = await ev(`(async () => { const P = () => modelEntities.filter(e => e.bm && /^DVDR_/.test(e.bm.name) && !(e.type === 'TEXT' && !String(e.text || '').trim())); const ty = () => { const m = {}; for (const e of P()) { const k = e.bm.name.replace(/_[^_]*$/, '') + ':' + e.type + (e.att ? '@' : ''); m[k] = (m[k] || 0) + 1; } return m; }; const df = (a, b) => { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if ((a[k] || 0) !== (b[k] || 0)) o[k] = [a[k] || 0, b[k] || 0]; return o; };

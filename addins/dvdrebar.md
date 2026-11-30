@@ -4,13 +4,35 @@
 
 ## Cài
 
-APPLOAD › **Add-in mẫu…** (hoặc lệnh `ADDINS`) › *DVD Rebar — chèn hình thép* › **Cài**. Hoặc APPLOAD › Load file… chọn `addins/dvdrebar.js`. Ribbon có thẻ **DVD Rebar** (Vẽ thép / Sửa — có **Nạp bản vẽ** / Thống kê / Bản web).
+APPLOAD › **Add-in mẫu…** (hoặc lệnh `ADDINS`) › *DVD Rebar — chèn hình thép* › **Cài**. Hoặc APPLOAD › Load file… chọn `addins/dvdrebar.js`. Ribbon có thẻ **DVD Rebar** ngay sau Trang chủ, bố trí như ribbon DVD Rebar bản AutoCAD (xem "Thẻ ribbon DVD Rebar" dưới); lệnh của add-in không lặp ở Add-ins › Lệnh add-in.
+
+## Thẻ ribbon DVD Rebar (vòng 170)
+
+Panel, nhãn (tiếng Việt / tiếng Anh theo ngôn ngữ giao diện), thứ tự, nút lớn / nhỏ / danh sách ▾ theo ribbon của DVD Rebar bản AutoCAD; chỉ có nút trỏ lệnh thật của bản web. Nút của bản AutoCAD chưa có ở web: **Trợ Giúp ▾ › Chưa có trên bản web** (`DVDCHUACOWEB`) liệt kê theo panel (Cắt Nối, Kiểm Tra · AI và phần lớn Thép chưa có).
+
+| Panel | Nút (▾ = danh sách) | Lệnh |
+|---|---|---|
+| Dự Án | **Studio ▾**: DVD Rebar Studio (bảng web, đăng nhập) · Trung tâm cấu kiện · Vẽ cấu kiện (chọn loại) · Chèn lại hình nhận lần cuối | `DVDREBAR` · `DVDQUANLY` · `DVDVE` · `DVDCHEN` |
+|  | **Lấy Dữ Liệu ▾**: Nạp bản vẽ DVD Rebar AutoCAD | `DVDNAPBANVE` |
+| Cấu Kiện | **Dầm ▾**: Vẽ dầm · Quản lý cấu kiện; nút nhanh Vẽ Dầm | `DVDVEDAM` · `DVDQUANLY` |
+|  | **Cột / Vách ▾**: Vẽ thép cột · Lỗ mở vách · Vách lõi; nút nhanh Vẽ Thép Cột, Lỗ Mở Vách | `DVDVECOT` · `DVDLOMOVACH` · `DVDVACHLOI` |
+|  | **Móng ▾**: Vẽ móng cọc · Móng đơn · Móng băng; nút nhanh Móng Cọc, Móng Đơn, Móng Băng | `DVDVEMONGCOC` · `DVDMONGDON` · `DVDMONGBANG` |
+|  | **Cầu Thang ▾**: Vẽ thép cầu thang | `DVDCAUTHANG` |
+| Thép | Sửa Thép · Thông Tin Thép · Chép Thép | `DVDSUATHANH` · `DVDTHONGTINTHEP` · `DVDCHEPTHEP` |
+| Xuất Bản | **Thống Kê ▾**: Thống kê thép | `DVDTHONGKE` |
+|  | **Vẽ Shop Hàng Loạt ▾**: Vẽ lại tại chỗ · Chèn rời cấu kiện đã lưu | `DVDSUA` · `DVDCHENCAD` |
+| Hệ Thống | **Cài Đặt ▾**: Cài đặt (địa chỉ trang, cách chèn, thép chép) · Cách chèn cấu kiện · Tài khoản | `DVDCAIDAT` · `DVDCHEDO` · `DVDTAIKHOAN` |
+|  | **Trợ Giúp ▾**: Hướng dẫn · Chưa có trên bản web | `DVDHUONGDAN` · `DVDCHUACOWEB` |
+
+Lệnh vẽ theo loại (`DVDLOMOVACH`, `DVDVACHLOI`, `DVDMONGDON`, `DVDMONGBANG`, `DVDCAUTHANG`; như `DVDVEDAM` / `DVDVECOT` / `DVDVEMONGCOC`) gọi đúng loại của lõi (`wall`, `core_wall`, `isolated_footing`, `strip_footing`, `stair`); lõi không có loại đó thì lệnh báo rõ. Thẻ dựng bằng `DVDCAD.ribbonTab` (ADDIN-API.md › Thẻ ribbon riêng); DVDCAD cũ chưa có API này: thẻ thêm ở cuối như trước.
 
 ## Lệnh
 
 | Lệnh | Việc |
 |---|---|
 | `DVDVEDAM` (`DVDDAM`) · `DVDVECOT` (`DVDCOT`) · `DVDVEMONGCOC` (`DVDMONGCOC`) | Hộp thoại thông số (mặc định của DVD Rebar, tên chưa trùng: D1, C1, M1…) → **Vẽ…** → điểm chèn (kéo thấy hình, điểm chèn = góc trái dưới khung bao) → khối `DVDR_<loại>_<tên>`. Một lần `U` gỡ hết |
+| `DVDLOMOVACH` · `DVDVACHLOI` · `DVDMONGDON` · `DVDMONGBANG` · `DVDCAUTHANG` | (vòng 170) Như trên cho vách lỗ mở, vách lõi, móng đơn, móng băng, cầu thang (tên lệnh như bản AutoCAD) |
+| `DVDCAIDAT` · `DVDTAIKHOAN` · `DVDHUONGDAN` · `DVDCHUACOWEB` | (vòng 170) Cài đặt của add-in (như ⚙ của bảng) · bản quyền + trạng thái lõi · danh sách lệnh · nút ribbon bản AutoCAD chưa có ở web |
 | `DVDVE` | Như trên, hỏi loại: mọi loại lõi DVD Rebar sửa được (dầm, cột, vách lỗ mở, vách lõi, móng cọc, móng đơn, móng băng, cầu thang — danh sách lấy từ lõi, không ghi cứng trong add-in) |
 | `DVDSUA` | Chọn một đối tượng của khối DVD Rebar → hộp thoại với dữ liệu đã lưu → **Vẽ lại**: mọi bản chèn của cấu kiện đó được vẽ lại tại chỗ (giữ điểm chèn, góc xoay, tỉ lệ), một lần `U`. Đổi tên → khối đổi theo tên mới. Chọn **hình AutoCAD gốc** của cấu kiện đã nạp (`DVDNAPBANVE`): xoá các đối tượng của hình gốc, chèn khối `DVDR_…` tại cùng vị trí — một lần `U` trả cả hình gốc lẫn dữ liệu |
 | `DVDNAPBANVE` (`DVDNAP`) | Bản vẽ do **DVD Rebar bản AutoCAD** tạo (DWG / DXF): đọc dữ liệu cấu kiện trong bản vẽ (NOD › `DVDRebar`; bản vẽ trước 03/11/2026: `DVDCAD`) bằng lõi (`importDwg`) → danh sách (loại, tên, nguồn, hình gốc liên kết, đã có trong bản vẽ hay chưa) → **Nạp** vào dữ liệu của bản vẽ. Trùng tên cấu kiện đã có: bỏ qua, trừ khi đánh dấu "thay". Một lần `U` bỏ lần nạp |
@@ -226,3 +248,11 @@ Chưa:  `ARRAY` liên kết (mảng kiểu mới) chưa kiểm — dùng `-ARRAY
 `run.mjs --dvdrebar-root <wwwroot> --lic … --x3 --cad-dir <wwwroot>/cad`: bài add-in cũ 9/9 (gồm `DVDNAPBANVE` 12 cấu kiện / 10 liên kết), **X3 16/16** (T1 D1 / C1 / M1: 1054 / 678 / 636 đối tượng, 114 / 41 / 80 đối tượng thép; T2 Φ + tag, T3 `editBar{path}` chiều dài cắt 14 880 mm, T4 COPY / MIRROR / `-ARRAY` / `DVDCHEPTHEP ThongKe`, T5 ERASE → bản CPYD nhận thay, các bản chi tiết trỏ sang, `U` một bước, OOPS trả lại; `DVDTHONGTINTHEP`; T7 972,93 → 1 030,97 kg; lưu–mở giữ 394 tham chiếu 1005), `/cad/` 2/2 với `_headers` của gói (CSP 0 vi phạm; chỉ máy thử thêm máy chủ bản quyền thử vào `connect-src`).
 AutoCAD 2022: 4 tệp X3 AUDIT 0 lỗi; DVD Rebar bản AutoCAD (`NETLOAD` + `DVDTHONGTINTHEP`, chọn ALL) nhận 91 thanh: 32 thanh thống kê, 59 hình thể hiện, 2 bản chép đã xác nhận thống kê, đúng C1 / D1 / M1 và số hiệu.
 Sửa theo lõi thật: XDATA 1005 trỏ đối tượng không còn (vd tag của thanh gốc đã xoá — lõi không chuyển tag sang bản nhận thay) ghi thành handle rỗng `0` như AutoCAD (trước: AUDIT "XData Handle Unknown"); mọi loại đối tượng thép (DISPLAY, CUTZONE…) gửi lõi làm ngữ cảnh.
+
+## Vòng 170 — ký hiệu Ø, số hiệu tag, thẻ ribbon như AutoCAD (30/11)
+
+- **Ký hiệu `%%c` hiện nguyên văn** (`2%%c18`, `%%c8 a100`): bộ vẽ chữ của DVDCAD vẽ thẳng chuỗi lưu trong đối tượng; chỉ lúc *mở* DXF / DWG mới đổi `%%c` → Ø, nên chữ do add-in tạo (tag, nhãn, kích thước, bảng — lõi ghi `%%c` như AutoCAD) hiện `%%c`. Sửa trong DVDCAD (v6r): đổi `%%c` / `%%d` / `%%p` / `%%%` / `%%nnn` / `%%u` / `%%o` **khi vẽ** (màn hình, in / PDF / SVG / DWFx, xem trước khối, WMFCLIP, khung bao chữ; chữ thường, thuộc tính, chữ có định dạng, phông nét LFF thay SHX — phông thiếu Ø thì ⌀ / ∅ hoặc ghép O + gạch chéo). Chuỗi lưu giữ `%%c`: DXF / DWG ghi `%%c`.
+- **Tag hiện "-" thay số hiệu**: không phải lỗi vẽ thuộc tính của DVDCAD (ATTDEF trong khối không vẽ ở bản chèn; ATTRIB vẽ đúng giá trị của nó — giá trị mặc định của ATTDEF `MARK` là `1`, không phải `-`). Lõi web, `render { v: 3 }`, dựng tag lúc vẽ khi thanh chưa có số (chữ `MARK` = `-`) rồi mới đánh số hiệu vào XDATA `MARK` của thanh — thuộc tính của tag không được cập nhật (gói v2 / hình xem trước dựng từ thực thể CAD đã đánh số nên có số). Add-in điền: `MARK` của tag đang là `-` / rỗng = `MARK` của thanh mà tag trỏ (XDATA `REBAR` 1005), như TagService của bản AutoCAD; cũng áp cho tag do `copyBars` / `editBar` thêm / sửa. Nên sửa tận gốc ở lõi (gói v3 cập nhật chữ tag sau khi đánh số).
+- **Ribbon**: thẻ **DVD Rebar** như ribbon bản AutoCAD (bảng ở đầu tệp), ngay sau Trang chủ; lệnh không còn lặp ở Add-ins › Lệnh add-in (`DVDCAD.ribbonTab`). Lệnh mới `DVDLOMOVACH`, `DVDVACHLOI`, `DVDMONGDON`, `DVDMONGBANG`, `DVDCAUTHANG`, `DVDCAIDAT`, `DVDTAIKHOAN`, `DVDHUONGDAN`, `DVDCHUACOWEB`.
+
+Kiểm (`tools/e2e`, Edge headless): lõi thật (gói web của `rebar.dvdpm.net` bản 169, máy chủ bản quyền thử, tài khoản thử có bản quyền) **44/44** (trước: 38/38) — bài mới: *Chữ* (`%%c %%d %%p %%%` vẽ ra `2Ø18 aØ200 45° ±0.000 50%`, thuộc tính / chữ có định dạng, phông LFF italicc thiếu Ø ghép được nét, khung bao như chữ hiện, DXF + DWG 2018 vẫn `%%c`), *thẻ ribbon* (5 panel, ngay sau Trang chủ ở cả không gian 2D / 3D, 24 lệnh của nút / mục ▾ đều có thật, nhãn Việt / Anh, Lệnh add-in không còn lệnh DVD Rebar, bấm Trợ Giúp mở hướng dẫn), *T1b* D1 / C1 / M1 chèn rời: 62 / 20 / 32 tag đúng số hiệu của thanh, cùng tập số hiệu với gói v2 và hình CAD xem trước của lõi, 0 dấu "-", DESC khớp gói, 53 / 53 / 20 kích thước, *T1c* chế độ khối D / C / M: số hiệu + DESC trong khối = gói v2, lưu–mở DXF / DWG tag vẫn đủ số hiệu. Lõi giả (`--fake-core`, gói mẫu mới của lõi thật — tag `-` như lõi thật) **43/43** (trước: 37/37).

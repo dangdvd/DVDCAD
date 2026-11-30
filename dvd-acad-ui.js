@@ -790,7 +790,7 @@
   let SPL = {}; try{ SPL = JSON.parse(localStorage.getItem('dvd:split') || '{}') || {}; }catch(_){}
   const splitKey = it => it._k || it.cmd;
   function face(it){ if(!it.split || !it.menu) return { cmd: it.cmd, en: it.en, vi: it.vi, icon: it.icon };
-    const c = SPL[splitKey(it)]; const m = c && it.menu.find(x => x[0] === c); if(!m) return { cmd: it.cmd, en: it.en, vi: it.vi, icon: it.icon };
+    const c = SPL[splitKey(it)]; const m = c && it.menu.find(x => x && x[0] === c); if(!m) return { cmd: it.cmd, en: it.en, vi: it.vi, icon: it.icon };
     if(it.keep) return { cmd: m[0], en: it.en, vi: it.vi, icon: null, sub: { en: m[1], vi: m[2] } };
     return { cmd: m[0], en: it.t === 'big' && it.en.includes('\n') ? m[1].replace(' ', '\n') : m[1], vi: m[2], icon: null }; }
   const iconOf = (cmd, icon) => { if(icon) return icon; const k = cmd.replace('|', '_'); return (window.DVDIcons && DVDIcons[k]) || I[k] ? k : cmd.split('|')[0]; };
@@ -874,7 +874,7 @@
   // "Tìm trên ribbon" (nút trong trợ giúp, như Find của AutoCAD): chuyển tới tab chứa lệnh, mở phần mở rộng nếu cần rồi nhấp nháy nút
   A.ribbonFind = function(name, dry){
     name = String(name || '').toUpperCase(); const base = c => String(c || '').split('|')[0];
-    const has = it => !!it && it.t !== 'ctl' && (base(it.cmd) === name || (it.menu || []).some(m => base(m[0]) === name));
+    const has = it => !!it && it.t !== 'ctl' && (base(it.cmd) === name || (it.menu || []).some(m => m && base(m[0]) === name));
     const flat = arr => { const o = []; for(const it of arr || []) if(it.t === 'col') o.push(...it.items); else o.push(it); return o; };
     const order = wsTabs().concat(Object.keys(RIB).filter(k => !wsTabs().includes(k) && !RIB[k].ctx));
     for(const tk of order){ const T = RIB[tk]; if(!T || !T.panels) continue;
@@ -909,7 +909,7 @@
     doCmd(b.dataset.c);
   }
   function openSplit(it, el){ if(!it || !it.menu) return; const r = el.getBoundingClientRect(); const cur = face(it).cmd;
-    menu(r.left, r.bottom + 2, it.menu.map(([c, en, vi]) => ({ t: L({ en, vi }) + (it.split && c === cur ? '' : ''), cur: it.split && c === cur, fn: () => { if(slideEl) closeSlide(); pickSplit(it, c); }, ic: iconOf(c) }))); }
+    menu(r.left, r.bottom + 2, it.menu.map(m => m ? (([c, en, vi]) => ({ t: L({ en, vi }) + (it.split && c === cur ? '' : ''), cur: it.split && c === cur, fn: () => { if(slideEl) closeSlide(); pickSplit(it, c); }, ic: m[3] || iconOf(c) }))(m) : { sep: 1 })); }   // null = vạch ngăn (như Sep() của ribbon AutoCAD)
   ribEl.addEventListener('click', onRibClick);
   function findItem(cmd){ for(const T of Object.values(RIB)) for(const p of T.panels) for(const it of p.items.concat(p.more || [])){ if(it.t === 'col'){ for(const x of it.items) if(x.cmd === cmd) return x; } else if(it.cmd === cmd) return it; } return null; }
   // chú giải khi rê chuột (như AutoCAD): tên lệnh, mô tả, tên gõ lệnh

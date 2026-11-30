@@ -1152,12 +1152,15 @@
   function wrapText(src, h, w, ff, xs){ if(!(w > 0) || !(h > 0)) return String(src); return linesPlain(rtLines([{ t: String(src) }], 100, ff, w * 100 / h, xs)); }
   const srcOf = e => rtValid(e) ? e.rt : [{ t: e.cols && e.mtp ? e.mtp : String(e.text || '') }];
   const wrapW = e => e.cols ? +e.cols.w || 0 : (e.mtwk > 0 ? e.mtwk * (e.h || 1) : 0);
-  const LAY = new WeakMap(), LAYX = new WeakMap();
-  function entLines(e, px, cache){
+  const LAY = new WeakMap(), LAYX = new WeakMap(), LAYD = new WeakMap();
+  // disp: dàn dòng để HIỂN THỊ — mã %%c / %%d / %%p của AutoCAD thành Ø ° ± (dispText của index.html); xuất DXF / chữ thuần giữ nguyên chuỗi
+  const dispOf = t => window.dispText ? window.dispText(t) : String(t);
+  const srcDisp = e => srcOf(e).map(r => r.f || r.t == null || String(r.t).indexOf('%%') < 0 ? r : Object.assign({}, r, { t: dispOf(r.t) }));
+  function entLines(e, px, cache, disp){
     // khoá rẻ (không chuỗi hoá các đoạn mỗi khung hình): đối tượng được thay mới khi sửa, nên so tham chiếu e.rt là đủ
     const ww = wrapW(e), C = e.cols, key = px + '|' + e.ff + '|' + (e.ffb || '') + '|' + (A.shxVer || 0) + '|' + ww + '|' + (e.xs || 1) + '|' + e.text + '|' + (e.rtx === e.text) + '|' + (C ? C.n + ',' + C.w + ',' + C.g + ',' + C.h + ',' + (C.dyn ? 1 : 0) : 0) + '|' + (e.mtp || '');
     const c = cache.get(e); if(c && c.key === key && c.rt === e.rt) return c.lines;
-    const lines = rtLines(srcOf(e), px, e.ff, ww > 0 ? ww * px / (e.h || 1) : 0, e.xs, e.ffb); cache.set(e, { key, rt: e.rt, lines }); return lines;
+    const lines = rtLines(disp ? srcDisp(e) : srcOf(e), px, e.ff, ww > 0 ? ww * px / (e.h || 1) : 0, e.xs, e.ffb); cache.set(e, { key, rt: e.rt, lines }); return lines;
   }
   // chữ thuần theo dàn dòng (có ngắt mềm) — e.text của chữ có định dạng / có cột
   const layoutPlain = e => linesPlain(entLines(e, 100, LAYX));
@@ -1178,7 +1181,7 @@
   const plotting = () => { try{ return !!plotMode; }catch(_){ return false; } };
   // vẽ (ctx đã dời về điểm chèn, xoay, nhân hệ số rộng — gọi từ bộ vẽ TEXT của index.html)
   A.drawRichText = function(ctx, e, px, T0){
-    const lines = entLines(e, px, LAY), P = place(e, lines, px), va = e.va || 'alphabetic', bo = (BOFF[va] || 0) * px, th = Math.max(1, px * 0.06), fill = ctx.fillStyle, pl = plotting();
+    const lines = entLines(e, px, LAY, true), P = place(e, lines, px), va = e.va || 'alphabetic', bo = (BOFF[va] || 0) * px, th = Math.max(1, px * 0.06), fill = ctx.fillStyle, pl = plotting();
     let path = false;
     ctx.textAlign = 'left'; ctx.textBaseline = va;
     lines.forEach((L, i) => { let x = P[i].x; const y = P[i].y;
@@ -1194,7 +1197,7 @@
   };
   // nét chữ ra toạ độ bản vẽ (máy vẽ, EPS, WMF, TXTEXP) — chỉ khi mọi đoạn dùng phông SHX đã nạp
   A.richShxStrokes = function(e){
-    const px = 100, lines = entLines(e, px, LAYX), P = place(e, lines, px), bo = (BOFF[e.va || 'alphabetic'] || 0) * px, k = px / (e.h || 1), xs = e.xs || 1;
+    const px = 100, lines = entLines(e, px, LAYD, true), P = place(e, lines, px), bo = (BOFF[e.va || 'alphabetic'] || 0) * px, k = px / (e.h || 1), xs = e.xs || 1;
     const r = (e.rot || 0) * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r), ob = e.obl ? Math.tan(e.obl * Math.PI / 180) : 0, ud = e.ud ? -1 : 1;
     const T = (x, y) => { const lx = (x + y * ob) * xs / k, ly = y * ud / k; return { x: e.x + lx * c - ly * sn, y: e.y + lx * sn + ly * c }; };
     const out = [];
@@ -1207,7 +1210,7 @@
   };
   // khung bao (toạ độ riêng của chữ, trục y hướng lên) — cho chọn / bắt điểm / phóng vừa
   A.richExtent = function(e){
-    const px = 100, lines = entLines(e, px, LAYX), P = place(e, lines, px), bo = (BOFF[e.va || 'alphabetic'] || 0) * px, k = px / (e.h || 1), xs = e.xs || 1;
+    const px = 100, lines = entLines(e, px, LAYD, true), P = place(e, lines, px), bo = (BOFF[e.va || 'alphabetic'] || 0) * px, k = px / (e.h || 1), xs = e.xs || 1;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     lines.forEach((L, i) => { const p = P[i]; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + Math.max(L.w, px * 0.3)); const b = p.y + bo; y0 = Math.min(y0, b - 0.85 * px); y1 = Math.max(y1, b + 0.25 * px); });
     if(!isFinite(x0)) return null;

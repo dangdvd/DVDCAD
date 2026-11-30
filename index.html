@@ -1072,6 +1072,10 @@ function _decodeCADraw(s){
   return t;
 }
 
+// v6r: mã điều khiển %% khi HIỂN THỊ chữ (TEXT / ATTRIB / ATTDEF / MTEXT) như AutoCAD — %%c Ø, %%d °, %%p ±, %%% %, %%nnn ký tự mã nnn, %%u / %%o (gạch dưới / trên) bỏ;
+// không phân biệt hoa thường, đọc trái → phải. Chuỗi lưu trong đối tượng giữ nguyên (DXF / DWG vẫn ghi %%c). Dùng cho màn hình, in / PDF / SVG, xem trước, khung bao chữ.
+function dispText(s){ s=(s==null?'':String(s)); if(s.indexOf('%%')<0) return s; return s.replace(/%%(\d{3}|[CcDdPpUuOo%])/g,(m,k)=>{ const c=k.toLowerCase(); return c==='c'?'Ø':c==='d'?'°':c==='p'?'±':c==='%'?'%':(c==='u'||c==='o')?'':String.fromCharCode(parseInt(k,10)); }); }
+window.dispText=dispText;
 /* Ánh xạ căn lề chữ AutoCAD → canvas (textAlign / textBaseline) */
 function tAlignH(h){ return (h===1||h===4)?'center':(h===2?'right':'left'); }            // 0 trái,1 giữa,2 phải,4 middle
 function tBaseV(h,v){ if(h===4) return 'middle'; return v===3?'top':v===2?'middle':v===1?'bottom':'alphabetic'; } // v:0 baseline,1 đáy,2 giữa,3 đỉnh
@@ -2271,7 +2275,7 @@ function drawEntityBody(e,col){
       const _T0=ctx.getTransform?ctx.getTransform():null;
       ctx.fillStyle=col;
       if(size<(window.__txtBar!=null?window.__txtBar:4)||QTEXT){ // chữ quá nhỏ: thanh mờ thay chữ (đọc không được, vẽ nhanh) · QTEXT: khung chữ
-        const _ls=String(e.text).split('\n'); const w=Math.max(..._ls.map(l=>l.length))*size*0.6*_xs, hh=size*0.7*_ls.length; const ha=e.ha||'left', va=e.va||'alphabetic';
+        const _ls=dispText(e.text).split('\n'); const w=Math.max(..._ls.map(l=>l.length))*size*0.6*_xs, hh=size*0.7*_ls.length; const ha=e.ha||'left', va=e.va||'alphabetic';
         const x0=ha==='center'?-w/2:(ha==='right'||ha==='end')?-w:0, y0=va==='middle'?-hh/2:va==='top'?0:-hh;
         if(_T0) ctx.setTransform(_T0.a*_c+_T0.c*_s,_T0.b*_c+_T0.d*_s,-_T0.a*_s+_T0.c*_c,-_T0.b*_s+_T0.d*_c,_T0.a*p.x+_T0.c*p.y+_T0.e,_T0.b*p.x+_T0.d*p.y+_T0.f);
         if(QTEXT&&size>=4){ ctx.strokeStyle=col; ctx.lineWidth=1; ctx.strokeRect(x0,y0,w,hh); } else { const ga=ctx.globalAlpha; ctx.globalAlpha=ga*0.45; ctx.fillRect(x0,y0,w,hh); ctx.globalAlpha=ga; } if(_T0) ctx.setTransform(_T0); break; }
@@ -2281,7 +2285,7 @@ function drawEntityBody(e,col){
         ctx.setTransform(_Xa*_xs,_Xb*_xs,_Ya,_Yb,_T0.a*p.x+_T0.c*p.y+_T0.e,_T0.b*p.x+_T0.d*p.y+_T0.f); } else { ctx.save(); ctx.translate(p.x,p.y); if(_r) ctx.rotate(_r); if(_xs!==1) ctx.scale(_xs,1); if(e.ud) ctx.scale(1,-1); }
       if(e.ff&&/\.shx$/i.test(e.ff)&&!(e.cols||(e.rt&&e.rtx===e.text))&&window.DVDAcad&&DVDAcad.shxText&&DVDAcad.shxText(ctx,e,size,col,_T0)){ if(!_T0) ctx.restore(); ctx.textAlign='left'; ctx.textBaseline='alphabetic'; break; }   // phông SHX: nét của phông như AutoCAD
       if((e.cols||(e.rt&&e.rtx===e.text))&&window.DVDAcad&&DVDAcad.drawRichText){ DVDAcad.drawRichText(ctx,e,fsz,_T0); _txtFont=null; }   // chữ có định dạng (đậm, nghiêng, gạch chân, trường) / có cột
-      else { const _ls=String(e.text).split('\n');if(_ls.length<=1){ctx.fillText(e.text,0,0);}else{const lh=fsz*1.3,va=e.va||'alphabetic';let st=(va==='middle')?-(_ls.length-1)/2*lh:(va==='top')?0:-(_ls.length-1)*lh;for(let _i=0;_i<_ls.length;_i++)ctx.fillText(_ls[_i],0,st+_i*lh);} }
+      else { const _ls=dispText(e.text).split('\n');if(_ls.length<=1){ctx.fillText(_ls[0],0,0);}else{const lh=fsz*1.3,va=e.va||'alphabetic';let st=(va==='middle')?-(_ls.length-1)/2*lh:(va==='top')?0:-(_ls.length-1)*lh;for(let _i=0;_i<_ls.length;_i++)ctx.fillText(_ls[_i],0,st+_i*lh);} }
       if(_T0) ctx.setTransform(_T0); else ctx.restore(); ctx.textAlign='left'; ctx.textBaseline='alphabetic'; break;}
     case 'XLINE':{const P=toScreen(e.x,e.y);const s=clipInfiniteLine(P.x,P.y,e.dx,-e.dy,W(),H(),e.ray);if(s){ctx.beginPath();ctx.moveTo(s.x1,s.y1);ctx.lineTo(s.x2,s.y2);ctx.stroke();}break;}
   }
@@ -2951,7 +2955,7 @@ function polyDist(w,v,closed){ let d=Infinity; for(let i=1;i<v.length;i++){const
 function textExtent(e){
   if(e.ff&&/\.shx$/i.test(e.ff)&&!(e.cols||(e.rt&&e.rtx===e.text))&&window.DVDAcad&&DVDAcad.shxExtent){ try{ const r=DVDAcad.shxExtent(e); if(r) return r; }catch(_){} }
   if((e.cols||(e.rt&&e.rtx===e.text))&&window.DVDAcad&&DVDAcad.richExtent){ try{ const r=DVDAcad.richExtent(e); if(r) return r; }catch(_){} }
-  const h=e.h||10; const ls=String(e.text||'').split('\n'); let mx=1; for(const t of ls){ const n=[...t].length; if(n>mx)mx=n; }
+  const h=e.h||10; const ls=dispText(e.text).split('\n'); let mx=1; for(const t of ls){ const n=[...t].length; if(n>mx)mx=n; }
   const _xs=e.xs||1; const W=Math.max(h*0.6, mx*h*0.62*Math.abs(_xs)); const n=ls.length, lh=h*1.3;
   const ha=e.ha||'left', va=e.va||'alphabetic';
   let xmin,xmax; if(ha==='center'){ xmin=-W/2; xmax=W/2; } else if(ha==='right'||ha==='end'){ xmin=-W; xmax=0; } else { xmin=0; xmax=W; }

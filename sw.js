@@ -8,7 +8,7 @@
 // v6q1: chạy được trong thư mục con của một trang khác (vd /cad/ cạnh ứng dụng chính, cùng nguồn): tên bộ đệm theo phạm vi (scope) của service worker,
 //   chỉ xoá bộ đệm cũ của chính DVDCAD trong cùng phạm vi — không đụng bộ đệm của trang chủ / ứng dụng khác cùng nguồn; dvd-host.js (cấu hình nhúng).
 const SCOPE = (() => { try { return new URL(self.registration.scope).pathname; } catch (_) { return '/'; } })();
-const CACHE = 'dvdcad-v6q1:' + SCOPE;   // v6p1: API add-in sự kiện (on / off), XDATA từng đối tượng, nhóm (GROUP), khối lồng + đủ kiểu kích thước khi ghi DXF / DWG. v6o4: add-in DVD Rebar gói v2 (thực thể CAD: kiểu chữ, kiểu kích thước, khối tag + thuộc tính, DVDCHENCAD). v6o3: add-in DVD Rebar bước 3b (DVDNAPBANVE — nạp cấu kiện từ bản vẽ DVD Rebar AutoCAD), nhóm GROUP / XDATA DVDCAD bản cũ khi mở tệp
+const CACHE = 'dvdcad-v6r1:' + SCOPE;   // v6r1: mã %%c / %%d / %%p hiện Ø ° ± khi vẽ chữ, thẻ ribbon riêng của add-in (DVDCAD.ribbonTab), add-in DVD Rebar vòng 170 (số hiệu tag, thẻ như AutoCAD). v6p1: API add-in sự kiện (on / off), XDATA từng đối tượng, nhóm (GROUP), khối lồng + đủ kiểu kích thước khi ghi DXF / DWG. v6o4: add-in DVD Rebar gói v2 (thực thể CAD: kiểu chữ, kiểu kích thước, khối tag + thuộc tính, DVDCHENCAD). v6o3: add-in DVD Rebar bước 3b (DVDNAPBANVE — nạp cấu kiện từ bản vẽ DVD Rebar AutoCAD), nhóm GROUP / XDATA DVDCAD bản cũ khi mở tệp
 const CORE = [
   './',
   './index.html',

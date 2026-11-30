@@ -95,7 +95,9 @@
         const counts = { total: ents.length, xdata: ents.filter(e => e.xdata).length };
         for (const e of ents) counts[e.type] = (counts[e.type] || 0) + 1;
         const d = { type: 'dvdrebar.insert', v: v >= 3 ? 3 : 2, name: m.name, kind: m.kind, title: cat(m.kind) + ' ' + m.name, units: 'mm', source: 'lõi giả', base: { x: bb[0], y: bb[1] }, bbox: bb, standards: std, ents, counts };
-        if (v >= 3) { d.groups = [{ name: m.name, xdata: { app: 'DVDRebar', type: m.kind, pairs: [['NAME', 1000, m.name]] }, ents: ents.map(e => e.handle) }]; d.links = links(ents); }
+        if (v >= 3) { d.groups = [{ name: m.name, xdata: { app: 'DVDRebar', type: m.kind, pairs: [['NAME', 1000, m.name]] }, ents: ents.map(e => e.handle) }]; d.links = links(ents);
+            // như lõi thật (render v: 3): số hiệu ở XDATA MARK của thanh, thuộc tính MARK của tag còn "-" (add-in điền theo thanh)
+            for (const e of ents) if (e.type === 'INSERT' && e.xdata && e.xdata.type === 'TAG') for (const a of e.attrs || []) if (a.tag === 'MARK') a.text = '-'; }
         else for (const e of ents) { delete e.xdata; delete e.handle; }
         return d;
     }

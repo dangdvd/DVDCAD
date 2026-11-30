@@ -196,7 +196,7 @@ Add-in mẫu: `addins/lisp-tien-ich.lsp` (STT, TL, DTL, KHUNGTEN). Cài trong AP
 
 ## 2. JavaScript
 
-File `.js` được chạy với biến `DVDCAD` (API dưới đây). Đăng ký lệnh bằng `DVDCAD.addCommand`. Lệnh mới tự hiện ở ribbon › thẻ **Add-ins**.
+File `.js` được chạy với biến `DVDCAD` (API dưới đây). Đăng ký lệnh bằng `DVDCAD.addCommand`. Lệnh mới tự hiện ở ribbon › thẻ **Add-ins** › Lệnh add-in — trừ khi add-in có thẻ ribbon riêng (`DVDCAD.ribbonTab`) hoặc lệnh đăng ký với `{ ribbon: false }`.
 
 ```js
 DVDCAD.addCommand('DEMTRON', 'Đếm đường tròn theo bán kính', async C => {
@@ -209,7 +209,9 @@ DVDCAD.addCommand('DEMTRON', 'Đếm đường tròn theo bán kính', async C =
 
 | API | Kết quả |
 |---|---|
-| `addCommand(ten, moTa, async fn, { aliases, icon })` | Đăng ký lệnh; `fn` nhận `DVDCAD`, Esc huỷ lệnh |
+| `addCommand(ten, moTa, async fn, { aliases, icon, ribbon })` | Đăng ký lệnh; `fn` nhận `DVDCAD`, Esc huỷ lệnh. `ribbon: false` = không hiện ở Add-ins › Lệnh add-in (lệnh vẫn gõ được) |
+| `ribbonTab(ten, { en, vi, panels }, { after, before })` | (v6r) Thẻ ribbon riêng của add-in — xem "Thẻ ribbon riêng" dưới. Lệnh của add-in có thẻ riêng không lặp ở Add-ins › Lệnh add-in |
+| `removeRibbonTab(ten)` | Bỏ thẻ riêng |
 | `getPoint(msg, { base })` | `{x, y}` hoặc `null` |
 | `getDistance(msg, { base, default })` · `getNumber(msg, def)` · `getString(msg, def)` | số / chuỗi hoặc `null` |
 | `getKeyword(msg, ['Co', 'Khong'], def)` | từ khoá đã chọn |
@@ -226,6 +228,27 @@ DVDCAD.addCommand('DEMTRON', 'Đếm đường tròn theo bán kính', async C =
 | `download(tenFile, noiDung, mime)` · `copyText(chu)` · `format(so, chuSoLe)` | tiện ích |
 | `onDrawingLoaded(fn)` | chạy khi mở bản vẽ |
 | `engine` | bộ máy DVDCAD đầy đủ (`DVDAcad`), dùng khi cần sâu hơn, có thể đổi giữa các phiên bản |
+
+### Thẻ ribbon riêng (v6r)
+
+Add-in lớn (nhiều lệnh, có bố cục riêng như một sản phẩm) dựng thẻ ribbon của nó thay vì để lệnh vào panel chung "Lệnh add-in":
+
+```js
+DVDCAD.ribbonTab('thepcuatoi', { en: 'My Rebar', vi: 'Thép của tôi', panels: [
+  { id: 've', vi: 'Vẽ', en: 'Draw', items: [
+    { t: 'big', cmd: 'VEDAM', vi: 'Dầm', en: 'Beam', icon: 'RECTANG',
+      menu: [['VEDAM', 'Draw beam', 'Vẽ dầm'], null, ['QLDAM', 'Beam manager', 'Quản lý dầm', 'LIST']] },   // ▾: [lệnh, en, vi, biểu tượng?], null = vạch ngăn
+    { t: 'col', items: [{ t: 'sm', cmd: 'SUATHEP', vi: 'Sửa Thép', en: 'Edit Rebar', icon: 'STRETCH' }] }] } ] }, { after: 'home' });
+```
+
+- Khuôn như các thẻ có sẵn: nút lớn `big` (nhãn hai dòng bằng `\n`), nút nhỏ `sm`, nút biểu tượng `ic`, cột `col` (tối đa 3 nút nhỏ), danh sách `menu` ▾ (bấm thân nút chạy `cmd`, bấm ▾ mở danh sách; thêm `split: true` để thân nút nhớ mục vừa chọn). Nhãn `vi` / `en` theo ngôn ngữ giao diện; biểu tượng là tên biểu tượng của DVDCAD (`ADDINCMD` nếu bỏ trống).
+- Vị trí: `after` (mặc định `'home'` — Trang chủ; không gian 3D: sau `home3d`) hoặc `before`; áp cho mọi không gian làm việc. Gọi lại cùng tên = thay thẻ.
+- Mọi lệnh của add-in đã gọi `ribbonTab` (và lệnh `addCommand(…, { ribbon: false })`) không hiện ở Add-ins › Lệnh add-in. Lệnh trong `cmd` / `menu` nên là lệnh có thật (`addCommand`) — nút trỏ lệnh không có sẽ báo "lệnh không có" khi bấm.
+- "Tìm trên ribbon" (trợ giúp lệnh) tìm cả lệnh trong danh sách ▾ của thẻ riêng.
+
+### Mã `%%` của chữ (v6r)
+
+Như AutoCAD, khi **vẽ** chữ một dòng / nhiều dòng / thuộc tính (ATTRIB, ATTDEF) / chữ có định dạng, DVDCAD đổi mã điều khiển: `%%c` → Ø, `%%d` → °, `%%p` → ±, `%%%` → %, `%%nnn` → ký tự mã nnn, `%%u` / `%%o` bỏ (không phân biệt hoa thường) — trên màn hình, in / PDF / SVG / DWFx, xem trước khối, ảnh WMFCLIP, khung bao chữ (chọn, bắt điểm, phóng vừa). Phông nét LFF thay SHX thiếu Ø / ± thì dùng ký hiệu tương đương (⌀ / ∅) hoặc ghép nét (O + gạch chéo). **Chuỗi trong đối tượng giữ nguyên** (`e.text` vẫn `%%c`; DXF / DWG ghi `%%c` để AutoCAD đọc đúng). Add-in cần chữ như khi hiện: `dispText(chuỗi)`.
 
 Dữ liệu đối tượng (toạ độ bản vẽ, góc theo độ):
 - LINE `{x1, y1, x2, y2}`; CIRCLE `{cx, cy, r}`; ARC `{cx, cy, r, a1, a2}`.
