@@ -1285,7 +1285,7 @@
       }
     }).then(() => { try{ const keep = [...selEnts].filter(e => e.grp && modelEntities.indexOf(e) >= 0); selEnts.clear(); for(const e of result) if(modelEntities.indexOf(e) >= 0) selEnts.add(e); for(const e of keep) selEnts.add(e); refreshPanSel(); }catch(_){} });
   }
-  let gripDrag = null;
+  let gripDrag = null, lastPress = null;
 
   /* =====================================================================
      12) CHUỘT / CHẠM
@@ -1314,8 +1314,12 @@
       return;
     }
     if(idleDesk() && !touch){
+      // lần nhấn thứ hai của nhấp đúp (≤ 500 ms, cùng chỗ) — nhấp đầu vừa chọn đối tượng nên chỗ nhấp có thể trùng nắm (giữa đoạn / đỉnh):
+      // như AutoCAD, nhấp đúp vẫn là nhấp đúp; chỉ khi rê chuột mới vào kéo nắm
+      const now = Date.now(), dbl = !!lastPress && now - lastPress.t < 500 && Math.hypot(p.x - lastPress.x, p.y - lastPress.y) <= 5;
+      lastPress = dbl ? null : { t: now, x: p.x, y: p.y };
       const gh = gripHit(p);
-      if(gh){ ev.stopPropagation(); ev.preventDefault(); mouse = p; mouseIn = true; gripDrag = { id: ev.pointerId, x: p.x, y: p.y, moved: false }; try{ cv.setPointerCapture(ev.pointerId); }catch(_){} startGrip(gh); return; }
+      if(gh){ ev.stopPropagation(); ev.preventDefault(); mouse = p; mouseIn = true; gripDrag = { id: ev.pointerId, x: p.x, y: p.y, moved: false, pend: dbl ? gh : null }; try{ cv.setPointerCapture(ev.pointerId); }catch(_){} if(!dbl) startGrip(gh); return; }
       // trúng nắm kéo / tay cầm / đối tượng đã chọn -> để app xử lý (kéo sửa, kéo di chuyển)
       try{ if(gripEdit && gripHitTest(p) >= 0) return; }catch(_){}
       const hit = pickAt(p);
@@ -1331,7 +1335,7 @@
   window.addEventListener('pointermove', ev => {
     const p = locE(ev);
     if(panDrag && ev.pointerId === panDrag.id){ const dx = p.x - panDrag.x, dy = p.y - panDrag.y; panBy(dx, dy); panDrag.x = p.x; panDrag.y = p.y; mouse = p; return; }
-    if(gripDrag && ev.pointerId === gripDrag.id && Math.hypot(p.x - gripDrag.x, p.y - gripDrag.y) > 4) gripDrag.moved = true;
+    if(gripDrag && ev.pointerId === gripDrag.id && Math.hypot(p.x - gripDrag.x, p.y - gripDrag.y) > 4){ gripDrag.moved = true; if(gripDrag.pend){ const gh = gripDrag.pend; gripDrag.pend = null; mouse = p; startGrip(gh); } }
     if(down && ev.pointerId === down.id){
       if(Math.hypot(p.x - down.x, p.y - down.y) > (down.touch ? 9 : 4)) down.moved = true;
       if(down.touch){

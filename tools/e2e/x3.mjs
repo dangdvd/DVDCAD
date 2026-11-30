@@ -99,14 +99,18 @@ export async function x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveT
     await step("X3", "T3 kéo nắm (grip) đầu thanh D1 bằng chuột → editBar{path} (đổi hình, tag / chiều dài cắt theo lõi); một U trả hình", async () => {
         const g = await ev(`(async () => { const b = __x.bars('D1').find(b => b.type === 'POLYLINE' && (b.vertices || []).length >= 2); if (!b) return null; window.__gb = b; const v = b.vertices[b.vertices.length - 1], v0 = b.vertices[b.vertices.length - 2];
           const p = await __x.spot(b); if (!p) return null; const L = Math.hypot(v.x - v0.x, v.y - v0.y), d = { x: (v.x - v0.x) / L, y: (v.y - v0.y) / L };
-          __e.zoomTo(v.x - 800, v.y - 800, v.x + 800, v.y + 800); await __e.w(60);
+          __e.zoomTo(v.x - 300, v.y - 300, v.x + 300, v.y + 300); await __e.w(60);   // đủ gần để thanh sát bên (20 mm) cách xa quá dung sai chọn
           return { h: __x.h(b), end: __e.scr(v.x, v.y), to: __e.scr(v.x + d.x * 150, v.y + d.y * 150), v: [v.x, v.y], n: b.vertices.length, pts: JSON.stringify(b.vertices) }; })()`);
         if (!g) return { ok: false, detail: "không có thanh / điểm" };
         // chọn thanh (nhấp gần đầu thanh) → hiện nắm → kéo nắm đầu mút
-        const near = await ev(`(() => { const b = window.__gb, V = b.vertices, v = V[V.length - 1], v0 = V[V.length - 2]; for (const f of [0.12, 0.2, 0.3, 0.08, 0.4]) { const q = { x: v.x + (v0.x - v.x) * f, y: v.y + (v0.y - v.y) * f }; const i = pickEntity(toScreen(q.x, q.y)); if (i >= 0 && entities[i] === b) return __e.scr(q.x, q.y); } return null; })()`);
-        if (!near) return { ok: false, detail: "không nhấp chọn được thanh gần đầu mút" };
+        // điểm nhấp trên đoạn cuối: đoạn cuối của thanh có thể chồng lên thanh khác (D1: hai thanh cùng nằm trên x = 14040) — nhấp thật
+        // (pickAt) lần lượt từng điểm, giữ điểm mà DVDCAD chọn đúng thanh đang kiểm
+        const cands = await ev(`(() => { const b = window.__gb, V = b.vertices, v = V[V.length - 1], v0 = V[V.length - 2]; const out = []; for (const f of [0.12, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) { const q = { x: v.x + (v0.x - v.x) * f, y: v.y + (v0.y - v.y) * f }; const s = __e.scr(q.x, q.y), c = document.getElementById('cv').getBoundingClientRect(); if (s.x > c.left + 5 && s.x < c.right - 5 && s.y > c.top + 5 && s.y < c.bottom - 5) out.push(s); } return out; })()`);
+        let near = null, selH = [];
+        for (const c of cands) { await ev("selEnts.clear(), draw(), 1"); await sleep(150); await click(c); await sleep(250);
+            selH = await ev("[...selEnts].filter(e => __x.kv(e).TYPE === 'REBAR').map(e => __x.h(e))"); if (selH.length === 1 && selH[0] === g.h) { near = c; break; } }
+        if (!near) return { ok: false, detail: `không nhấp chọn được riêng thanh ${g.h} trên đoạn cuối (lần cuối chọn ${JSON.stringify(selH)})` };
         const u0 = await ev("__x.undoN()");
-        await ev("selEnts.clear(), draw(), 1"); await click(near); await sleep(250);
         const { end, to } = g;
         await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: end.x, y: end.y }); await sleep(60); await mouse("mousePressed", end); await sleep(60);
         for (let i = 1; i <= 6; i++) { await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: end.x + (to.x - end.x) * i / 6, y: end.y + (to.y - end.y) * i / 6, button: "left", buttons: 1 }); await sleep(40); }
