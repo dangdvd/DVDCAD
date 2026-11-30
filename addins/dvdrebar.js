@@ -755,16 +755,32 @@ function groupsOf(d, b, r, dx, dy){
     for(const h of g.ents || []){ for(const p of b.byLh.get(String(h).toUpperCase()) || []) p.agrp = (p.agrp || []).filter(x => x !== name).concat([name]); }
     recs.push(rec); }
   return recs; }
-/** chèn rời gói v3 tại p (điểm gốc gói → p); r: bản ghi cấu kiện (r.loose = { group, at }). Trả số đối tượng; tx: dataTx đã mở. */
-function placeLoose(r, d, at, tx, extraDel){
+/** chèn rời gói v3 tại p (điểm gốc gói → p); r: bản ghi cấu kiện (r.loose = { group, at }). Trả số đối tượng; tx: dataTx đã mở.
+    keep (Đợt 176 T): { ents, remap, dropGroups, strip } — đối tượng cũ giữ lại (thanh người dùng thêm…) đưa vào nhóm mới; 1005 trỏ thanh cũ → thanh mới (remap: handle cũ →
+    handle trong gói) trên đối tượng giữ và mọi đối tượng thép khác của bản vẽ (bản chép / tag ngoài nhóm); strip: bỏ dấu SRC (DVDREBARWEB) của hình AutoCAD gốc. */
+function placeLoose(r, d, at, tx, extraDel, keep){
   const b0 = d.base && num(d.base.x) ? d.base : { x: 0, y: 0 }, dx = at.x - b0.x, dy = at.y - b0.y;
   ensureLayers(d); const b = buildV3(d, dx, dy); const recs = groupsOf(d, b, r, dx, dy);
   r.loose = { group: recs.length ? recs[0].name : null, at: [dx, dy], v: 3, n: b.ents.length };
   for(const g of recs) gList().push(g);
   tx.onUndo(() => { for(const g of recs){ const i = gList().indexOf(g); if(i >= 0) gList().splice(i, 1); } }); tx.onRedo(() => { for(const g of recs) if(!gList().includes(g)) gList().push(g); });
-  mine(b.ents);
-  A.commit({ add: b.ents, del: extraDel || [] }, r.catalog + ' ' + r.name + ': ' + b.ents.length + ' đối tượng rời (thép mang XDATA ' + RAPP + ', nhóm ' + (r.loose.group || '—') + ')');
+  const rep = keep ? keepRep176(keep, b, r.loose.group, extraDel) : [];
+  mine(b.ents); mine(rep.map(x => x[1]));
+  A.commit({ add: b.ents, del: extraDel || [], rep }, r.catalog + ' ' + r.name + ': ' + b.ents.length + ' đối tượng rời (thép mang XDATA ' + RAPP + ', nhóm ' + (r.loose.group || '—') + ')'
+    + (keep && keep.ents && keep.ents.length ? ', giữ ' + keep.ents.length + ' đối tượng sửa tay' : ''));
   return b.ents.length; }
+// ---- Đợt 176 T: cặp [cũ, mới] cho đối tượng giữ lại + đối tượng thép trỏ thanh cũ (xem placeLoose)
+function keepRep176(keep, b, gname, del){
+  const hm2 = new Map(); for(const [oh, ph] of Object.entries(keep.remap || {})){ const nh = b.hm.get(String(ph).toUpperCase()); if(nh) hm2.set(String(oh).toUpperCase(), nh); }
+  const drop = new Set((keep.dropGroups || []).filter(Boolean).map(g => String(g).toUpperCase())), mineSet = new Set(keep.ents || []), delSet = new Set(del || []), rep = [];
+  const fixXd = w => { for(const k of ['xd', 'bxd']){ if(!w[k]) continue; let L = w[k].map(([a, X]) => [a, String(a).toUpperCase() === RAPP.toUpperCase() && hm2.size ? remap(X, hm2) : X]);
+    if(keep.strip) L = L.filter(x => String(x[0]).toUpperCase() !== APP); if(L.length) w[k] = L; else delete w[k]; } };
+  for(const e of keep.ents || []){ const w = jclone(e); delete w.userAdded; fixXd(w);
+    const g = (Array.isArray(e.agrp) ? e.agrp : []).filter(x => !drop.has(String(x).toUpperCase()) && x !== gname); if(gname) g.push(gname); if(g.length) w.agrp = g; else delete w.agrp;
+    rep.push([e, w]); }
+  if(hm2.size) for(const e of ME()){ if(!e || mineSet.has(e) || delSet.has(e)) continue; const L = rx(e); if(!L || !L.some(([c, v]) => c === 1005 && hm2.has(String(v).toUpperCase()))) continue;
+    const w = jclone(e); delete w.userAdded; for(const k of ['xd', 'bxd']) if(w[k]) w[k] = w[k].map(([a, X]) => [a, String(a).toUpperCase() === RAPP.toUpperCase() ? remap(X, hm2) : X]); rep.push([e, w]); }
+  return rep; }
 const looseEnts = r => r && r.loose && r.loose.group ? (DVDCAD.group ? DVDCAD.group.members(r.loose.group) : ME().filter(e => (e.agrp || []).includes(r.loose.group))) : [];
 
 /* ---- áp kết quả lõi { add, modify, erase } — một commit, gộp vào bước UNDO "into" (lệnh của người dùng) nếu bước đó còn ở đỉnh */
@@ -942,18 +958,20 @@ async function insertLoose(C, r, d, tx){
   const p = await A.getPoint('Điểm chèn ' + r.catalog + ' ' + r.name + ' (góc trái dưới, thực thể rời)', { rubber: false, preview: dragPreview(d, q => ({ x: q.x - b.x, y: q.y - b.y })) });
   if(!p || !p.pt) return false;
   placeLoose(r, d, p.pt, tx); return true; }
-// DVDSUA cấu kiện rời: vẽ lại mọi đối tượng của nhóm tại chỗ (cùng độ dời lõi → bản vẽ); X4 sẽ giữ thanh sửa tay
+// DVDSUA cấu kiện rời: vẽ lại mọi đối tượng của nhóm tại chỗ (cùng độ dời lõi → bản vẽ); Đợt 176 T: giữ thanh sửa tay (redrawKeep)
 async function editLoose(C, r, res){
-  const rr = await call('render', { kind: r.kind, xml: res.xml, v: 3 }); const d = rr.packet;
+  const old = looseEnts(r), at0 = r.loose.at || [0, 0];
+  const rr = await renderKeep176(r, res.xml, r.xml, old, at0); const d = rr.packet;
   const err = check(d); if(err) throw new CoreError('bad', 'gói hình không hợp lệ — ' + err);
   if(d.v !== 3) throw new CoreError('bad', 'lõi không trả gói v3 cho cấu kiện rời');
-  const tx = dataTx([]); const old = looseEnts(r), g0 = r.loose.group ? gList().find(x => x.name === r.loose.group) : null, at0 = r.loose.at || [0, 0];
+  const tx = dataTx([]); const g0 = r.loose.group ? gList().find(x => x.name === r.loose.group) : null;
   if(g0){ gList().splice(gList().indexOf(g0), 1); tx.onUndo(() => { if(!gList().includes(g0)) gList().push(g0); }); tx.onRedo(() => { const i = gList().indexOf(g0); if(i >= 0) gList().splice(i, 1); }); }
+  const kept = keepEnts176(old, rr), del = old.filter(e => !kept.includes(e));
   r.xml = res.xml; r.name = res.name; r.mod = new Date().toISOString();
   const b0 = d.base && num(d.base.x) ? d.base : { x: 0, y: 0 };
-  mine(old); const n = placeLoose(r, d, { x: b0.x + at0[0], y: b0.y + at0[1] }, tx, old);
-  tx.end();
-  return { n: 1, counts: rr.counts + ' · ' + old.length + ' → ' + n + ' đối tượng rời (thanh sửa tay chưa giữ khi vẽ lại cả cấu kiện)' }; }
+  mine(old); const n = placeLoose(r, d, { x: b0.x + at0[0], y: b0.y + at0[1] }, tx, del, { ents: kept, remap: rr.remap || {}, dropGroups: [g0 && g0.name] });
+  tx.end(); EV.lastKeep = rr.report || null;
+  return { n: 1, counts: rr.counts + ' · ' + old.length + ' → ' + (n + kept.length) + ' đối tượng rời' + keepNote176(rr) }; }
 
 /* ======================================================================= lệnh */
 const KW = { Beam: 'Dam', Column: 'Cot', PileCap: 'MongCoc', Isolated: 'MongDon', Strip: 'MongBang', Wall: 'Vach', Core: 'VachLoi', Stair: 'CauThang' };
@@ -1050,6 +1068,52 @@ async function editSource(C, r, res, label){
   return { removed: src.length, inserts: ins.size, counts: rr.counts, how: P.how, dev: P.dev, block: r.block };
 }
 
+/* ---- Đợt 176 T (W3 — T6): vẽ lại cấu kiện GIỮ SỬA TAY. Lõi (RPC redrawKeep, RedrawKeep176) vẽ lại thông số CŨ làm "bản như vẽ", so với thép của cấu kiện trên bản vẽ →
+   sửa tay (Φ / số lượng / khoảng cách / kéo nút / xoá / thanh thêm) → áp lại lên gói của thông số mới; trả keep (đối tượng giữ) + remap (handle thanh cũ → thanh mới trong gói).
+   Lõi chưa có redrawKeep / bản vẽ không so được: như trước (vẽ lại cả cấu kiện). Hình AutoCAD gốc (DVDNAPBANVE) ở chế độ rời: vẽ lại thành thép rời tại chỗ (không gom khối). */
+const memberItems176 = ents => { const seen = new Set(), out = []; for(const e of ents || []){ if(!e) continue; const k = e.grp || e; if(seen.has(k) || !isRebarObj(e)) continue; seen.add(k); out.push(itemOf(e)); } return out; };
+async function renderKeep176(r, xml, oldXml, ents, at){
+  if(has('redrawKeep') && oldXml){
+    try{ return await call('redrawKeep', { kind: r.kind, xml, oldXml, items: memberItems176(ents), at: [+at[0] || 0, +at[1] || 0] }, 120000); }
+    catch(err){ if(err && (err.code === 'denied' || err.code === 'invalid' || err.code === 'cancel')) throw err; DVDCAD.log('DVD Rebar: vẽ lại giữ sửa tay lỗi (' + (err.message || err) + ') — vẽ lại cả cấu kiện như trước.'); } }
+  return await call('render', { kind: r.kind, xml, v: 3 }); }
+// đối tượng cũ giữ lại (mọi phần của khối chèn / kích thước có handle trong keep)
+function keepEnts176(old, rr){ const kh = new Set(((rr && rr.keep) || []).map(h => String(h).toUpperCase())); return kh.size ? old.filter(e => kh.has(String(hOf(e) || '').toUpperCase())) : []; }
+function keepNote176(rr){ const k = rr && rr.report; if(!k) return ' (lõi chưa có vẽ lại giữ sửa tay)';
+  if(!k.comparable) return k.expected ? ' · không giữ sửa tay: ' + (k.summary || 'hình trên bản vẽ khác hình lõi vẽ') : '';
+  const a = []; if(k.data) a.push(k.data + ' sửa Φ / số lượng / khoảng'); if(k.shape) a.push(k.shape + ' sửa hình'); if(k.erased) a.push(k.erased + ' thanh đã xoá không vẽ lại'); if(k.kept) a.push(k.kept + ' đối tượng thêm giữ nguyên');
+  return a.length ? ' · giữ sửa tay: ' + a.join(', ') + (k.lost ? ' · ' + k.lost + ' sửa tay không áp được (xem nhật ký)' : '') : ' · không có sửa tay'; }
+// hình AutoCAD gốc → thép rời tại chỗ (giữ sửa tay trên hình gốc), một UNDO; nhóm AutoCAD gốc bỏ khỏi bản vẽ, nhóm DVDR_… mới mang XDATA liên kết như AutoCAD
+async function editSourceLoose176(C, r, res, label){
+  const src = srcEnts(r), s = r.src || {};
+  let at = Array.isArray(s.at) && s.at.length === 2 ? [+s.at[0], +s.at[1]] : (Array.isArray(s.link) && s.link.length === 2 && s.link[0] != null ? [+s.link[0], +s.link[1]] : null);
+  let rr = await renderKeep176(r, res.xml, r.xml, src, at || [0, 0]);
+  const P = srcBase(r, { bbox: rr.bbox }, src) || (at ? { x: at[0], y: at[1], how: 'điểm gốc trong nhóm' } : null);
+  if(!P) throw new CoreError('bad', 'không xác định được vị trí hình gốc của ' + r.catalog + ' ' + r.name + '.');
+  if(!at || Math.abs(P.x - at[0]) > 1e-6 || Math.abs(P.y - at[1]) > 1e-6){ at = [P.x, P.y]; rr = await renderKeep176(r, res.xml, r.xml, src, at); }   // điểm gốc khác: so lại tại điểm đúng
+  const d = rr.packet, err = check(d); if(err) throw new CoreError('bad', 'gói hình không hợp lệ — ' + err);
+  if(d.v !== 3) throw new CoreError('bad', 'lõi không trả gói v3');
+  const tx = dataTx([]); const kept = keepEnts176(src, rr), del = src.filter(e => !kept.includes(e));
+  const og = s.group ? gList().find(g => String(g.name).toUpperCase() === String(s.group).toUpperCase()) : null;
+  if(og){ const i0 = gList().indexOf(og); gList().splice(i0, 1); tx.onUndo(() => { if(!gList().includes(og)) gList().splice(Math.min(i0, gList().length), 0, og); }); tx.onRedo(() => { const i = gList().indexOf(og); if(i >= 0) gList().splice(i, 1); }); }
+  r.xml = res.xml; r.name = res.name; r.mod = new Date().toISOString();
+  const b0 = d.base && num(d.base.x) ? d.base : { x: 0, y: 0 };
+  mine(src); const n = placeLoose(r, d, { x: b0.x + at[0], y: b0.y + at[1] }, tx, del, { ents: kept, remap: rr.remap || {}, dropGroups: [s.group], strip: true });
+  r.src = Object.assign({}, r.src, { replaced: r.mod, removed: del.length, placed: [at[0], at[1]], loose: true });
+  tx.end(); EV.lastKeep = rr.report || null;
+  return { removed: del.length, kept: kept.length, n, counts: rr.counts + keepNote176(rr), how: P.how, dev: P.dev, group: r.loose.group };
+}
+// sửa cấu kiện theo cách nó đang có trên bản vẽ (DVDSUA, bảng Thuộc tính): thép rời / hình AutoCAD gốc / khối
+async function editAny176(C, r, res, label){
+  if(r.loose && canV3()){ const x = await editLoose(C, r, res); return { text: 'vẽ lại thép rời tại chỗ · ' + x.counts }; }
+  if(srcEnts(r).length){
+    if(looseMode() && canV3() && has('redrawKeep')){ const x = await editSourceLoose176(C, r, res, label);
+      return { text: 'hình AutoCAD gốc (' + (x.removed + x.kept) + ' đối tượng) → ' + x.n + ' đối tượng thép rời tại chỗ, nhóm ' + x.group + ' (' + x.how + (x.dev != null ? ', lệch khung bao ' + Math.round(x.dev) + ' mm' : '') + ') · ' + x.counts }; }
+    const x = await editSource(C, r, res, label);
+    return { text: 'xoá ' + x.removed + ' đối tượng của hình AutoCAD gốc, chèn khối ' + x.block + ' tại chỗ (' + x.how + (x.dev != null ? ', lệch khung bao ' + Math.round(x.dev) + ' mm' : '') + ')' + (x.inserts ? ' · vẽ lại ' + x.inserts + ' bản chèn' : '') + ' · ' + x.counts }; }
+  const x = await editMember(C, r, res); return { text: 'vẽ lại ' + x.n + ' bản chèn tại chỗ · ' + x.counts };
+}
+
 async function cmdEdit(C){
   try{
     if(!DB.members.length){ C.log('DVDSUA: bản vẽ chưa có cấu kiện DVD Rebar (DVDVEDAM / DVDVECOT / DVDVEMONGCOC / DVDVE; bản vẽ của DVD Rebar AutoCAD: DVDNAPBANVE trước).'); return; }
@@ -1060,10 +1124,8 @@ async function cmdEdit(C){
     const m = await call('describe', { kind: r.kind, xml: r.xml });
     const res = await paramDialog({ title: r.catalog, member: m, okText: 'Vẽ lại', checkName: n => mkey(r.kind, n) !== mkey(r.kind, r.name) && findRec(r.kind, n) ? dupMsg(r.catalog, n) : null });
     if(!res){ C.log('*Huỷ*'); return; }
-    if(h.src || srcEnts(r).length){ const x = await editSource(C, r, res);
-      C.log('DVDSUA: ' + r.catalog + ' ' + r.name + ' — xoá ' + x.removed + ' đối tượng của hình AutoCAD gốc, chèn khối ' + x.block + ' tại chỗ (' + x.how + (x.dev != null ? ', lệch khung bao ' + Math.round(x.dev) + ' mm' : '') + ')' + (x.inserts ? ' · vẽ lại ' + x.inserts + ' bản chèn' : '') + ' · ' + x.counts + '. U: trả hình gốc + dữ liệu.'); return; }
-    const x = await editMember(C, r, res);
-    C.log('DVDSUA: ' + r.catalog + ' ' + r.name + ' — vẽ lại ' + x.n + ' bản chèn tại chỗ · ' + x.counts + '.');
+    const x = await editAny176(C, r, res, 'DVDSUA');   // Đợt 176 T: thép rời / hình gốc giữ sửa tay
+    C.log('DVDSUA: ' + r.catalog + ' ' + r.name + ' — ' + x.text + '. U: trả lại.');
   }catch(err){ report(C, err, 'DVDSUA'); }
 }
 
@@ -1108,12 +1170,16 @@ async function cmdImport(C){
       + (noLink.length ? '<div style="margin-top:6px;color:#9aa4b2;white-space:normal">Nhóm hình không có cấu kiện trong dữ liệu: ' + esc(noLink.map(g => g.group).join(', ')) + '</div>' : '')
       + '<div style="margin-top:6px;color:#9aa4b2;white-space:normal">Chưa nạp được (giữ nguyên trong bản vẽ): ' + esc(res.raw.map(r => r.key + (r.count ? ' (' + r.count + ')' : '')).join(', ') || 'không có') + (unsup.length ? ' · ' + unsup.length + ' cấu kiện loại web chưa sửa được' : '') + '.</div>'
       + '<div style="color:#9aa4b2;white-space:normal">' + res.notes.map(esc).join('<br>') + '</div></div>';
-    const pick = await new Promise(done => A.dialog({ title: 'DVD Rebar — nạp cấu kiện từ bản vẽ AutoCAD (DVDNAPBANVE)', wide: true, html, okText: 'Nạp', cancelText: 'Huỷ', help: false,
+    // Đợt 176 T: mở bản vẽ ở trang chủ (bảng neo) → tự nạp mọi cấu kiện sửa được chưa có, không hỏi (DVDNAPBANVE gõ tay vẫn hỏi)
+    const auto = !!EV.autoImport; EV.autoImport = false;
+    const stale176 = r => !!(r && r.loose && r.loose.group && !looseEnts(r).length);   // thép rời của add-in mà nhóm không còn (bản vẽ đã qua AutoCAD vẽ lại) → nạp lại từ NOD
+    const pick = auto ? rows.map((x, i) => ({ i, rep: stale176(x.have), ok: x.m.supported && (!x.have || stale176(x.have)) })).filter(x => x.ok) : await new Promise(done => A.dialog({ title: 'DVD Rebar — nạp cấu kiện từ bản vẽ AutoCAD (DVDNAPBANVE)', wide: true, html, okText: 'Nạp', cancelText: 'Huỷ', help: false,
       ok: root => { const sel = []; root.querySelectorAll('input[data-i]').forEach(b => { if(b.checked){ const i = +b.dataset.i; const rep = root.querySelector('input[data-rep="' + i + '"]'); sel.push({ i, rep: !!(rep && rep.checked) }); } }); done(sel); },
       cancel: () => done(null),
       onOpen: root => { const md = root.querySelector('.modal'); if(md){ md.style.width = 'min(1100px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
         const all = root.querySelector('[data-all]'); if(all) all.onchange = () => root.querySelectorAll('input[data-i]').forEach(b => { if(!b.disabled) b.checked = all.checked; }); } }));
     if(!pick){ C.log('*Huỷ*'); return; }
+    if(auto && !pick.length) return;   // Đợt 176 T: tự nạp mà không có gì mới — không ghi bước UNDO
     const tx = dataTx([]); let nNew = 0, nRep = 0, nSkip = 0, nLink = 0, nEnt = 0; const skipped = [];
     const stamp = new Date().toISOString(), file = docName();
     for(const { i, rep } of pick){ const x = rows[i]; const m = x.m;
@@ -1121,11 +1187,11 @@ async function cmdImport(C){
         handles: x.g ? x.g.handles.slice(0, 5000) : [], bbox: x.ents.length ? bboxOf(x.ents) : null, n: x.ents.length, imported: stamp };
       let r = findRec(m.kind, m.name);
       if(r && !rep){ nSkip++; skipped.push(m.catalog + ' ' + m.name); continue; }
-      if(r){ r.xml = m.xml; r.catalog = m.catalog; r.mod = stamp; r.src = src; nRep++; }
+      if(r){ r.xml = m.xml; r.catalog = m.catalog; r.mod = stamp; r.src = src; if(r.loose && !looseEnts(r).length) delete r.loose; nRep++; }   // Đợt 176 T: nhóm thép rời không còn → theo hình của tệp
       else { r = { kind: m.kind, catalog: m.catalog, name: m.name, xml: m.xml, block: uniqueBlock(blockNameFor(m.kind, m.name), null), base: null, mod: stamp, src }; DB.members.push(r); nNew++; }
       if(x.ents.length){ stampSrc(x.ents, r, tx); nLink++; nEnt += x.ents.length; } }
     tx.end();
-    C.log('DVDNAPBANVE: nạp ' + (nNew + nRep) + ' cấu kiện (' + nNew + ' mới' + (nRep ? ', ' + nRep + ' thay' : '') + ')' + (nSkip ? ' · bỏ ' + nSkip + ' trùng tên đã có (' + skipped.join(', ') + ' — chọn "thay" để ghi đè)' : '')
+    C.log('DVDNAPBANVE' + (auto ? ' (tự nạp khi mở bản vẽ)' : '') + ': nạp ' + (nNew + nRep) + ' cấu kiện (' + nNew + ' mới' + (nRep ? ', ' + nRep + ' thay' : '') + ')' + (nSkip ? ' · bỏ ' + nSkip + ' trùng tên đã có (' + skipped.join(', ') + ' — chọn "thay" để ghi đè)' : '')
       + ' · ' + nLink + ' cấu kiện liên kết hình AutoCAD gốc (' + nEnt + ' đối tượng). DVDSUA trên hình gốc để sửa / vẽ lại; DVDQUANLY để xem danh sách. U: bỏ lần nạp.');
     const sd = slabDecls(); if(sd.size) C.log('DVDNAPBANVE: ' + sd.size + ' ô sàn khai báo bằng XDATA (TYPE = SLAB) chưa nạp được — bản web chưa có sàn.');
     if(res.raw.some(r => /^PLANBUILD$/i.test(r.key))) C.log('DVDNAPBANVE: PLANBUILD (thông số dựng mặt bằng kết cấu) giữ nguyên trong bản vẽ — lõi web chưa có.');
@@ -1413,8 +1479,7 @@ async function cmdPanelApply(C){
     const m = await call('describe', { kind: r.kind, xml: p.xml }); if(m.error){ done(false, m.error); return; }
     if(mkey(r.kind, m.name) !== mkey(r.kind, r.name) && findRec(r.kind, m.name)){ done(false, dupMsg(r.catalog, m.name)); return; }
     const res = { xml: m.xml, name: m.name };
-    if(srcEnts(r).length){ const x = await editSource(C, r, res, 'DVDSUA'); C.log('DVD Rebar (bảng Thuộc tính): ' + r.catalog + ' ' + r.name + ' — hình AutoCAD gốc vẽ lại thành khối ' + x.block + '.'); }
-    else { const x = await editMember(C, r, res); C.log('DVD Rebar (bảng Thuộc tính): ' + r.catalog + ' ' + r.name + ' — vẽ lại ' + x.n + ' bản chèn tại chỗ · ' + x.counts + '. U: trả lại.'); }
+    { const x = await editAny176(C, r, res, 'DVDSUA'); C.log('DVD Rebar (bảng Thuộc tính): ' + r.catalog + ' ' + r.name + ' — ' + x.text + '. U: trả lại.'); }   // Đợt 176 T
     done(true, { xml: r.xml, name: r.name });
     setTimeout(() => { try{ const ins = insertsOf(r.block); if(ins.size || looseEnts(r).length) selectInserts(r); else pushSelection([]); }catch(_){} }, 0);
   }catch(err){ done(false, err.message || String(err)); report(C, err, 'DVDSUA'); }
@@ -1493,7 +1558,7 @@ function onLoadedNod(){
     try{
       const nod = DVDCAD.dictionary ? DVDCAD.dictionary('DVDRebar') : null;
       if(DB.members.length) nodSoon(50);
-      else if(nod && nod.length && docksOn() && !(A.busy && A.busy())) runCmd('DVDNAPBANVE');
+      if(nod && nod.length && docksOn() && !(A.busy && A.busy())){ EV.autoImport = true; runCmd('DVDNAPBANVE'); }   // Đợt 176 T: tự nạp (không hỏi) → bảng Dự án; cấu kiện đã có mà nhóm thép rời không còn → nạp lại
     }catch(_){}
   }, 900);
 }
@@ -1626,4 +1691,4 @@ startWatch();
 // W2: trang chủ DVD Rebar (DVD_HOST.config.dvdrebar.docks) / DVDBANGNEO: dựng bảng neo + nạp lõi ngay (bảng Thuộc tính)
 if(docksOn()){ try{ ensureDocks(); core().catch(() => {}); }catch(err){ console.warn('dvdrebar docks', err); } }
 window.__dvdrebarBridge = { dispose(){ window.removeEventListener('message', onMessage); stopWatch(); closePanel(); dropCore(); docksDetach(); clearTimeout(NODT.t); try{ DVDCAD.off('drawingLoaded', onLoadedNod); DVDCAD.off('beforeSaveNod', onBeforeSaveNod); }catch(_){} }, nod: NODT, nodRefresh, schedData, dk: DK, pushSelection, pushSchedule, pushMembers, state: S, core: CORE, db: DB, call, recOfEnt, insertsOf, hitOf, srcEnts, present,
-  insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd, buildV3, rebarObjs, barOf, byH, hOf, geomOf, ev: EV, idle: () => EV.q, looseEnts };
+  insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd, buildV3, rebarObjs, barOf, byH, hOf, geomOf, ev: EV, idle: () => EV.q, looseEnts, memberItems176 };
