@@ -355,3 +355,32 @@ Người dùng chọn **một bảng** (như AutoCAD): bảng neo phải "Thuộ
 - Bảng Thuộc tính **mở mặc định** ở trang chủ DVD Rebar: lần đầu sau bản này (`localStorage` `dvdrebar:g176props` chưa có) add-in mở bảng một lần (người dùng trước đó đã đóng bảng Thuộc tính DVD Rebar cũ); sau đó theo lựa chọn của người dùng (Ctrl+1 / nút trên thanh trạng thái).
 - Bảng neo trái "Dự án DVD Rebar" và dưới "Thống kê thép" giữ nguyên; thanh trạng thái còn hai nút; `DVDBANGNEO` / DVDCAIDAT bật / tắt cả hai bảng + mục; bố cục cũ của bảng phải (`dvd:dock:dvdrebar-thuoctinh`) được xoá.
 - Mục thu gọn / mở bằng bấm tiêu đề "DVD REBAR" (nhớ: `dvd:psec:dvdrebar`); các mục chung của bảng (Chung / Hình học…) cũng thu gọn / mở được. Giao diện sáng / tối: bảng Thuộc tính theo DVDCAD, trang trong mục nhận `theme` như các bảng neo.
+
+## Đợt 177 M (W4 các lô sau) — Cấu kiện còn lại, Kiểm tra, Hệ thống (01/12)
+
+Tên lệnh, lời nhắc, từ khoá như bản AutoCAD; phần tính ở lõi DVD Rebar (RPC của `Services\Web177M.cs` → `Pure\Core\W177M` — bản AutoCAD gọi chính các hàm đó, part
+tự kiểm "Đợt 177 M"). Khối `// ---- Đợt 177 M` trong `addins/dvdrebar.js`; nút ribbon thêm bằng `ribbon177` (bọc `ribbonDef`, không sửa thân ribbon / `NOT_YET` — mục đã có tự
+bỏ khỏi `DVDCHUACOWEB`).
+
+| Lệnh | Việc | RPC (lõi) |
+|---|---|---|
+| `DVDKIEMTRA` | Kiểm tra bản vẽ: cùng số hiệu khác Φ / chiều dài / hình, thanh chưa số hiệu, dài hơn cây thép, gối uốn, mác thép (một Φ nhiều mác, khác bảng mác theo Φ), móc đai kháng chấn, tag / bản thể hiện mất thanh, thông số cấu kiện lỗi, một tên nhiều loại — bảng Lỗi / Cảnh báo / Gợi ý, nhấp dòng phóng tới đối tượng, "Kiểm tra lại" | `checkDrawing { items, members }` (`DrawingCheckCore`) |
+| `DVDVACHAM` | Va chạm thép `TatCa` / `Chon` (thép – thép, lớp bảo vệ, thép ra ngoài bê tông) — bảng mục, nhấp dòng chọn cấu kiện | `clashCheck { members, options? }` (`ClashEngine`) |
+| `DVDDONDULIEU` | `DonThua`: tag / đường rải / nhãn đoạn mất thanh, bản thể hiện mất thanh gốc (xoá), thanh trỏ đường rải đã xoá (bỏ liên kết) → `TatCa` / `TungNhom` / `Khong`, một U. `BanGiaoSach`: chưa có ở web | `cleanupScan { items, apply? }` (`CleanupCore`) |
+| `DVDMOHINH3D` | Mô hình 3D các cấu kiện (bê tông + thép) trong hộp thoại — khung xem 3D của bản web (`js/viewer3d.js` + `css/viewer3d.css` nạp từ địa chỉ DVD Rebar web), góc nhìn, bật / tắt bê tông, chữ | `model3d { members, title }` (`Core3DProject`) |
+| `DVDXUATIFC` | Kèm cốt thép `Co` / `Khong` → tải `<tên bản vẽ>.ifc` (IFC 2x3) | `exportIfc { members, name, rebar }` (`IfcExport`, cần bản quyền) |
+| `DVDMATCAT` | Mặt cắt dầm `Tao` / `Doi` / `Xoa` / `TuDong`: nhấp trên mặt dọc / ký hiệu mặt cắt → vẽ lại dầm tại chỗ (giữ sửa tay). Sàn: ô "Mặt cắt tại Y" của bảng thông số | `beamSection { xml, op, x, no, to }` (`BeamSectionCore`) |
+| `DVDCHEPDAM` | Chọn dầm (hoặc `DanhSach`) → tên mới (gợi ý D1 → D2) → hộp thông số với số liệu dầm gốc → điểm vẽ | `copyMember { kind, xml, name?, names }` (`BeamManagerViewModel.CopyAs`) |
+| `DVDQLCOT` · `DVDQLVACH` · `DVDQLCKDB` | Bảng quản lý theo loại (cột; vách lỗ mở / lõi / vát / tường vây; bể, tường chắn, sê nô, ô văng, tam cấp, thang đặc biệt): Chọn, Sửa… (vẽ lại tại chỗ), Vẽ mới… | `describe` / `render` / `redrawKeep` |
+| `DVDRAIDAI` | Chọn cột → bảng thông số mở ở thẻ đai → vẽ lại cột tại chỗ | như trên |
+| `DVDTIMLENH` (cả nút "Lệnh Gần Đây") | Gõ tên không dấu (ve dam, thep san), lệnh tắt hoặc DVD…; ô trống: lệnh gần đây (nhớ `localStorage` `dvdrebar:recent177`, 10 lệnh) | `searchCommands { query, commands }` (`CommandSearchCore`) |
+| `DVDKHOTHEP` | Thư viện thép: Φ, kg/m, diện tích, mác theo Φ, cây thép (xem) | `library` |
+| `DVDCOGIMOI` · `DVDBANMOI` | Có gì mới ở bản web · kiểm bản mới (service worker; có bản chờ → tải lại trang) | `status` |
+| `DVDDUANMAU` | Dự án mẫu: dầm, cột, móng cọc, móng đơn, cầu thang mặc định của lõi vẽ rời thành hàng từ một điểm (một U) | `new` / `render` |
+
+- Ribbon (chỉ thêm MỘT nút lớn để thẻ không tràn ở 1366 px): Cấu Kiện › Dầm ▾ (+ Mặt cắt, Chép dầm), Cột / Vách ▾ (+ Quản lý cột, Quản lý vách, Rải thép đai), Bất Kỳ ▾
+  (+ Quản lý cấu kiện đặc biệt); Kiểm Tra: nút lớn **Kiểm Tra** ▾ (Kiểm tra bản vẽ, Va chạm thép, Dọn dữ liệu, Mô hình 3D, Xuất IFC); Hệ Thống › Trợ Giúp ▾ (+ Tìm lệnh / Lệnh gần đây,
+  Thư viện thép, Có gì mới, Bản mới, Dự án mẫu).
+- `window.__dvdrebarM177 = { state, find, prune, origin }`: `state.last` (kết quả lệnh cuối, cho e2e), `state.quiet` (e2e: không mở hộp thoại báo cáo).
+- Kiểm: `tools/e2e/run.mjs --m177` (`tools/e2e/m177.mjs`, lõi thật). Chưa có ở web (còn trong `DVDCHUACOWEB`): Dầm cong, Thép lưới móng, Cấu kiện bất kỳ, Sửa thép trên 3D,
+  Xuất ETABS, Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Mẫu Excel, Template, Lớp; Trợ lý AI / MCP (cần quyết định khoá API trên web).

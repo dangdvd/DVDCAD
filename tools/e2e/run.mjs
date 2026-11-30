@@ -618,6 +618,13 @@ if (WURL && !FAKE && process.argv.includes("--w176c")) {
     await ev("localStorage.removeItem('dvdrebar:mode'), 1");
     await w176cTests({ step, ev, waitFor, click, mouse, B, sleep, saveText, saveB64, getBig });
 }
+// ---- Đợt 177 M: lệnh Cấu kiện còn lại / Kiểm tra / Hệ thống của add-in (lõi thật) — node tools/e2e/run.mjs … --m177
+if (WURL && !FAKE && process.argv.includes("--m177")) {
+    const { m177Tests } = await import("./m177.mjs");
+    await ev("localStorage.removeItem('dvdrebar:mode'), 1");
+    await ev(HELP);
+    await m177Tests({ step, ev, waitFor, click, B, sleep, saveText });
+}
 
 // ------------------------------------------------------------------ Đợt 176 S: sàn đầy đủ (DVDTHEPSAN / DVDSANPHANG) — lõi thật, chèn rời (gói v3: XDATA SLAB / SLABBEAM / SLABCOL / SLABHOLE + DVDSAN / DVDOSAN)
 //   --s176 <thư mục ra của DvdWebTest s176>: mẫu tường + cột + lỗ (S176_cot_lo.xml); tệp DXF / DWG DVDCAD ghi ra (files/S176_*) cho phần DxfIn của bài AutoCAD "Đợt 176 S"
