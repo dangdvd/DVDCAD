@@ -293,6 +293,9 @@
 "\": gốc (": [
 "dvd-acad-3dy.js"
 ],
+"\": thêm": [
+"dvdrebar.js"
+],
 "\": đây là mã chạy bên trong AutoCAD (.dll / .arx / .fas), DVDCAD không chạy được. Cần bản .lsp từ tác giả.": [
 "dvd-addins.js"
 ],
@@ -659,6 +662,9 @@
 ],
 "(mọi loại)": [
 "dvd-acad-x10.js"
+],
+"(mở /du-an để xem).": [
+"dvdrebar.js"
 ],
 "(mở bằng DVDCAD)": [
 "dvd-cloud.js"
@@ -1575,6 +1581,9 @@
 "= Bằng": [
 "dvd-acad-more.js"
 ],
+"> Bảng neo DVD Rebar cạnh bản vẽ: Dự án (trái), Thuộc tính (phải, kiêm lõi), Thống kê (dưới)": [
+"dvdrebar.js"
+],
 "> Bật": [
 "dvd-acad-x30.js"
 ],
@@ -2295,6 +2304,7 @@
 "dvd-acad-x8.js",
 "dvd-cloud.js",
 "dvd-cmd.js",
+"dvdrebar.js",
 "index.html"
 ],
 "Bản vẽ (*.dwg; *.dxf)": [
@@ -2312,6 +2322,9 @@
 ],
 "Bản vẽ DWG / DXF": [
 "dvd-acad-start.js"
+],
+"Bản vẽ chưa có cấu kiện để ghi.": [
+"dvdrebar.js"
 ],
 "Bản vẽ chưa có góc nhìn đặt tên (VIEW).": [
 "dvd-acad-dlg2.js"
@@ -2344,6 +2357,9 @@
 ],
 "Bản vẽ chưa có nền PDF / DWF (PDFATTACH, DWFATTACH).": [
 "dvd-acad-x28.js"
+],
+"Bản vẽ chưa có thép / cấu kiện DVD Rebar.": [
+"dvdrebar.js"
 ],
 "Bản vẽ chưa có vết can.": [
 "dvd-acad-x39.js"
@@ -2379,6 +2395,9 @@
 ],
 "Bản vẽ hiện tại": [
 "dvd-acad-dlg.js"
+],
+"Bản vẽ không còn cấu kiện": [
+"dvdrebar.js"
 ],
 "Bản vẽ không còn khối 3D để chiếu.": [
 "dvd-acad-x19.js"
@@ -8351,6 +8370,12 @@
 "DRAGMODE [Bật / Tắt / Tự động]": [
 "dvd-acad-x16.js"
 ],
+"DVD Rebar (bảng Thuộc tính):": [
+"dvdrebar.js"
+],
+"DVD Rebar (bảng Thuộc tính): thanh": [
+"dvdrebar.js"
+],
 "DVD Rebar (lõi)": [
 "dvdrebar.js"
 ],
@@ -8382,6 +8407,15 @@
 "dvdrebar.js"
 ],
 "DVD Rebar — thống kê thép (DVDTHONGKE)": [
+"dvdrebar.js"
+],
+"DVD Rebar: (bảng Thuộc tính) sửa thanh thép theo bảng": [
+"dvdrebar.js"
+],
+"DVD Rebar: (bảng Thuộc tính) vẽ lại cấu kiện theo thông số vừa sửa trong bảng": [
+"dvdrebar.js"
+],
+"DVD Rebar: bật / tắt bảng neo cạnh bản vẽ (Dự án, Thuộc tính, Thống kê)": [
 "dvdrebar.js"
 ],
 "DVD Rebar: chèn rời một cấu kiện của bản vẽ bằng thực thể CAD thật (kích thước, khối tag + thuộc tính, kiểu chữ DVD_TEXT) như bản AutoCAD": [
@@ -8418,6 +8452,9 @@
 "dvdrebar.js"
 ],
 "DVD Rebar: hướng dẫn — các lệnh của add-in DVD Rebar trong DVDCAD": [
+"dvdrebar.js"
+],
+"DVD Rebar: không dựng được bảng neo —": [
 "dvdrebar.js"
 ],
 "DVD Rebar: không lưu được bản sao dữ liệu cấu kiện vào trình duyệt (vẫn lưu khi Save bản vẽ).": [
@@ -8497,6 +8534,15 @@
 ],
 "DVD-VN (màu → nét)": [
 "dvd-acad-x9.js"
+],
+"DVDBANGNEO: DVDCAD này chưa có bảng neo (DVDCAD.dock).": [
+"dvdrebar.js"
+],
+"DVDBANGNEO: đã bật bảng neo DVD Rebar.": [
+"dvdrebar.js"
+],
+"DVDBANGNEO: đã tắt bảng neo (lõi chạy ngầm như trước).": [
+"dvdrebar.js"
 ],
 "DVDCAD chạy add-in AutoLISP dạng mã nguồn (.lsp, kèm hộp thoại .dcl, hàm vla- / vlax-) và JavaScript (.js). Bộ tiện ích nhiều tệp: bấm \"Nạp cả thư mục…\" hoặc chọn gói .zip. File .fas / .vlx (LISP đã biên dịch, mã hoá), .dll / .arx / .dvb (chương trình Windows nối vào AutoCAD) không chạy được — cần bản .lsp từ tác giả. Có thể gõ thẳng biểu thức LISP ở dòng lệnh, ví dụ": [
 "dvd-addins.js"
@@ -9255,11 +9301,17 @@
 "Dự Án": [
 "dvdrebar.js"
 ],
+"Dự án DVD Rebar": [
+"dvdrebar.js"
+],
 "Dự án Inventor": [
 "dvd-acad-ui.js"
 ],
 "Dự án VBA": [
 "dvd-addins.js"
+],
+"Dự án web:": [
+"dvdrebar.js"
 ],
 "Dựng lại biên": [
 "dvd-acad-dlg.js"
@@ -12195,6 +12247,9 @@
 "Không còn lần chọn nào để hoàn tác.": [
 "dvd-acad-core.js"
 ],
+"Không còn thanh": [
+"dvdrebar.js"
+],
 "Không còn thao tác PEDIT nào để hoàn tác.": [
 "dvd-acad-cmds.js"
 ],
@@ -14636,6 +14691,9 @@
 ],
 "Lên / xuống": [
 "dvd-acad-x35.js"
+],
+"Lõi DVD Rebar chưa có lệnh dự án web (cập nhật trang DVD Rebar web).": [
+"dvdrebar.js"
 ],
 "Lõi DVD Rebar không có lệnh": [
 "dvdrebar.js"
@@ -19913,6 +19971,9 @@
 "Thuộc tính (Ctrl+1)": [
 "dvd-acad-ui.js:attr"
 ],
+"Thuộc tính DVD Rebar": [
+"dvdrebar.js"
+],
 "Thuộc tính bản vẽ (Drawing Properties): tiêu đề, tác giả, từ khoá, ghi chú, thống kê, thuộc tính tuỳ chỉnh": [
 "dvd-acad-dlg.js"
 ],
@@ -20352,6 +20413,9 @@
 "dvdrebar.js"
 ],
 "Thống kê thêm như trước": [
+"dvdrebar.js"
+],
+"Thống kê:": [
 "dvdrebar.js"
 ],
 "Thời gian": [
@@ -21859,6 +21923,9 @@
 ],
 "Tính kích thước theo": [
 "dvd-acad-cmds.js"
+],
+"Tính lúc": [
+"dvdrebar.js"
 ],
 "Tính từ điểm đầu; số âm để vẽ ngược chiều": [
 "index.html"
@@ -24469,6 +24536,9 @@
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js"
 ],
+"bản chèn khối": [
+"dvdrebar.js"
+],
 "bản chèn trên bản vẽ": [
 "dvd-acad-dlg.js"
 ],
@@ -24680,6 +24750,9 @@
 ],
 "chỉ dùng trong khung 3D.": [
 "dvd-acad-x35.js"
+],
+"chỉ dữ liệu (không có hình trên bản vẽ)": [
+"dvdrebar.js"
 ],
 "chỉ dữ liệu (nạp từ bản vẽ AutoCAD)": [
 "dvdrebar.js"
@@ -25152,6 +25225,9 @@
 "dvd-acad-3d.js"
 ],
 "hình AutoCAD gốc": [
+"dvdrebar.js"
+],
+"hình AutoCAD gốc (": [
 "dvdrebar.js"
 ],
 "hình chiếu phụ (": [
@@ -26200,6 +26276,9 @@
 "thành ảnh": [
 "dvd-acad-x8.js"
 ],
+"thép rời · nhóm": [
+"dvdrebar.js"
+],
 "thêm": [
 "dvd-acad-core.js",
 "dvd-acad-dlg3.js"
@@ -26252,6 +26331,9 @@
 ],
 "trong vùng chỉ định": [
 "dvd-acad-dlg2.js"
+],
+"trên bản vẽ.": [
+"dvdrebar.js"
 ],
 "trên bản vẽ?": [
 "dvdrebar.js"
@@ -26697,6 +26779,9 @@
 "· lọc:": [
 "index.html"
 ],
+"· lỗi:": [
+"dvdrebar.js"
+],
 "· máy chủ bản quyền thử": [
 "dvdrebar.js"
 ],
@@ -26710,6 +26795,9 @@
 "dvd-acad-x6.js"
 ],
 "· thanh gốc": [
+"dvdrebar.js"
+],
+"· theo thanh trên bản vẽ": [
 "dvdrebar.js"
 ],
 "· thép sửa từng thanh (nhấp đúp), chép / xoá giữ liên kết · DVDSUA vẽ lại cả cấu kiện.": [
@@ -28150,6 +28238,9 @@
 ],
 "Đã ghi kích thước xoay": [
 "dvd-acad-x14.js"
+],
+"Đã ghi vào dự án web \"": [
+"dvdrebar.js"
 ],
 "Đã gom": [
 "dvd-acad-x10.js"
@@ -31475,6 +31566,9 @@
 "dvd-acad-x6.js",
 "dvd-acad-x9.js"
 ],
+"đối tượng. U: trả lại.": [
+"dvdrebar.js"
+],
 "đối tượng. Đối tượng 2D chỉ nhân theo mặt bằng.": [
 "dvd-acad-x2.js"
 ],
@@ -31941,6 +32035,9 @@
 "— DVDCAD chạy được .lsp kèm hộp thoại .dcl, hàm vla- / vlax-, Excel, reactor — hoặc viết lại phần xử lý bằng": [
 "dvd-addins.js"
 ],
+"— DVDCAD này chưa có DVDCAD.dock": [
+"dvdrebar.js"
+],
 "— Enter / chuột phải để xong": [
 "dvd-acad-core.js"
 ],
@@ -32020,6 +32117,9 @@
 "index.html"
 ],
 "— hình AutoCAD gốc (": [
+"dvdrebar.js"
+],
+"— hình AutoCAD gốc vẽ lại thành khối": [
 "dvdrebar.js"
 ],
 "— khung nhìn đang trỏ vào vùng trống (bản vẽ nằm xa khung). File lưu hướng nhìn chưa khớp nội dung.": [

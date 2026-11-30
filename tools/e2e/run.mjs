@@ -613,7 +613,114 @@ if (CADDIR) {
           for (const t of Object.values(R || {})) for (const p of (t && t.panels) || []) if (p.id === 'acmds') walk(p.items);
           return { host: !!(it && it.host), fresh: !!(it && it.code.length > 1000), old: DVDCmd.commands.some(c => c.k.includes('DVDCUTHU')), acmds: cmds.filter(c => /^DVD(VE|SUA|THONG|QUAN|CHEN|CHEP|CHEDO|NAP|REBAR)/.test(c)), tab: !!(R && R.dvdrebar) }; })()`);
         return { ok: !!back && r.host && r.fresh && !r.old && !r.acmds.length && r.tab, detail: JSON.stringify(r) };
-    });    after.push(() => { csrv.closeAllConnections(); csrv.close(); });
+    });
+    // ---------- W2 (30/11): trang chủ DVD Rebar web = DVDCAD + bảng neo (Dự án / Thuộc tính / Thống kê) — chạy với --w2 và --cad-dir là bản dựng có
+    // DVD_HOST.config.dvdrebar.docks (build-cad.ps1 -AddinConfig '{"dvdrebar":{"url":"/?nhung=dvdcad","docks":true}}' -HomeUrl /du-an), gói web có trang /bang
+    if (process.argv.includes("--w2")) {
+        const W2H = `(() => { if (window.__w2) return 1; window.__w2 = {
+          doc(id) { const w = DVDCAD.dockFrame(id); try { return w && w.document; } catch (_) { return null; } },
+          tt() { return this.doc('dvdrebar-thuoctinh'); }, da() { return this.doc('dvdrebar-duan'); }, tk() { return this.doc('dvdrebar-thongke'); },
+          txt(id) { const d = this.doc(id); return d && d.body ? d.body.innerText : ''; },
+          setVal(el, v) { const W = el.ownerDocument.defaultView; const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new W.Event('input', { bubbles: true })); el.dispatchEvent(new W.Event('change', { bubbles: true })); },
+          btn(doc, re) { return [...doc.querySelectorAll('button')].find(b => re.test(b.textContent) && !b.disabled); },
+          mem() { return __dvdrebarBridge.db.members.map(m => m.name); }
+        }; return 1; })()`;
+        const w2 = async () => { await ev(HELP); await ev(W2H); };
+        await step("W2", "trang chủ / → DVDCAD (/cad/) với 3 bảng neo DVD Rebar; lõi = bảng Thuộc tính (?nhung=bang); /du-an = giao diện cũ", async () => {
+            const lg = !FAKE && LIC ? await login(CBASE) : null;
+            await B.go(CBASE + "/du-an");
+            const old = await waitFor("location.pathname === '/du-an' && !!document.querySelector('nav.navstrip') && /Dự án/.test(document.querySelector('nav.navstrip').innerText) ? 1 : 0", 90000);
+            await B.go(CBASE + "/");
+            const red = await waitFor("location.pathname === '/cad/' && !!(window.DVDAcad && window.DVDCAD && window.DVDCAD.docks) && document.readyState === 'complete' ? 1 : 0", 90000);
+            if (!red) return { ok: false, detail: "không chuyển sang /cad/: " + await ev("location.href") };
+            const ready = await waitFor("(() => { const B = window.__dvdrebarBridge; return B && B.core.ready && B.core.dock && B.dk.peers['dvdrebar-duan'] && B.dk.peers['dvdrebar-duan'].ready ? 1 : 0; })()", 150000);
+            await w2();
+            const r = await ev(`({ docks: DVDCAD.docks().map(d => d.id + ':' + d.side + ':' + (d.open ? 'mở' : 'đóng')), core: __dvdrebarBridge.core.url, tt: __w2.txt('dvdrebar-thuoctinh').slice(0, 160), da: __w2.txt('dvdrebar-duan').slice(0, 160), home: DVD_HOST.home, sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent) })`);
+            const ok = !!old && !!ready && ["dvdrebar-duan:left:mở", "dvdrebar-thuoctinh:right:mở", "dvdrebar-thongke:bottom:đóng"].every(x => r.docks.includes(x)) && /nhung=bang/.test(r.core) && /Thuộc tính/.test(r.tt) && /Bản vẽ/.test(r.da) && r.home === "/du-an" && r.sb.length === 3;
+            return { ok, detail: (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
+        });
+        await step("W2", "bảng Dự án › ＋ Vẽ mới › Dầm → hộp thông số → điểm chèn → D1 trên bản vẽ + trong bảng Dự án", async () => {
+            await w2(); await ev("__e.fresh()");
+            const n = await ev(`(() => { const d = __w2.da(), s = d.getElementById('newKind'); if (![...s.options].some(o => o.value === 'beam')) return 0; __w2.setVal(s, 'beam'); return s.options.length; })()`);
+            if (!n) return { ok: false, detail: "bảng Dự án chưa có danh sách loại: " + await ev("__w2.txt('dvdrebar-duan').slice(0, 200)") };
+            const okd = await ev("__e.clickOk('Vẽ', 120000)", 130000);
+            if (!okd) return { ok: false, detail: "không thấy hộp thông số: " + await ev("__e.dlgText().slice(0, 200)") };
+            await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
+            await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+            const da = await waitFor("[...__w2.da().querySelectorAll('#dwg .it')].some(x => /D1/.test(x.innerText)) ? __w2.txt('dvdrebar-duan') : null", 20000);
+            const r = await ev("({ mem: __w2.mem(), bars: __dvdrebarBridge.rebarObjs().length })");
+            return { ok: r.mem.includes("D1") && r.bars > 10 && !!da, detail: JSON.stringify(r) + " · bảng: " + String(da || "").replace(/\s+/g, " ").slice(0, 160) };
+        });
+        await step("W2", "nhấp D1 trong bảng Dự án → bản vẽ chọn + phóng tới; bảng Thuộc tính hiện thông số dầm (ParamSheet)", async () => {
+            await w2();
+            await ev("(() => { const it = __w2.da().querySelector('#dwg .it'); it.click(); return 1; })()");
+            const tt = await waitFor("(() => { const d = __w2.tt(); return d && /D1/.test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0 ? d.body.innerText : null; })()", 30000);
+            const r = await ev("({ sel: selEnts.size, cards: __w2.tt().querySelectorAll('.ps-card').length, on: !!__w2.da().querySelector('#dwg .it.on') })");
+            return { ok: !!tt && r.sel > 0 && r.cards > 0 && r.on, detail: JSON.stringify(r) + " · " + String(tt || "").replace(/\s+/g, " ").slice(0, 200) };
+        });
+        await step("W2", "sửa một ô trong bảng Thuộc tính → Lưu · vẽ lại → dữ liệu + hình đổi, một U trả lại", async () => {
+            await w2();
+            const pick = await ev(`(() => { const d = __w2.tt(); const ins = [...d.querySelectorAll('.ps-body input')].filter(i => i.type !== 'checkbox' && !i.disabled && !i.readOnly && /^\\d{3,4}$/.test(i.value));
+              const i = ins[0]; if (!i) return null; const row = i.closest('.ps-row, label, tr, div'); const v0 = i.value; window.__w2x = { xml: __dvdrebarBridge.db.members[0].xml, u: editUndoStack.length, n: __dvdrebarBridge.rebarObjs().length };
+              __w2.setVal(i, String(+v0 + 50)); return { v0, label: row ? row.innerText.slice(0, 40) : '' }; })()`);
+            if (!pick) return { ok: false, detail: "không có ô số để sửa" };
+            const can = await waitFor("(() => { const b = __w2.btn(__w2.tt(), /^Lưu/); return b ? 1 : 0; })()", 15000);
+            if (!can) return { ok: false, detail: "nút Lưu không bật: " + await ev("__w2.txt('dvdrebar-thuoctinh').slice(0, 300)") };
+            await ev("__w2.btn(__w2.tt(), /^Lưu/).click(), 1");
+            const done = await waitFor("__dvdrebarBridge.db.members[0].xml !== __w2x.xml && !DVDAcad.busy() ? 1 : 0", 60000);
+            await waitFor("!/●/.test(__w2.txt('dvdrebar-thuoctinh')) ? 1 : 0", 8000);
+            const r = await ev(`(() => { const x1 = __dvdrebarBridge.db.members[0].xml, u1 = editUndoStack.length; undoEdit(); const back = __dvdrebarBridge.db.members[0].xml === __w2x.xml; redoEdit(); return { u: u1 - __w2x.u, back, again: __dvdrebarBridge.db.members[0].xml === x1, dirty: /●/.test(__w2.txt('dvdrebar-thuoctinh')) }; })()`);
+            return { ok: !!done && r.u === 1 && r.back && r.again && !r.dirty, detail: JSON.stringify(pick) + " · " + JSON.stringify(r) };
+        });
+        await step("W2", "chọn một thanh thép → bảng Thuộc tính: thông tin thanh (describeBar) → đổi Φ → Sửa thanh (editBar), một U", async () => {
+            await w2();
+            const h = await ev(`(() => { const B = __dvdrebarBridge; const b = B.rebarObjs().find(e => B.barOf(e) === e && !e.grp); if (!b) return null; window.__w2b = { h: B.hOf(b), u: editUndoStack.length }; DVDCAD.setSelection([b]); return B.hOf(b); })()`);
+            if (!h) return { ok: false, detail: "không có thanh" };
+            const tt = await waitFor("(() => { const d = __w2.tt(); return d && /Thanh/.test(d.body.innerText) && d.querySelector('.pal-form input') ? d.body.innerText : null; })()", 30000);
+            if (!tt) return { ok: false, detail: "bảng không hiện thanh: " + await ev("__w2.txt('dvdrebar-thuoctinh').slice(0, 200)") };
+            const d0 = await ev(`(() => { const i = __w2.tt().querySelector('.pal-form input'); const v = +i.value; __w2.setVal(i, String(v === 22 ? 25 : 22)); return v; })()`);
+            await ev("__w2.btn(__w2.tt(), /Sửa thanh/).click(), 1");
+            const nd = d0 === 22 ? 25 : 22;
+            const ok1 = await waitFor(`(() => { const b = __dvdrebarBridge.byH(__w2b.h); if (!b) return 0; const L = DVDCAD.xdata.get(b, 'DVDRebar') || []; const i = L.findIndex(x => x[1] === 'DIA'); return i >= 0 && +L[i + 1][1] === ${nd} && !DVDAcad.busy() ? 1 : 0; })()`, 60000);
+            const u = await ev("editUndoStack.length - __w2b.u");
+            return { ok: !!ok1 && u === 1, detail: `thanh ${h}: Φ ${d0} → ${nd} (${!!ok1}) · bước UNDO +${u} · ` + String(tt).replace(/\s+/g, " ").slice(0, 160) };
+        });
+        await step("W2", "bảng Thống kê (dưới): mở bằng nút thanh trạng thái → bảng thống kê thép của bản vẽ, tổng kg", async () => {
+            await w2();
+            await ev("document.querySelector('#dvdDockSB [data-dock=dvdrebar-thongke]').click(), 1");
+            const t1 = await waitFor("(() => { const d = __w2.tk(); const t = d && d.getElementById('total'); return t && /kg/.test(t.textContent) ? t.textContent : null; })()", 60000);
+            if (!t1) return { ok: false, detail: "chưa có thống kê: " + await ev("__w2.txt('dvdrebar-thongke').slice(0, 200)") };
+            const rows = await ev("__w2.tk().querySelectorAll('tbody tr').length");
+            return { ok: /kg/.test(t1) && rows > 3, detail: `${t1} · ${rows} dòng` };
+        });
+        await step("W2", "Dự án web: Ghi bản vẽ → dự án (kho trình duyệt của /du-an); xoá D1 khỏi bản vẽ; Chèn D1 từ dự án web lại vào bản vẽ", async () => {
+            await w2();
+            await ev("__w2.da().getElementById('btnPut').click(), 1");
+            const st = await waitFor("/Đã ghi/.test(__w2.da().getElementById('status').textContent) ? __w2.da().getElementById('status').textContent : null", 30000);
+            const saved = await ev("(() => { const t = localStorage.getItem('dvdrebar.web.project.v1') || ''; return /D1/.test(t) ? t.length : 0; })()");
+            await ev("(() => { const it = [...__w2.da().querySelectorAll('#dwg .it')].find(x => /D1/.test(x.innerText)); it.querySelector('[data-a=delete]').click(); return 1; })()");
+            const del = await ev("__e.clickOk('Xoá', 30000)", 40000);
+            await ev("__e.idle(30000)", 40000);
+            const gone = await waitFor("!__w2.mem().includes('D1') ? 1 : 0", 20000);
+            await ev("__w2.da().getElementById('btnReload').click(), 1");
+            const can = await waitFor("(() => { const it = [...__w2.da().querySelectorAll('#web .it')].find(x => /D1/.test(x.innerText)); const b = it && it.querySelector('[data-a=projectInsert]'); return b && !b.disabled ? 1 : 0; })()", 20000);
+            if (!can) return { ok: false, detail: `ghi: ${st} · lưu ${saved} B · xoá ${del}/${!!gone} · không thấy D1 ở dự án web: ` + await ev("__w2.txt('dvdrebar-duan').slice(0, 300)") };
+            await ev("(() => { const it = [...__w2.da().querySelectorAll('#web .it')].find(x => /D1/.test(x.innerText)); it.querySelector('[data-a=projectInsert]').click(); return 1; })()");
+            await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
+            await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+            const back = await waitFor("__w2.mem().includes('D1') ? 1 : 0", 20000);
+            return { ok: !!st && saved > 0 && del && !!gone && !!back, detail: `ghi: ${st} · kho ${saved} B · xoá ${del}/${!!gone} · chèn lại từ dự án web: ${!!back}` };
+        });
+        await step("W2", "giao diện tối / sáng của DVDCAD áp cho trang trong bảng neo (Thuộc tính, Dự án)", async () => {
+            await w2();
+            const th = () => ev("({ tt: __w2.tt().documentElement.getAttribute('data-theme'), da: __w2.da().documentElement.getAttribute('data-theme'), bg: getComputedStyle(__w2.da().body).backgroundColor })");
+            const a = await th(); await ev("document.getElementById('themeBtn').click(), 1"); await sleep(400);
+            const b = await th(); await ev("document.getElementById('themeBtn').click(), 1"); await sleep(400);
+            const c = await th();
+            return { ok: a.tt === "dark" && a.da === "dark" && b.tt === "light" && b.da === "light" && c.tt === "dark" && a.bg !== b.bg, detail: JSON.stringify([a, b, c]) };
+        });
+    }
+    after.push(() => { csrv.closeAllConnections(); csrv.close(); });
 }
 
 // ------------------------------------------------------------------ kết quả
