@@ -5,6 +5,9 @@
 "\" (chưa được cấp quyền — dùng OPEN).": [
 "dvd-acad-x33.js"
 ],
+"\" (lưu bản vẽ để ghi lại).": [
+"dvdrebar.js"
+],
 "\" (lệnh đã nạp vẫn dùng được tới khi mở lại ứng dụng).": [
 "dvd-acad-dlg2.js"
 ],
@@ -153,6 +156,9 @@
 "\" title=\"Thêm vào từ điển riêng\">+ Từ điển": [
 "dvd-acad-x8.js"
 ],
+"\" title=\"Xoá mục\">✕": [
+"dvdrebar.js"
+],
 "\" title=\"Điều kiện vật liệu\">": [
 "dvd-acad-dlg.js"
 ],
@@ -232,6 +238,9 @@
 "\" định nghĩa lại,": [
 "dvd-acad-x22.js"
 ],
+"\" đổi thành \"": [
+"dvdrebar.js"
+],
 "\" — dùng x,y · @dx,dy · dài<góc": [
 "dvd-acad-core.js"
 ],
@@ -293,6 +302,12 @@
 "\">Chèn": [
 "dvd-acad-x8.js"
 ],
+"\">Chèn…": [
+"dvdrebar.js"
+],
+"\">Chép": [
+"dvdrebar.js"
+],
 "\">Cài": [
 "dvd-addins.js"
 ],
@@ -319,7 +334,8 @@
 "\">Xoá": [
 "dvd-acad-x2.js",
 "dvd-acad-x33.js",
-"dvd-addins.js"
+"dvd-addins.js",
+"dvdrebar.js"
 ],
 "\">Áp dụng": [
 "dvd-acad-x26.js"
@@ -327,11 +343,20 @@
 "\">Đám mây": [
 "dvd-acad-x38.js"
 ],
+"\">Đổi tên": [
+"dvdrebar.js"
+],
+"\">＋ Thêm": [
+"dvdrebar.js"
+],
 "\"? (thay đổi đã tự lưu trên máy)": [
 "dvd-acad-ext.js"
 ],
 "\"? OK = Lưu · Cancel = Huỷ thay đổi": [
 "dvd-acad-ext.js"
+],
+"\"DVDCAD\" là tên ứng dụng riêng của DVDCAD": [
+"dvd-addins-ev.js"
 ],
 "' ' (Cách)": [
 "dvd-acad-dlg.js"
@@ -370,6 +395,9 @@
 "(Ctrl+S lần sau ghi đè file này).": [
 "dvd-cloud.js"
 ],
+"(DVDREBAR › Địa chỉ).": [
+"dvdrebar.js"
+],
 "(Enter = mặt kế tiếp)": [
 "dvd-acad-x20.js"
 ],
@@ -382,11 +410,17 @@
 "(LISP đã biên dịch)": [
 "dvd-addins.js"
 ],
+"(Lõi DVD Rebar chưa có giao thức proto 2 — chèn thành khối như cũ.)": [
+"dvdrebar.js"
+],
 "(^|[^A-Za-zÀ-ỹĐđ])": [
 "dvd-acad-x8.js"
 ],
 "(^|[^A-Za-zÀ-ỹĐđ])(": [
 "dvd-acad-x8.js"
+],
+"(add-in hiểu phiên bản 1, 2, 3)": [
+"dvdrebar.js"
 ],
 "(bản chèn cũ giữ nguyên — dùng Đồng bộ / ATTSYNC).": [
 "dvd-acad-dlg.js"
@@ -394,8 +428,17 @@
 "(bản vẽ gần đây)": [
 "dvd-acad-x33.js"
 ],
+"(bản vẽ trước 03/11/2026)": [
+"dvdrebar.js"
+],
 "(bảng ánh xạ đã lưu)": [
 "dvd-acad-dlg2.js"
+],
+"(bấm để mở)": [
+"dvd-addins-dock.js"
+],
+"(bấm để đóng)": [
+"dvd-addins-dock.js"
 ],
 "(bỏ": [
 "dvd-acad-x8.js"
@@ -448,6 +491,9 @@
 "(chương trình chạy trong AutoCAD)": [
 "dvd-addins.js"
 ],
+"(chạy cục bộ). Chỉ nhận hình / trả lời từ đúng nguồn (origin) của địa chỉ này. Lõi chạy ngầm dùng cùng địa chỉ với ?nhung=api.": [
+"dvdrebar.js"
+],
 "(chỉ đọc)": [
 "dvd-acad-x7.js"
 ],
@@ -456,6 +502,9 @@
 ],
 "(có vị trí)": [
 "dvd-acad-x39.js"
+],
+"(có:": [
+"dvd-addins-ev.js"
 ],
 "(cần": [
 "dvd-acad-core.js"
@@ -469,6 +518,9 @@
 "(ghi đè)": [
 "dvd-acad-dlg.js",
 "dvd-acad-x22.js"
+],
+"(giao thức": [
+"dvdrebar.js"
 ],
 "(giấy)": [
 "dvd-acad-x16.js"
@@ -488,6 +540,12 @@
 "(góc dưới trái)": [
 "dvd-acad-x35.js"
 ],
+"(góc trái dưới)": [
+"dvdrebar.js"
+],
+"(góc trái dưới, thực thể rời)": [
+"dvdrebar.js"
+],
 "(gốc 0,0 = điểm gốc đã chọn). Dùng XATTACH hoặc mở file để dùng lại.": [
 "dvd-acad-x6.js"
 ],
@@ -501,6 +559,12 @@
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js",
 "dvd-acad-dlg3.js"
+],
+"(huỷ chèn).": [
+"dvdrebar.js"
+],
+"(hình của DVD Rebar AutoCAD: chạy DVDNAPBANVE để nạp).": [
+"dvdrebar.js"
 ],
 "(khoá góc) ·": [
 "dvd-cmd.js"
@@ -540,6 +604,9 @@
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js",
 "dvd-acad-x6.js"
+],
+"(khối": [
+"dvdrebar.js"
 ],
 "(khổ": [
 "dvd-acad-x28.js"
@@ -599,6 +666,9 @@
 "(mở bằng Excel, sửa, lưu dạng văn bản tab, rồi ATTIN).": [
 "dvd-acad-x26.js"
 ],
+"(mở)": [
+"dvd-addins-dock.js"
+],
 "(mức 5 → \"": [
 "dvd-acad-x34.js"
 ],
@@ -613,6 +683,9 @@
 ],
 "(như thứ nhất)": [
 "dvd-acad-dlg.js"
+],
+"(rời,": [
+"dvdrebar.js"
 ],
 "(số hoặc biểu thức, vd": [
 "dvd-acad-x4.js"
@@ -632,6 +705,9 @@
 "(thiếu tệp)": [
 "dvd-addins.js"
 ],
+"(thu gọn)": [
+"dvd-addins-dock.js"
+],
 "(thư mục hỗ trợ).": [
 "dvd-lisp2.js"
 ],
@@ -640,6 +716,18 @@
 ],
 "(thư viện)": [
 "dvd-acad-dlg.js"
+],
+"(thực thể CAD rời, góc trái dưới)": [
+"dvdrebar.js"
+],
+"(thực thể CAD v2)": [
+"dvdrebar.js"
+],
+"(trang chưa chạy hoặc không hỗ trợ ?nhung=dvdcad).": [
+"dvdrebar.js"
+],
+"(trang chứa DVDCAD)": [
+"dvd-acad-start.js"
 ],
 "(trong vùng đã chọn)": [
 "index.html"
@@ -669,7 +757,8 @@
 "dvd-acad-x33.js"
 ],
 "(tổng": [
-"dvd-acad-more.js"
+"dvd-acad-more.js",
+"dvdrebar.js"
 ],
 "(tự động khi lưu)": [
 "dvd-acad-x33.js"
@@ -705,6 +794,9 @@
 "(đang mở)": [
 "dvd-acad-x39.js"
 ],
+"(đang thu gọn — bấm để mở rộng)": [
+"dvd-addins-dock.js"
+],
 "(đang vẽ bằng phông nét đơn thay thế theo FONTALT =": [
 "dvd-acad-x23.js"
 ],
@@ -722,6 +814,9 @@
 ],
 "(đã đánh dấu bỏ qua)": [
 "dvd-acad-dlg2.js"
+],
+"(đóng)": [
+"dvd-addins-dock.js"
 ],
 "(đơn vị bản vẽ)": [
 "index.html"
@@ -744,11 +839,20 @@
 "(đổi bằng tuỳ chọn Tỉ lệ)": [
 "dvd-acad-cmds.js"
 ],
+"(đổi tên, khối": [
+"dvdrebar.js"
+],
 ") là chương trình Windows được nạp": [
 "dvd-addins.js"
 ],
+") sai dữ liệu": [
+"dvdrebar.js"
+],
 ") thêm": [
 "dvd-acad-x37.js"
+],
+") tính một lần — số lượng cấu kiện lấy theo thông số \"số lượng\" của từng cấu kiện, như trang Thống kê của DVD Rebar.": [
+"dvdrebar.js"
 ],
 ") · Dài": [
 "dvd-acad-cmds.js"
@@ -791,6 +895,9 @@
 ],
 "). REDRAW để trở lại bản vẽ.": [
 "dvd-acad-dlg3.js"
+],
+"). Tài liệu:": [
+"dvdrebar.js"
 ],
 "). Vẽ biên dạng trên mặt bằng quanh điểm neo (": [
 "dvd-acad-3dy.js"
@@ -837,6 +944,9 @@
 "*Chưa lưu*": [
 "dvd-acad-dlg.js"
 ],
+"*DIM thẳng": [
+"dvdrebar.js"
+],
 "*Hiện hành*": [
 "dvd-acad-x7.js"
 ],
@@ -844,7 +954,11 @@
 "dvd-acad-x7.js"
 ],
 "*Huỷ*": [
-"dvd-acad-core.js"
+"dvd-acad-core.js",
+"dvdrebar.js"
+],
+"*Huỷ* (chưa lưu": [
+"dvdrebar.js"
 ],
 "*Khác nhau*": [
 "dvd-acad-x22.js"
@@ -922,6 +1036,9 @@
 "dvd-acad-x20.js",
 "dvd-acad-x29.js"
 ],
+", chiều dài cắt": [
+"dvdrebar.js"
+],
 ", chóp": [
 "dvd-acad-x27.js"
 ],
@@ -980,6 +1097,9 @@
 ", lấy mẫu từ": [
 "dvd-acad-x29.js"
 ],
+", lệch khung bao": [
+"dvdrebar.js"
+],
 ", lỗi": [
 "dvd-acad-x21.js"
 ],
@@ -995,6 +1115,9 @@
 ", mức trơn": [
 "dvd-acad-x27.js"
 ],
+", nhóm": [
+"dvdrebar.js"
+],
 ", nêm": [
 "dvd-acad-x27.js"
 ],
@@ -1003,6 +1126,9 @@
 ],
 ", phông nhúng:": [
 "dvd-acad-more.js"
+],
+", thêm": [
+"dvdrebar.js"
 ],
 ", thư mục làm việc": [
 "dvd-acad-x40.js"
@@ -1037,7 +1163,8 @@
 "dvd-acad-x23.js"
 ],
 ", xoá": [
-"dvd-acad-x16.js"
+"dvd-acad-x16.js",
+"dvdrebar.js"
 ],
 ", Đường kính =": [
 "dvd-acad-more.js"
@@ -1075,6 +1202,9 @@
 ". Chuyển về": [
 "dvd-acad-x33.js"
 ],
+". Chạy COPY…": [
+"dvdrebar.js"
+],
 ". DVDCAD chưa đọc mô hình Inventor (.ipt / .iam) — xuất SAT (ACIS) từ Inventor rồi ACISIN, sau đó VIEWBASE.": [
 "dvd-acad-x40.js"
 ],
@@ -1099,6 +1229,12 @@
 ". Thử từ khoá ngắn hơn": [
 "index.html"
 ],
+". U: trả hình gốc + dữ liệu.": [
+"dvdrebar.js"
+],
+". U: trả lại.": [
+"dvdrebar.js"
+],
 ". Xem bằng RENDER (kiểu Thực tế).": [
 "dvd-acad-3dy.js"
 ],
@@ -1107,6 +1243,9 @@
 ],
 ". Đưa tệp lên hệ thống quản lý tài liệu (Docs, SharePoint, Google Drive…) của bạn.": [
 "dvd-acad-x39.js"
+],
+". Đổi tên / Chép / Chèn vẽ lại bằng lõi DVD Rebar (cần bản quyền). Cấu kiện nạp từ bản vẽ DVD Rebar AutoCAD (DVDNAPBANVE): Sửa… vẽ lại hình gốc thành khối tại chỗ.": [
+"dvdrebar.js"
 ],
 ".ctb (chép vào thư mục Plot Styles của AutoCAD để dùng).": [
 "dvd-acad-dlg2.js"
@@ -1149,6 +1288,9 @@
 ],
 "/2), sau đó nhập số thật": [
 "index.html"
+],
+"0 (đã xoá khối)": [
+"dvdrebar.js"
 ],
 "0 = tự động": [
 "dvd-acad-dlg.js:attr"
@@ -1248,6 +1390,18 @@
 ": 0 = ẩn khung, 1 = hiện và in, 2 = hiện không in": [
 "dvd-acad-x28.js"
 ],
+": 1004 cần chuỗi hex ≤ 127 byte": [
+"dvd-addins-ev.js"
+],
+": 1005 cần handle hex": [
+"dvd-addins-ev.js"
+],
+": 1070 cần số nguyên 16 bit": [
+"dvd-addins-ev.js"
+],
+": 1071 cần số nguyên 32 bit": [
+"dvd-addins-ev.js"
+],
 ": bấm các đỉnh, Enter để chọn": [
 "dvd-acad-core.js"
 ],
@@ -1256,6 +1410,18 @@
 ],
 ": bỏ tên kiểu in trên lớp / đối tượng.": [
 "dvd-acad-x33.js"
+],
+": chuỗi dài quá 255 ký tự (chia thành nhiều mục 1000)": [
+"dvd-addins-ev.js"
+],
+": cần [mã, giá trị]": [
+"dvd-addins-ev.js"
+],
+": cần số": [
+"dvd-addins-ev.js"
+],
+": dữ liệu cấu kiện và": [
+"dvdrebar.js"
 ],
 ": hiện": [
 "dvd-acad-dlg.js"
@@ -1278,6 +1444,9 @@
 ": lưu bản vẽ ra tệp DXF rồi tự đưa lên dịch vụ lưu trữ bất kỳ.": [
 "dvd-acad-x39.js"
 ],
+": mã": [
+"dvd-addins-ev.js"
+],
 ": mỗi màu ACI thành một kiểu in tên \"Style N\" (bảng": [
 "dvd-acad-x33.js"
 ],
@@ -1299,6 +1468,12 @@
 ": tắt.": [
 "dvd-acad-x27.js"
 ],
+": vẽ lại": [
+"dvdrebar.js"
+],
+": điểm cần [x, y, z]": [
+"dvd-addins-ev.js"
+],
 ": điểm đánh dấu tại": [
 "dvd-acad-x20.js"
 ],
@@ -1313,6 +1488,9 @@
 ],
 ":;?*|,=`]/.test(n)){ say('Tên khối không hợp lệ.'); return false; }": [
 "dvd-acad-dlg2.js"
+],
+":;?*|,=`]{1,255}$/.test(name)) throw new Error('Tên nhóm không hợp lệ: ' + name);": [
+"dvd-addins-ev.js"
 ],
 ":;?*|=`]/g, '_'); if(!n){ say('Nhập tên khối.'); return false; } st.name = n; if(!st.sel.length && !st.selOn){ say('Chưa chọn đối tượng.'); return false; } fin('ok'); },": [
 "dvd-acad-dlg.js"
@@ -1409,11 +1587,17 @@
 "> Có thông tin lớp (Layer information)": [
 "dvd-acad-x28.js"
 ],
+"> Cấu kiện mới (DVDVE…) chèn thành thực thể rời như AutoCAD — thép mang XDATA DVDRebar, sửa từng thanh (bỏ chọn: một khối DVDR_… như cũ)": [
+"dvdrebar.js"
+],
 "> Cỡ theo tỉ lệ màn hình": [
 "dvd-acad-x7.js"
 ],
 "> Cỡ theo đơn vị tuyệt đối": [
 "dvd-acad-x7.js"
+],
+"> Gom hình chèn từ bảng thành một khối (DVDR_<tên>)": [
+"dvdrebar.js"
 ],
 "> Hiện biểu tượng dịch vụ trên thanh trạng thái": [
 "dvd-acad-x33.js"
@@ -1457,6 +1641,9 @@
 ">Chèn chữ": [
 "dvd-acad-x38.js"
 ],
+">Chọn": [
+"dvdrebar.js"
+],
 ">Dọc": [
 "dvd-acad-pro.js",
 "dvd-acad-x27.js"
@@ -1479,6 +1666,9 @@
 ">Một màu": [
 "dvd-acad-x30.js"
 ],
+">Sửa…": [
+"dvdrebar.js"
+],
 ">Theo đối tượng": [
 "dvd-acad-x9.js"
 ],
@@ -1487,6 +1677,12 @@
 ],
 ">Thường": [
 "dvd-acad-x11.js"
+],
+">Thể hiện, không thống kê": [
+"dvdrebar.js"
+],
+">Thống kê thêm như trước": [
+"dvdrebar.js"
 ],
 ">Tiêu đề": [
 "dvd-acad-ext.js"
@@ -1635,7 +1831,13 @@
 "ActiveX: không ghi được thuộc tính": [
 "dvd-lisp2.js"
 ],
+"Add-in lỗi trong sự kiện": [
+"dvd-addins-ev.js"
+],
 "Add-in mẫu": [
+"dvd-addins.js"
+],
+"Add-in mẫu và kho add-in trên máy (nạp / gỡ, Startup Suite)": [
 "dvd-addins.js"
 ],
 "Add-in mẫu…": [
@@ -2049,8 +2251,14 @@
 "BẢN VẼ ĐANG MỞ": [
 "dvd-cloud.js"
 ],
+"BẢNG THỐNG KÊ THÉP": [
+"dvdrebar.js"
+],
 "Bản DXF xuất từ DVDCAD (gồm cả phần đã vẽ/sửa)": [
 "dvd-cloud.js"
+],
+"Bản chèn": [
+"dvdrebar.js"
 ],
 "Bản chèn sau": [
 "dvd-acad-dlg2.js:attr"
@@ -2249,6 +2457,9 @@
 "Bản vẽ đang dùng": [
 "dvd-acad-x33.js"
 ],
+"Bản vẽ đã có": [
+"dvdrebar.js"
+],
 "Bản vẽ:": [
 "dvd-acad-x16.js"
 ],
@@ -2291,6 +2502,9 @@
 ],
 "Bảng Count: danh sách khối và số bản chèn (bấm để đếm, kích đúp để phóng tới)": [
 "dvd-acad-dlg2.js"
+],
+"Bảng DVD Rebar đang mở": [
+"dvdrebar.js"
 ],
 "Bảng Design Feed: bình luận, trả lời, gắn vị trí trên bản vẽ, đánh dấu đã xong — lưu kèm bản vẽ": [
 "dvd-acad-x39.js"
@@ -2364,6 +2578,15 @@
 ],
 "Bảng mẫu hatch": [
 "dvd-acad-dlg.js"
+],
+"Bảng neo": [
+"dvd-addins-dock.js"
+],
+"Bảng neo của add-in: bật / tắt, đặt lại bố cục": [
+"dvd-addins-dock.js"
+],
+"Bảng neo:": [
+"dvd-addins-dock.js"
 ],
 "Bảng này không theo kiểu bảng — chèn bảng bằng TABLE để chèn khối vào ô.": [
 "dvd-acad-dlg2.js"
@@ -3425,7 +3648,8 @@
 "dvd-acad-dlg2.js",
 "dvd-acad-pro.js",
 "dvd-acad-ui.js",
-"dvd-acad-x33.js"
+"dvd-acad-x33.js",
+"dvdrebar.js"
 ],
 "Chi tiết (callout)": [
 "dvd-acad-x8.js"
@@ -3848,6 +4072,9 @@
 "Chèn bảng thống kê": [
 "dvd-acad-x9.js"
 ],
+"Chèn bảng…": [
+"dvdrebar.js"
+],
 "Chèn hình từ tệp hình đã nạp (LOAD): tên hình, điểm chèn, cỡ, góc xoay": [
 "dvd-acad-x20.js"
 ],
@@ -3876,11 +4103,26 @@
 "Chèn ký hiệu…": [
 "dvd-acad-dlg.js"
 ],
+"Chèn lại": [
+"dvdrebar.js"
+],
+"Chèn lại hình DVD Rebar nhận lần cuối": [
+"dvdrebar.js"
+],
+"Chèn lại hình nhận lần cuối": [
+"dvdrebar.js"
+],
+"Chèn lại hình nhận lần cuối (DVDCHEN)": [
+"dvdrebar.js:attr"
+],
 "Chèn mặt cắt (từ khung 3D) thành đa tuyến + hatch 2D": [
 "dvd-acad-3dy.js"
 ],
 "Chèn ngắt cột (Alt+Enter)": [
 "dvd-acad-dlg.js"
+],
+"Chèn rời cấu kiện đã lưu": [
+"dvdrebar.js"
 ],
 "Chèn shape": [
 "dvd-acad-ui.js"
@@ -3950,6 +4192,9 @@
 ],
 "Chép": [
 "dvd-acad-dlg.js"
+],
+"Chép Thép": [
+"dvdrebar.js"
 ],
 "Chép dạng hình": [
 "dvd-acad-ui.js"
@@ -4110,6 +4355,9 @@
 "Chưa có bảng dữ liệu — bấm ＋ Bảng.": [
 "dvd-acad-x38.js"
 ],
+"Chưa có bảng neo nào (add-in tạo bằng DVDCAD.dock).": [
+"dvd-addins-dock.js"
+],
 "Chưa có bộ nạp add-in.": [
 "dvd-acad-dlg2.js"
 ],
@@ -4182,6 +4430,9 @@
 "Chưa có mô-đun đám mây.": [
 "dvd-acad-x39.js"
 ],
+"Chưa có mục nào.": [
+"dvdrebar.js"
+],
 "Chưa có nhóm.": [
 "dvd-acad-dlg2.js"
 ],
@@ -4205,6 +4456,9 @@
 ],
 "Chưa có trang — bấm Thêm trang…": [
 "dvd-acad-dlg2.js"
+],
+"Chưa có trên bản web": [
+"dvdrebar.js"
 ],
 "Chưa có trạng thái lớp nào. Bấm \"Mới…\" để lưu tình trạng lớp hiện tại.": [
 "dvd-acad-dlg.js"
@@ -4302,6 +4556,9 @@
 "Chưa mở vết can nào.": [
 "dvd-acad-x39.js"
 ],
+"Chưa nhận hình nào từ DVD Rebar.": [
+"dvdrebar.js"
+],
 "Chưa nhập nội dung.": [
 "dvd-acad-dlg.js",
 "dvd-acad-x39.js",
@@ -4332,6 +4589,9 @@
 ],
 "Chưa nạp tệp tuỳ biến bổ sung nào.": [
 "dvd-acad-dlg3.js"
+],
+"Chưa nạp được (giữ nguyên trong bản vẽ):": [
+"dvdrebar.js"
 ],
 "Chưa nạp ứng dụng nào.": [
 "dvd-acad-dlg2.js"
@@ -5712,7 +5972,8 @@
 ],
 "Chọn hết": [
 "dvd-acad-x18.js",
-"dvd-acad-x22.js"
+"dvd-acad-x22.js",
+"dvdrebar.js:attr"
 ],
 "Chọn khoanh mây": [
 "dvd-acad-x11.js"
@@ -5762,6 +6023,9 @@
 ],
 "Chọn khối AME": [
 "dvd-acad-x36.js"
+],
+"Chọn khối DVD Rebar (hoặc hình DVD Rebar AutoCAD đã nạp) cần sửa": [
+"dvdrebar.js"
 ],
 "Chọn khối bị trừ (giữ lại)": [
 "dvd-acad-3dx.js"
@@ -6069,6 +6333,12 @@
 ],
 "Chọn tham chiếu ngoài cần so sánh": [
 "dvd-acad-x33.js"
+],
+"Chọn thanh thép DVD Rebar (hoặc tag của thanh)": [
+"dvdrebar.js"
+],
+"Chọn thanh thép cần xem thông tin": [
+"dvdrebar.js"
 ],
 "Chọn theo lớp và loại đối tượng mẫu": [
 "dvd-acad-x11.js"
@@ -6964,13 +7234,17 @@
 "Cài xong bấm Tìm lại": [
 "dvd-acad-x3.js"
 ],
+"Cài Đặt": [
+"dvdrebar.js"
+],
 "Cài đặt": [
 "dvd-acad-cmds.js",
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js",
 "dvd-acad-x18.js",
 "dvd-acad-x27.js",
-"dvd-help.js"
+"dvd-help.js",
+"dvdrebar.js"
 ],
 "Cài đặt AutoSnap": [
 "dvd-acad-dlg.js"
@@ -7221,6 +7495,12 @@
 "Cách chèn": [
 "dvd-acad-dlg2.js",
 "dvd-acad-ext.js"
+],
+"Cách chèn cấu kiện": [
+"dvdrebar.js"
+],
+"Cách chèn cấu kiện mới [Roi = thực thể rời như AutoCAD / Khoi = một khối DVDR_…] <": [
+"dvdrebar.js"
 ],
 "Cách chọn": [
 "dvd-acad-cmdline.js"
@@ -7489,6 +7769,9 @@
 "Cấp quyền mở bản vẽ được chia sẻ": [
 "dvd-cloud.js"
 ],
+"Cấu Kiện": [
+"dvdrebar.js"
+],
 "Cấu hình": [
 "dvd-acad-x33.js",
 "dvd-acad-x39.js"
@@ -7513,6 +7796,9 @@
 ],
 "Cấu hình máy vẽ dùng trong PLOT, PUBLISH và thiết lập trang. Độ sâu màu / dither chỉnh ở Thuộc tính.": [
 "dvd-acad-x22.js"
+],
+"Cấu kiện": [
+"dvdrebar.js"
 ],
 "Cấu trúc đường dẫn": [
 "dvd-acad-dlg.js"
@@ -7631,6 +7917,9 @@
 "dvd-acad-x27.js",
 "dvd-acad-x30.js"
 ],
+"Cầu Thang": [
+"dvdrebar.js"
+],
 "Cầu ngược": [
 "dvd-acad-dlg.js"
 ],
@@ -7696,6 +7985,9 @@
 ],
 "Cắt / kéo dài trong một lệnh (TRIM; giữ Shift khi bấm để kéo dài)": [
 "dvd-acad-x26.js"
+],
+"Cắt Nối": [
+"dvdrebar.js"
 ],
 "Cắt [Chữ nhật / Đa giác]": [
 "dvd-acad-x29.js"
@@ -7768,6 +8060,9 @@
 ],
 "Cắt theo đường kín": [
 "dvd-acad-ui.js"
+],
+"Cắt thép, Cắt tự động, Mạch ngừng, Vùng cắt, Chia theo cây, Nối thép, Gộp đoạn": [
+"dvdrebar.js"
 ],
 "Cắt vào bộ nhớ tạm (Ctrl+X)": [
 "dvd-acad-cmds.js"
@@ -7852,6 +8147,9 @@
 "dvd-acad-cmds.js",
 "dvd-acad-dlg.js",
 "dvd-acad-x38.js"
+],
+"Cột / Vách": [
+"dvdrebar.js"
 ],
 "Cột tĩnh": [
 "dvd-acad-dlg.js"
@@ -8053,6 +8351,150 @@
 "DRAGMODE [Bật / Tắt / Tự động]": [
 "dvd-acad-x16.js"
 ],
+"DVD Rebar (lõi)": [
+"dvdrebar.js"
+],
+"DVD Rebar Studio (bảng web, đăng nhập)": [
+"dvdrebar.js"
+],
+"DVD Rebar từ chối chèn.": [
+"dvdrebar.js"
+],
+"DVD Rebar — chèn hình thép (JavaScript)": [
+"dvd-addins.js"
+],
+"DVD Rebar — chưa có trên bản web": [
+"dvdrebar.js"
+],
+"DVD Rebar — cấu hình": [
+"dvdrebar.js"
+],
+"DVD Rebar — cấu kiện trong bản vẽ (DVDQUANLY)": [
+"dvdrebar.js"
+],
+"DVD Rebar — hướng dẫn": [
+"dvdrebar.js"
+],
+"DVD Rebar — nạp cấu kiện từ bản vẽ AutoCAD (DVDNAPBANVE)": [
+"dvdrebar.js"
+],
+"DVD Rebar — sửa thanh": [
+"dvdrebar.js"
+],
+"DVD Rebar — thống kê thép (DVDTHONGKE)": [
+"dvdrebar.js"
+],
+"DVD Rebar: chèn rời một cấu kiện của bản vẽ bằng thực thể CAD thật (kích thước, khối tag + thuộc tính, kiểu chữ DVD_TEXT) như bản AutoCAD": [
+"dvdrebar.js"
+],
+"DVD Rebar: chép thép bằng COPY với cách tính bản chép (hình thể hiện / thống kê thêm)": [
+"dvdrebar.js"
+],
+"DVD Rebar: chọn khối DVD Rebar → sửa thông số đã lưu → vẽ lại tại chỗ": [
+"dvdrebar.js"
+],
+"DVD Rebar: cài đặt của add-in — địa chỉ trang DVD Rebar web, cách chèn cấu kiện, cách tính thép chép": [
+"dvdrebar.js"
+],
+"DVD Rebar: các nút của ribbon DVD Rebar bản AutoCAD chưa có ở bản web": [
+"dvdrebar.js"
+],
+"DVD Rebar: cách chèn cấu kiện mới — thực thể rời như AutoCAD (mặc định) hay một khối": [
+"dvdrebar.js"
+],
+"DVD Rebar: cấu kiện mới chèn": [
+"dvdrebar.js"
+],
+"DVD Rebar: cập nhật thép": [
+"dvdrebar.js"
+],
+"DVD Rebar: danh sách cấu kiện trong bản vẽ (chọn, sửa, đổi tên, chép, xoá)": [
+"dvdrebar.js"
+],
+"DVD Rebar: gói chèn không hợp lệ —": [
+"dvdrebar.js"
+],
+"DVD Rebar: gói hình không hợp lệ —": [
+"dvdrebar.js"
+],
+"DVD Rebar: hướng dẫn — các lệnh của add-in DVD Rebar trong DVDCAD": [
+"dvdrebar.js"
+],
+"DVD Rebar: không lưu được bản sao dữ liệu cấu kiện vào trình duyệt (vẫn lưu khi Save bản vẽ).": [
+"dvdrebar.js"
+],
+"DVD Rebar: lõi": [
+"dvdrebar.js"
+],
+"DVD Rebar: lõi chưa có loại nào vẽ được.": [
+"dvdrebar.js"
+],
+"DVD Rebar: lõi không có loại": [
+"dvdrebar.js"
+],
+"DVD Rebar: lớp mới": [
+"dvdrebar.js"
+],
+"DVD Rebar: nạp cấu kiện từ bản vẽ do DVD Rebar bản AutoCAD tạo (liên kết hình gốc; DVDSUA để vẽ lại)": [
+"dvdrebar.js"
+],
+"DVD Rebar: sửa một thanh thép (Φ, số lượng, khoảng cách) — cũng mở khi nhấp đúp thanh / tag": [
+"dvdrebar.js"
+],
+"DVD Rebar: thông tin thanh thép (Φ, số lượng, chiều dài cắt, thống kê hay hình thể hiện, thanh gốc / bản chép)": [
+"dvdrebar.js"
+],
+"DVD Rebar: thống kê thép mọi cấu kiện trên bản vẽ → chèn bảng / xuất CSV": [
+"dvdrebar.js"
+],
+"DVD Rebar: tài khoản, bản quyền, trạng thái lõi DVD Rebar web": [
+"dvdrebar.js"
+],
+"DVD Rebar: tạo lớp lỗi —": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ cấu kiện — chọn loại (dầm, cột, móng cọc, móng đơn, móng băng, vách, lõi, cầu thang… theo lõi)": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ cột": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ dầm (hộp thoại thông số → điểm chèn → khối, dữ liệu lưu trong bản vẽ)": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ móng băng": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ móng cọc (đài cọc)": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ móng đơn": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ thép cầu thang": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ vách lõi (thang máy / thang bộ)": [
+"dvdrebar.js"
+],
+"DVD Rebar: vẽ vách lỗ mở": [
+"dvdrebar.js"
+],
+"DVD Rebar: đang nạp lõi từ": [
+"dvdrebar.js"
+],
+"DVD Rebar: đã nạp lõi (": [
+"dvdrebar.js"
+],
+"DVD Rebar: đã tạo": [
+"dvdrebar.js"
+],
+"DVD Rebar: đã tạo lớp": [
+"dvdrebar.js"
+],
+"DVD Rebar: đăng nhập tài khoản có bản quyền trong bảng DVDREBAR (chữ \"Đăng nhập\" trên bảng), rồi chạy lại lệnh.": [
+"dvdrebar.js"
+],
 "DVD-VN (màu → nét)": [
 "dvd-acad-x9.js"
 ],
@@ -8077,8 +8519,116 @@
 "DVDCAD — Bảng đo & ghi chú": [
 "index.html"
 ],
+"DVDCAD.dock: chưa có bảng": [
+"dvd-addins-dock.js"
+],
+"DVDCAD.dock: chưa có vùng vẽ": [
+"dvd-addins-dock.js"
+],
+"DVDCAD.dock: chỉ nhận http(s):": [
+"dvd-addins-dock.js"
+],
+"DVDCAD.dock: cần { side, url, title, … }": [
+"dvd-addins-dock.js"
+],
+"DVDCAD.dock: id chỉ gồm chữ, số, _ . - (≤ 64 ký tự)": [
+"dvd-addins-dock.js"
+],
+"DVDCAD.dock: nguồn": [
+"dvd-addins-dock.js"
+],
+"DVDCAD.dock: side là left / right / bottom": [
+"dvd-addins-dock.js"
+],
+"DVDCAD.dock: địa chỉ không hợp lệ:": [
+"dvd-addins-dock.js"
+],
+"DVDCAD.on: cần hàm": [
+"dvd-addins-ev.js"
+],
 "DVDCAD: bỏ": [
 "index.html"
+],
+"DVDCHEN: chưa nhận hình nào từ DVD Rebar (DVDREBAR › chọn cấu kiện › \"Chèn vào bản vẽ\").": [
+"dvdrebar.js"
+],
+"DVDCHENCAD: bản vẽ chưa có cấu kiện DVD Rebar (DVDVEDAM / DVDVE / DVDNAPBANVE trước).": [
+"dvdrebar.js"
+],
+"DVDCHENCAD: không có cấu kiện": [
+"dvdrebar.js"
+],
+"DVDCHEPTHEP: lần chép thép kế tiếp —": [
+"dvdrebar.js"
+],
+"DVDNAPBANVE: PLANBUILD (thông số dựng mặt bằng kết cấu) giữ nguyên trong bản vẽ — lõi web chưa có.": [
+"dvdrebar.js"
+],
+"DVDNAPBANVE: bản vẽ không có dữ liệu cấu kiện của DVD Rebar bản AutoCAD (từ điển NOD › DVDRebar; bản vẽ trước 03/11/2026: DVDCAD). Mở tệp DWG / DXF do DVD Rebar AutoCAD lưu.": [
+"dvdrebar.js"
+],
+"DVDNAPBANVE: nạp": [
+"dvdrebar.js"
+],
+"DVDNAPBANVE: đọc dữ liệu": [
+"dvdrebar.js"
+],
+"DVDQUANLY: bản vẽ chưa có cấu kiện DVD Rebar.": [
+"dvdrebar.js"
+],
+"DVDQUANLY: chèn": [
+"dvdrebar.js"
+],
+"DVDQUANLY: chèn thêm": [
+"dvdrebar.js"
+],
+"DVDQUANLY: chép": [
+"dvdrebar.js"
+],
+"DVDQUANLY: chọn": [
+"dvdrebar.js"
+],
+"DVDQUANLY: xoá": [
+"dvdrebar.js"
+],
+"DVDQUANLY: đã xoá": [
+"dvdrebar.js"
+],
+"DVDQUANLY: đổi tên thành": [
+"dvdrebar.js"
+],
+"DVDREBAR: chèn": [
+"dvdrebar.js"
+],
+"DVDSUA: bản vẽ chưa có cấu kiện DVD Rebar (DVDVEDAM / DVDVECOT / DVDVEMONGCOC / DVDVE; bản vẽ của DVD Rebar AutoCAD: DVDNAPBANVE trước).": [
+"dvdrebar.js"
+],
+"DVDSUA: đối tượng không thuộc cấu kiện DVD Rebar nào có dữ liệu trong bản vẽ": [
+"dvdrebar.js"
+],
+"DVDSUATHANH: không đổi gì.": [
+"dvdrebar.js"
+],
+"DVDSUATHANH: lõi DVD Rebar chưa có giao thức sửa từng thanh (proto 2) — cập nhật trang DVD Rebar web.": [
+"dvdrebar.js"
+],
+"DVDTHONGKE: bản vẽ chưa có khối DVD Rebar nào": [
+"dvdrebar.js"
+],
+"DVDTHONGKE: bảng thống kê": [
+"dvdrebar.js"
+],
+"DVDTHONGKE: không có dòng thống kê.": [
+"dvdrebar.js"
+],
+"DVDTHONGKE: đã xuất": [
+"dvdrebar.js"
+],
+"DVDTHONGTINTHEP: chọn": [
+"dvdrebar.js"
+],
+"DVDVEDAM / DVDVECOT / DVDVEMONGCOC / DVDVE: hộp thoại thông số → khối DVDR_<loại>_<tên>, dữ liệu lưu trong bản vẽ · DVDSUA: sửa, vẽ lại tại chỗ · DVDTHONGKE: bảng thống kê / CSV · DVDQUANLY · DVDREBAR: bảng DVD Rebar web (đăng nhập bản quyền)": [
+"dvd-addins.js"
 ],
 "DWF 3D của Autodesk dùng định dạng HOOPS W3D không công bố — DVDCAD xuất glTF (chuẩn mở) hoặc trang xem 3D mở bằng trình duyệt bất kỳ.": [
 "dvd-acad-x40.js"
@@ -8126,6 +8676,9 @@
 ],
 "Danh sách ghi chú": [
 "index.html:html"
+],
+"Danh sách không còn.": [
+"dvdrebar.js"
 ],
 "Danh sách layout": [
 "dvd-acad-ui.js"
@@ -8530,6 +9083,9 @@
 "Dấu đầu dòng •": [
 "dvd-acad-dlg.js"
 ],
+"Dầm": [
+"dvdrebar.js"
+],
 "Dẫn nhiều đoạn": [
 "dvd-acad-ui.js"
 ],
@@ -8690,10 +9246,14 @@
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js",
 "dvd-acad-ext.js",
-"dvd-acad-ui.js"
+"dvd-acad-ui.js",
+"dvdrebar.js"
 ],
 "Dữ liệu điểm của \"": [
 "dvd-acad-x29.js"
+],
+"Dự Án": [
+"dvdrebar.js"
 ],
 "Dự án Inventor": [
 "dvd-acad-ui.js"
@@ -8762,6 +9322,9 @@
 ],
 "Email chưa đúng.": [
 "dvd-cloud.js"
+],
+"Enter = ghi ô ·": [
+"dvdrebar.js"
 ],
 "Enter hoặc E để thoát.": [
 "dvd-help.js"
@@ -9061,6 +9624,9 @@
 ],
 "Giá trị nhập ở đây chỉ lưu trên máy này. Để link chia sẻ chạy cho mọi người, bấm \"Sao chép dvd-config.js\" rồi dán đè vào file dvd-config.js trên GitHub.": [
 "dvd-cloud.js"
+],
+"Giá trị phải > 0.": [
+"dvdrebar.js"
 ],
 "Giá trị phải từ 0 đến 5000.": [
 "dvd-acad-x33.js"
@@ -9491,6 +10057,9 @@
 "Góc trên trái của bảng": [
 "qs-khoi-luong.js"
 ],
+"Góc trên trái của bảng thống kê": [
+"dvdrebar.js"
+],
 "Góc trục (°)": [
 "dvd-cmd.js"
 ],
@@ -9573,6 +10142,9 @@
 ],
 "Gói gồm bản vẽ, tệp ảnh (IMAGE), tệp tham chiếu ngoài (XREF) và tệp báo cáo": [
 "dvd-acad-x16.js"
+],
+"Gói không hợp lệ:": [
+"dvdrebar.js"
 ],
 "Gõ": [
 "dvd-acad-x33.js"
@@ -9846,7 +10418,8 @@
 "dvd-acad-x14.js"
 ],
 "Gồm": [
-"dvd-acad-dlg2.js"
+"dvd-acad-dlg2.js",
+"dvdrebar.js"
 ],
 "Gồm cả hình khác tỉ lệ": [
 "dvd-acad-x18.js"
@@ -9859,6 +10432,9 @@
 ],
 "Gồm cả hình đã xoay?": [
 "dvd-acad-x18.js"
+],
+"Gồm cấu kiện nạp từ bản vẽ DVD Rebar AutoCAD (DVDNAPBANVE):": [
+"dvdrebar.js"
 ],
 "Gồm nhóm không tên": [
 "dvd-acad-dlg2.js"
@@ -10424,6 +11000,7 @@
 "dvd-acad-cmdline.js",
 "dvd-acad-cmds.js",
 "dvd-lisp2.js",
+"dvdrebar.js",
 "index.html:html"
 ],
 "Huỷ (Esc)": [
@@ -10510,6 +11087,12 @@
 ],
 "Héctômét": [
 "dvd-acad-dlg.js"
+],
+"Hình AutoCAD gốc": [
+"dvdrebar.js"
+],
+"Hình AutoCAD gốc (": [
+"dvdrebar.js"
 ],
 "Hình chiếu": [
 "dvd-acad-ui.js"
@@ -10631,6 +11214,9 @@
 "Hướng căn": [
 "dvd-acad-x6.js"
 ],
+"Hướng dẫn": [
+"dvdrebar.js"
+],
 "Hướng dẫn API": [
 "dvd-addins.js"
 ],
@@ -10706,6 +11292,9 @@
 ],
 "Hằng số": [
 "dvd-acad-dlg.js"
+],
+"Hệ Thống": [
+"dvdrebar.js"
 ],
 "Hệ inch (acad)": [
 "dvd-acad-start.js"
@@ -11152,6 +11741,7 @@
 "dvd-acad-x7.js",
 "dvd-addins.js",
 "dvd-help.js",
+"dvdrebar.js",
 "index.html"
 ],
 "Khoảng cách (": [
@@ -11799,6 +12389,9 @@
 "Không có mục nào đổi tên được.": [
 "dvd-acad-dlg.js"
 ],
+"Không có nhóm": [
+"dvd-addins-ev.js"
+],
 "Không có nhóm \"": [
 "dvd-acad-core.js"
 ],
@@ -11822,6 +12415,9 @@
 ],
 "Không có thành phần tại điểm chọn.": [
 "dvd-acad-x40.js"
+],
+"Không có thông số.": [
+"dvdrebar.js"
 ],
 "Không có thẻ Bắt đầu.": [
 "dvd-acad-dlg2.js"
@@ -12008,6 +12604,9 @@
 "Không gặp ranh giới nào.": [
 "dvd-acad-cmds.js"
 ],
+"Không gửi được tới lõi DVD Rebar:": [
+"dvdrebar.js"
+],
 "Không hiểu \"": [
 "dvd-acad-cmdline.js",
 "dvd-acad-x2.js"
@@ -12023,6 +12622,9 @@
 ],
 "Không kiểm tra được (cần quyền chủ sở hữu)": [
 "dvd-cloud.js"
+],
+"Không kết nối được": [
+"dvdrebar.js"
 ],
 "Không liệt kê kiểu của Xref": [
 "dvd-acad-dlg.js"
@@ -12104,6 +12706,9 @@
 ],
 "Không nạp được bộ đọc PDF.": [
 "dvd-acad-x28.js"
+],
+"Không nạp được lõi DVD Rebar từ": [
+"dvdrebar.js"
 ],
 "Không nạp được menu": [
 "dvd-addins.js"
@@ -12357,6 +12962,9 @@
 "dvd-acad-x9.js",
 "dvd-cloud.js"
 ],
+"Không tải được add-in của trang chủ:": [
+"dvd-addins.js"
+],
 "Không tải được add-in mẫu:": [
 "dvd-addins.js"
 ],
@@ -12395,6 +13003,9 @@
 ],
 "Không vân": [
 "dvd-acad-x30.js"
+],
+"Không vẽ được:": [
+"dvdrebar.js"
 ],
 "Không xem trước được:": [
 "dvd-acad-dlg2.js"
@@ -12604,6 +13215,9 @@
 "Khối bị thay:": [
 "dvd-acad-dlg2.js"
 ],
+"Khối chèn nhiều lần (": [
+"dvdrebar.js"
+],
 "Khối chóp (đáy đa giác đều)": [
 "dvd-acad-3dx.js"
 ],
@@ -12793,6 +13407,9 @@
 "Kiến trúc (Architectural)": [
 "dvd-acad-dlg.js"
 ],
+"Kiểm Tra · AI": [
+"dvdrebar.js"
+],
 "Kiểm chữ ký": [
 "dvd-acad-ui.js"
 ],
@@ -12805,6 +13422,9 @@
 ],
 "Kiểm tra (Verify)": [
 "dvd-acad-dlg.js"
+],
+"Kiểm tra bản vẽ, Va chạm thép, Tìm thép, Lọc, Dọn dữ liệu; Mô hình 3D, Sửa thép trên 3D, Xuất ETABS / IFC; Trợ lý AI, MCP": [
+"dvdrebar.js"
 ],
 "Kiểm tra chuẩn": [
 "dvd-acad-dlg2.js"
@@ -13424,6 +14044,9 @@
 "Kéo để di chuyển · chạm đối tượng để chọn · kích đúp vào chữ để sửa": [
 "index.html"
 ],
+"Kéo để đổi cỡ bảng": [
+"dvd-addins-dock.js"
+],
 "Kéo động": [
 "dvd-acad-cmds.js",
 "dvd-help.js"
@@ -13449,6 +14072,9 @@
 ],
 "Kích thước (Dimension)": [
 "dvd-acad-dlg2.js"
+],
+"Kích thước (mm)": [
+"dvdrebar.js"
 ],
 "Kích thước =": [
 "dvd-acad-cmds.js",
@@ -13685,6 +14311,9 @@
 "La bàn — chạm để về hướng gốc": [
 "index.html:attr"
 ],
+"Lanh tô, Mặt cắt, Chép dầm, Dầm cong, Thép dầm trên mặt bằng; Quản lý cột / vách, Rải thép đai, Vách vát, Thép chờ vách, Tường vây; Sàn (mọi lệnh), Gia cường; Móng bè, Lồng thép cọc, Bố trí / tọa độ cọc, Giằng móng, Thép lưới móng, Thép chờ cột; Thang xoắn / công xôn / rẻ quạt / limon; Cấu kiện bất kỳ, Cấu kiện đặc biệt, Bể": [
+"dvdrebar.js"
+],
 "Layout & khổ giấy": [
 "dvd-acad-ui.js"
 ],
@@ -13712,6 +14341,9 @@
 ],
 "Link Google Drive cần cấu hình Google (dvd-config.js) trên trang này.": [
 "dvd-cloud.js"
+],
+"LinkX / LinkY của mô hình": [
+"dvdrebar.js"
 ],
 "Liên kết": [
 "dvd-acad-cmds.js",
@@ -13830,10 +14462,14 @@
 "dvd-acad-x9.js",
 "dvd-addins.js",
 "dvd-cmd.js",
+"dvdrebar.js",
 "index.html"
 ],
 "Loại chữ": [
 "dvd-acad-dlg.js"
+],
+"Loại cấu kiện [": [
+"dvdrebar.js"
 ],
 "Loại cần đổi (STYLES,XREFS,IMAGES,RTEXT)": [
 "dvd-acad-x26.js"
@@ -14000,6 +14636,15 @@
 ],
 "Lên / xuống": [
 "dvd-acad-x35.js"
+],
+"Lõi DVD Rebar không có lệnh": [
+"dvdrebar.js"
+],
+"Lõi DVD Rebar không trả lời": [
+"dvdrebar.js"
+],
+"Lõi DVD Rebar đã nạp lại.": [
+"dvdrebar.js"
 ],
 "Lùi về": [
 "dvd-acad-cmdline.js",
@@ -14279,6 +14924,9 @@
 "Lấy 3 giá trị này trong Google Cloud Console (làm 1 lần, miễn phí). Xem HUONG-DAN-GOOGLE-DRIVE.md.": [
 "dvd-cloud.js"
 ],
+"Lấy Dữ Liệu": [
+"dvdrebar.js"
+],
 "Lấy cạnh của khối 3D thành đường thẳng 2D (hình chiếu bằng)": [
 "dvd-acad-x12.js"
 ],
@@ -14394,6 +15042,9 @@
 "Lệnh của": [
 "dvd-addins.js"
 ],
+"Lệnh của add-in DVD Rebar (gõ ở dòng lệnh hoặc bấm trên thẻ ribbon": [
+"dvdrebar.js"
+],
 "Lệnh của tôi": [
 "dvd-acad-dlg3.js"
 ],
@@ -14454,6 +15105,9 @@
 ],
 "Lệnh đã gõ trước (khi không chạy lệnh) · giá trị đã nhập gần đây (khi đang ở lời nhắc) · ↓ = danh sách tuỳ chọn": [
 "dvd-cmd.js"
+],
+"Lệnh ở thẻ riêng của add-in": [
+"dvd-addins.js"
 ],
 "Lệnh:": [
 "dvd-acad-core.js",
@@ -14518,6 +15172,12 @@
 "Lọc tên lớp…": [
 "dvd-acad-ui.js:attr"
 ],
+"Lỗ Mở Vách": [
+"dvdrebar.js"
+],
+"Lỗ mở vách": [
+"dvdrebar.js"
+],
 "Lỗi": [
 "dvd-acad-dlg2.js"
 ],
@@ -14530,6 +15190,9 @@
 "Lỗi khi tính khối:": [
 "dvd-acad-3dx.js",
 "dvd-acad-x9.js"
+],
+"Lỗi không rõ.": [
+"dvdrebar.js"
 ],
 "Lỗi tiếp theo": [
 "dvd-acad-dlg2.js"
@@ -15026,6 +15689,9 @@
 "dvd-acad-dlg.js",
 "dvd-acad-dlg4.js"
 ],
+"Mác": [
+"dvdrebar.js"
+],
 "Máy chủ DWG": [
 "dvd-acad-ui.js"
 ],
@@ -15091,6 +15757,24 @@
 ],
 "Mét": [
 "dvd-acad-dlg.js"
+],
+"Móng": [
+"dvdrebar.js"
+],
+"Móng Băng": [
+"dvdrebar.js"
+],
+"Móng Cọc": [
+"dvdrebar.js"
+],
+"Móng băng": [
+"dvdrebar.js"
+],
+"Móng Đơn": [
+"dvdrebar.js"
+],
+"Móng đơn": [
+"dvdrebar.js"
 ],
 "Mô hình": [
 "dvd-acad-dlg.js",
@@ -15341,7 +16025,8 @@
 "dvd-acad-x10.js",
 "dvd-acad-x19.js",
 "dvd-acad-x5.js",
-"dvd-acad-x6.js"
+"dvd-acad-x6.js",
+"dvdrebar.js"
 ],
 "Mặc định cho hình chiếu mới": [
 "dvd-acad-x19.js"
@@ -15684,6 +16369,9 @@
 "dvd-acad-x21.js",
 "dvd-cmd.js"
 ],
+"Mở bảng DVD Rebar (web) — đăng nhập bản quyền, chọn cấu kiện, chèn hình thép vào bản vẽ": [
+"dvdrebar.js"
+],
 "Mở bảng công cụ": [
 "dvd-acad-x16.js"
 ],
@@ -15753,6 +16441,9 @@
 ],
 "Mở nguồn": [
 "dvd-acad-x33.js"
+],
+"Mở rộng": [
+"dvd-addins-dock.js"
 ],
 "Mở siêu liên kết gắn trên đối tượng": [
 "dvd-acad-dlg2.js"
@@ -15920,7 +16611,8 @@
 "Nguồn": [
 "dvd-acad-dlg2.js",
 "dvd-acad-x33.js",
-"dvd-acad-x6.js"
+"dvd-acad-x6.js",
+"dvdrebar.js"
 ],
 "Nguồn chữ": [
 "dvd-acad-x26.js"
@@ -16097,6 +16789,9 @@
 "Nhóm góc nhìn:": [
 "dvd-acad-dlg.js"
 ],
+"Nhóm hình không có cấu kiện trong dữ liệu:": [
+"dvdrebar.js"
+],
 "Nhóm không chọn được cả nhóm": [
 "dvd-acad-dlg2.js"
 ],
@@ -16123,6 +16818,9 @@
 ],
 "Nhấn ESC hoặc ENTER để thoát, hoặc bấm chuột phải để hiện menu.": [
 "dvd-acad-more.js"
+],
+"Nhận": [
+"dvdrebar.js"
 ],
 "Nhận chữ SHX": [
 "dvd-acad-ui.js"
@@ -16824,7 +17522,8 @@
 ],
 "Nạp": [
 "dvd-acad-dlg2.js",
-"dvd-addins.js"
+"dvd-addins.js",
+"dvdrebar.js"
 ],
 "Nạp / gỡ ứng dụng": [
 "dvd-acad-dlg2.js"
@@ -16834,6 +17533,9 @@
 ],
 "Nạp add-in": [
 "dvd-addins.js"
+],
+"Nạp bản vẽ DVD Rebar AutoCAD": [
+"dvdrebar.js"
 ],
 "Nạp bộ tiện ích": [
 "dvd-addins.js"
@@ -17615,6 +18317,9 @@
 "Quản lý XREF": [
 "dvd-acad-ui.js"
 ],
+"Quản lý cấu kiện": [
+"dvdrebar.js"
+],
 "Quản lý góc nhìn": [
 "dvd-acad-dlg.js"
 ],
@@ -18225,6 +18930,9 @@
 "Số 0 đầu": [
 "dvd-acad-dlg.js"
 ],
+"Số CK": [
+"dvdrebar.js"
+],
 "Số bút": [
 "dvd-acad-dlg2.js"
 ],
@@ -18351,6 +19059,9 @@
 "dvd-acad-x9.js",
 "qs-khoi-luong.js"
 ],
+"Số lượng (một cấu kiện)": [
+"dvdrebar.js"
+],
 "Số lần mỗi khối (block) được chèn trong Model. Chạm một dòng để nháy sáng tất cả vị trí của khối đó.": [
 "index.html:html"
 ],
@@ -18472,6 +19183,7 @@
 "dvd-acad-x11.js",
 "dvd-acad-x31.js:attr",
 "dvd-acad-x33.js",
+"dvdrebar.js",
 "index.html:html"
 ],
 "Sửa / cập nhật chữ tham chiếu RTEXT": [
@@ -18479,6 +19191,9 @@
 ],
 "Sửa / nhập kiểu in .ctb (STYLESMANAGER)": [
 "dvd-acad-x9.js"
+],
+"Sửa Thép": [
+"dvdrebar.js"
 ],
 "Sửa [Tên / Thời lượng / Chuyển cảnh / Lấy góc nhìn hiện tại / Xoá]": [
 "dvd-acad-x30.js"
@@ -18584,6 +19299,9 @@
 ],
 "Sửa ký hiệu mặt cắt (đường cắt) hoặc biên hình trích bằng nét phác — sửa bằng grip / lệnh thường rồi VIEWSKETCHCLOSE để dựng lại hình chiếu": [
 "dvd-acad-x40.js"
+],
+"Sửa lúc": [
+"dvdrebar.js"
 ],
 "Sửa lưới": [
 "dvd-acad-ui.js"
@@ -18720,6 +19438,9 @@
 "Sửa…": [
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js"
+],
+"Sự kiện không có:": [
+"dvd-addins-ev.js"
 ],
 "TABLET: không tìm thấy bảng số hoá (digitizer) — DVDCAD nhận bút cảm ứng / bảng vẽ như chuột (Windows Ink), không dùng trình điều khiển WinTab nên không": [
 "dvd-acad-x33.js"
@@ -19147,6 +19868,9 @@
 "Thu [Mặt / Cạnh]": [
 "dvd-acad-x27.js"
 ],
+"Thu gọn": [
+"dvd-addins-dock.js"
+],
 "Thu gọn / mở ribbon (bấm đúp tên tab)": [
 "dvd-acad-ui.js:attr"
 ],
@@ -19278,6 +20002,15 @@
 ],
 "Thành đa tuyến": [
 "dvd-acad-x6.js"
+],
+"Thép": [
+"dvdrebar.js"
+],
+"Thép chép bằng COPY / MIRROR / ARRAY ngay sau lệnh này": [
+"dvdrebar.js"
+],
+"Thép chép bằng COPY / MIRROR / ARRAY:": [
+"dvdrebar.js"
 ],
 "Thêm": [
 "dvd-acad-core.js",
@@ -19434,6 +20167,9 @@
 "Thô": [
 "dvd-acad-dlg4.js"
 ],
+"Thông Tin Thép": [
+"dvdrebar.js"
+],
 "Thông báo": [
 "dvd-acad-dlg2.js"
 ],
@@ -19466,6 +20202,9 @@
 ],
 "Thông tin sản phẩm": [
 "dvd-acad-x14.js"
+],
+"Thông tin thanh thép": [
+"dvdrebar.js"
 ],
 "Thông tin trong tệp": [
 "dvd-acad-x28.js"
@@ -19565,11 +20304,17 @@
 "Thẳng đứng": [
 "dvd-acad-dlg4.js"
 ],
+"Thẻ": [
+"dvdrebar.js"
+],
 "Thẻ (handle) =": [
 "dvd-acad-dlg2.js"
 ],
 "Thẻ Express Tools nằm trên ribbon.": [
 "dvd-acad-x26.js"
+],
+"Thẻ ribbon cần { en, vi, panels: [...] }": [
+"dvd-addins.js"
 ],
 "Thẻ tệp": [
 "dvd-acad-dlg4.js"
@@ -19581,11 +20326,17 @@
 "Thế giới (WCS)": [
 "dvd-acad-dlg2.js"
 ],
+"Thể hiện, không thống kê": [
+"dvdrebar.js"
+],
 "Thể tích": [
 "dvd-cmd.js"
 ],
 "Thể tích (m³)": [
 "dvd-acad-x2.js"
+],
+"Thống Kê": [
+"dvdrebar.js"
 ],
 "Thống kê": [
 "dvd-acad-dlg.js",
@@ -19593,6 +20344,15 @@
 ],
 "Thống kê chỉ mục không gian của bản vẽ (số đối tượng, phạm vi, mật độ ô lưới)": [
 "dvd-acad-dlg2.js"
+],
+"Thống kê theo cấu kiện, Bê tông / cốp pha, Tổng hợp thép, QS, Bảng cấu kiện, So sánh / sửa / chuyển bảng, BVBS; Vẽ cấu kiện chưa vẽ, Đồng bộ bản vẽ; Dàn trang, Xuất Layout, Ghi chú, Danh mục, Đánh số tờ, Sửa đổi, Mã QR, Mặt bằng định vị; Xuất PDF / Excel, Phối thép": [
+"dvdrebar.js"
+],
+"Thống kê thép": [
+"dvdrebar.js"
+],
+"Thống kê thêm như trước": [
+"dvdrebar.js"
 ],
 "Thời gian": [
 "dvd-acad-ui.js",
@@ -19879,6 +20639,9 @@
 "Trang đã duyệt": [
 "dvd-acad-dlg2.js"
 ],
+"Trong bản vẽ": [
+"dvdrebar.js"
+],
 "Trong suốt": [
 "dvd-acad-cmdline.js"
 ],
@@ -19890,6 +20653,12 @@
 ],
 "Trung bình (Medium)": [
 "dvd-acad-x30.js"
+],
+"Trung tâm cấu kiện": [
+"dvdrebar.js"
+],
+"Trung tâm cấu kiện (bảng neo), Tầng dự án, Lưới trục, Mặt bằng kết cấu, Mẫu cấu kiện; Quét mặt bằng, Lấy dữ liệu dầm / cột / móng, Nhập ETABS / IFC, Vị trí 3D": [
+"dvdrebar.js"
 ],
 "Trung điểm": [
 "dvd-acad-core.js"
@@ -20259,6 +21028,9 @@
 "dvd-acad-x2.js",
 "dvd-acad-x9.js"
 ],
+"Trợ Giúp": [
+"dvdrebar.js"
+],
 "Trợ giúp": [
 "dvd-acad-cmds.js",
 "dvd-acad-dlg4.js",
@@ -20489,6 +21261,9 @@
 "TÌM HIỂU": [
 "dvd-acad-start.js"
 ],
+"Tài khoản": [
+"dvdrebar.js"
+],
 "Tác giả": [
 "dvd-acad-dlg.js"
 ],
@@ -20589,7 +21364,8 @@
 "dvd-acad-x4.js",
 "dvd-acad-x6.js",
 "dvd-acad-x7.js",
-"dvd-cmd.js"
+"dvd-cmd.js",
+"dvdrebar.js"
 ],
 "Tên \"": [
 "dvd-acad-dlg2.js"
@@ -20602,6 +21378,9 @@
 ],
 "Tên biến (vd MIRRTEXT)": [
 "dvd-acad-x22.js"
+],
+"Tên bản chép của": [
+"dvdrebar.js"
 ],
 "Tên bản vẽ": [
 "dvd-acad-dlg2.js",
@@ -20640,6 +21419,9 @@
 ],
 "Tên cảnh cần sửa <": [
 "dvd-acad-x30.js"
+],
+"Tên cấu kiện [": [
+"dvdrebar.js"
 ],
 "Tên cột": [
 "dvd-acad-dlg2.js",
@@ -20772,6 +21554,9 @@
 "dvd-acad-x30.js",
 "dvd-acad-x6.js"
 ],
+"Tên mới của": [
+"dvdrebar.js"
+],
 "Tên mới:": [
 "dvd-acad-dlg2.js",
 "dvd-acad-x7.js"
@@ -20814,6 +21599,9 @@
 ],
 "Tên thuộc tính:": [
 "dvd-acad-dlg.js"
+],
+"Tên thẻ ribbon không hợp lệ:": [
+"dvd-addins.js"
 ],
 "Tên trang": [
 "dvd-acad-dlg2.js"
@@ -20874,6 +21662,9 @@
 "Tên tờ": [
 "dvd-acad-x31.js"
 ],
+"Tên từ điển không hợp lệ:": [
+"dvd-acad-dxf.js"
+],
 "Tên và biểu thức": [
 "dvd-acad-x4.js"
 ],
@@ -20896,6 +21687,9 @@
 "Tên đăng nhập hiển thị trong dấu in (PLOTSTAMP)": [
 "dvd-acad-dlg2.js"
 ],
+"Tên ứng dụng XDATA không hợp lệ:": [
+"dvd-addins-ev.js"
+],
 "Tên:": [
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js",
@@ -20912,6 +21706,9 @@
 ],
 "Tìm & thay": [
 "dvd-acad-ui.js"
+],
+"Tìm Lệnh · Hệ Thống": [
+"dvdrebar.js"
 ],
 "Tìm biến hệ thống": [
 "dvd-acad-cmdline.js",
@@ -20949,6 +21746,9 @@
 ],
 "Tìm lệnh tắt / lệnh…": [
 "dvd-acad-dlg2.js:attr"
+],
+"Tìm lệnh, Lệnh gần đây; Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Thư viện thép, Mẫu Excel, Template, Lớp; Có gì mới, Bản mới, Dự án mẫu": [
+"dvdrebar.js"
 ],
 "Tìm lệnh…": [
 "dvd-acad-dlg3.js",
@@ -21365,6 +22165,9 @@
 "Tải lên đám mây": [
 "dvd-acad-ui.js",
 "dvd-acad-x39.js"
+],
+"Tải lại trang": [
+"dvdrebar.js:attr"
 ],
 "Tải lại ảnh bản đồ (GEOMAPIMAGE) theo bản đồ nền hiện tại": [
 "dvd-acad-dlg4.js"
@@ -21841,8 +22644,14 @@
 "Tổng diện tích vùng kín (đa tuyến kín, tròn, hatch) theo lớp": [
 "qs-khoi-luong.js"
 ],
+"Tổng dài (m)": [
+"dvdrebar.js"
+],
 "Tổng khoảng cách =": [
 "dvd-acad-cmds.js"
+],
+"Tổng khối lượng thép": [
+"dvdrebar.js"
 ],
 "Tổng quát": [
 "dvd-acad-dlg.js",
@@ -21850,6 +22659,9 @@
 ],
 "Tổng số tờ": [
 "dvd-acad-x31.js"
+],
+"Tổng thanh": [
+"dvdrebar.js"
 ],
 "Tổng thời gian sửa:": [
 "dvd-acad-dlg.js"
@@ -22022,6 +22834,9 @@
 ],
 "Tự động xuất bản (AUTOPUBLISH)": [
 "dvd-acad-x33.js"
+],
+"U (UNDO) lấy lại cả hình lẫn dữ liệu cấu kiện.": [
+"dvdrebar.js"
 ],
 "U = hoàn tác 1 bước (Ctrl+Z). REDO / Ctrl+Y = làm lại.": [
 "dvd-help.js"
@@ -22236,6 +23051,9 @@
 "Vá mặt: tạo mặt lấp đầy đường kín (hoặc lỗ biên của mặt)": [
 "dvd-acad-x27.js"
 ],
+"Vách lõi": [
+"dvdrebar.js"
+],
 "Vát": [
 "dvd-acad-ui.js",
 "index.html:html"
@@ -22431,14 +23249,30 @@
 "Vẽ": [
 "dvd-acad-dlg4.js",
 "dvd-acad-ui.js",
-"dvd-acad-x22.js"
+"dvd-acad-x22.js",
+"dvdrebar.js"
 ],
 "Vẽ 2D & Chú thích": [
 "dvd-acad-ui.js",
 "dvd-acad-x15.js"
 ],
+"Vẽ Dầm": [
+"dvdrebar.js"
+],
+"Vẽ Shop Hàng Loạt": [
+"dvdrebar.js"
+],
+"Vẽ Thép Cột": [
+"dvdrebar.js"
+],
 "Vẽ cung tròn (3 điểm, hoặc Tâm–đầu–cuối)": [
 "dvd-acad-cmds.js"
+],
+"Vẽ cấu kiện (chọn loại)": [
+"dvdrebar.js"
+],
+"Vẽ dầm": [
+"dvdrebar.js"
 ],
 "Vẽ elip (trục + nửa trục kia, C = theo tâm, A = cung elip)": [
 "dvd-acad-cmds.js"
@@ -22454,13 +23288,20 @@
 ],
 "Vẽ lại": [
 "dvd-acad-dlg4.js",
-"dvd-acad-ui.js"
+"dvd-acad-ui.js",
+"dvdrebar.js"
 ],
 "Vẽ lại màn hình": [
 "dvd-cmd.js"
 ],
+"Vẽ lại tại chỗ": [
+"dvdrebar.js"
+],
 "Vẽ lại tất cả khung nhìn": [
 "dvd-acad-x7.js"
+],
+"Vẽ móng cọc": [
+"dvdrebar.js"
 ],
 "Vẽ nét đậm có độ rộng (tô đặc) — lệnh TRACE cũ của AutoCAD; TRACE nay là vết can (Trace)": [
 "dvd-acad-x10.js"
@@ -22480,6 +23321,15 @@
 ],
 "Vẽ tay: rê ngón để vẽ đường khoanh vùng": [
 "index.html"
+],
+"Vẽ thép cầu thang": [
+"dvdrebar.js"
+],
+"Vẽ thép cột": [
+"dvdrebar.js"
+],
+"Vẽ thép theo hình dạng, Thanh thép vẽ tự do, Neo thép, Chuyển thép CAD; Dời thép, Gán cấu kiện; Tag, Rải thép, Nhóm thép; Cập nhật (tất cả, rải + tag, số hiệu, link thống kê)": [
+"dvdrebar.js"
 ],
 "Vẽ trục đo": [
 "dvd-acad-ui.js"
@@ -22511,6 +23361,9 @@
 "Vẽ đối tượng mới cùng loại và thuộc tính (lớp, màu, kiểu nét, bề rộng, kiểu chữ, mẫu hatch…) với đối tượng đã chọn": [
 "dvd-acad-dlg2.js"
 ],
+"Vẽ…": [
+"dvdrebar.js"
+],
 "Vết can": [
 "dvd-acad-ui.js",
 "dvd-acad-x39.js"
@@ -22529,6 +23382,9 @@
 ],
 "Vết can:": [
 "dvd-acad-x39.js"
+],
+"Về": [
+"dvd-acad-start.js"
 ],
 "Về ByLayer": [
 "dvd-acad-ui.js"
@@ -22741,6 +23597,15 @@
 "XCLIPFRAME (0 = ẩn, 1 = hiện & in, 2 = hiện, không in)": [
 "dvd-acad-x17.js"
 ],
+"XDATA mục": [
+"dvd-addins-ev.js"
+],
+"XDATA quá 16 KB cho một ứng dụng": [
+"dvd-addins-ev.js"
+],
+"XDATA: cần mảng [[mã, giá trị]…]": [
+"dvd-addins-ev.js"
+],
 "XML lỗi": [
 "dvd-acad-dlg3.js"
 ],
@@ -22842,6 +23707,9 @@
 "Xem trước bản in: lăn chuột để phóng to / thu nhỏ, kéo để dời, chuột phải để hiện menu, Esc để thoát.": [
 "dvd-acad-more.js"
 ],
+"Xem trước của lõi DVD Rebar (thép, kích thước, chữ như khi chèn). Chèn vào bản vẽ cần bản quyền.": [
+"dvdrebar.js"
+],
 "Xem trước khi kéo": [
 "dvd-acad-ui.js"
 ],
@@ -22853,6 +23721,9 @@
 ],
 "Xem trước kiểu:": [
 "dvd-acad-dlg.js"
+],
+"Xem trước lỗi:": [
+"dvdrebar.js"
 ],
 "Xem trước thay đổi": [
 "dvd-acad-dlg.js"
@@ -22994,6 +23865,7 @@
 "dvd-acad-x7.js",
 "dvd-acad-x9.js",
 "dvd-help.js",
+"dvdrebar.js",
 "index.html:html"
 ],
 "Xoá bình luận này?": [
@@ -23010,6 +23882,9 @@
 ],
 "Xoá cài đặt trên máy": [
 "dvd-cloud.js"
+],
+"Xoá cấu kiện": [
+"dvdrebar.js"
 ],
 "Xoá danh sách": [
 "dvd-acad-dlg2.js",
@@ -23085,6 +23960,9 @@
 ],
 "Xoá mọi tuỳ biến (lệnh tự tạo, phím tắt, thanh truy cập nhanh, tab riêng, nhấp đúp)?": [
 "dvd-acad-dlg3.js"
+],
+"Xoá mục": [
+"dvdrebar.js:attr"
 ],
 "Xoá nhật ký": [
 "dvd-acad-dlg2.js"
@@ -23209,8 +24087,12 @@
 "Xuất ACIS .sat": [
 "dvd-acad-ui.js"
 ],
+"Xuất Bản": [
+"dvdrebar.js"
+],
 "Xuất CSV": [
-"dvd-acad-x33.js:attr"
+"dvd-acad-x33.js:attr",
+"dvdrebar.js"
 ],
 "Xuất CSV / Excel": [
 "dvd-acad-ui.js"
@@ -23486,6 +24368,9 @@
 "[Trên]": [
 "dvd-acad-ui.js"
 ],
+"]\">Sửa…": [
+"dvdrebar.js"
+],
 "^C huỷ lệnh đang chạy · ; hoặc dấu cách = Enter · \\ = chờ người dùng nhập · _ tên quốc tế · ' lệnh trong suốt. Ví dụ: ^C^C_RECTANG;0,0;\\": [
 "dvd-acad-dlg3.js"
 ],
@@ -23567,7 +24452,8 @@
 ],
 "bản chèn": [
 "dvd-acad-dlg2.js",
-"dvd-acad-x10.js"
+"dvd-acad-x10.js",
+"dvdrebar.js"
 ],
 "bản chèn \"": [
 "dvd-acad-dlg2.js",
@@ -23576,6 +24462,9 @@
 "bản chèn cập nhật, giữ": [
 "dvd-acad-x22.js"
 ],
+"bản chèn của": [
+"dvdrebar.js"
+],
 "bản chèn của \"": [
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js"
@@ -23583,13 +24472,29 @@
 "bản chèn trên bản vẽ": [
 "dvd-acad-dlg.js"
 ],
+"bản chèn tại chỗ ·": [
+"dvdrebar.js"
+],
 "bản chèn đã chọn": [
 "dvd-acad-x10.js"
+],
+"bản chèn).": [
+"dvdrebar.js"
 ],
 "bản chèn.": [
 "dvd-acad-dlg.js",
 "dvd-acad-dlg2.js",
-"dvd-acad-x10.js"
+"dvd-acad-x10.js",
+"dvdrebar.js"
+],
+"bản chép": [
+"dvdrebar.js"
+],
+"bản chép là hình thể hiện liên kết thanh gốc, không thống kê": [
+"dvdrebar.js"
+],
+"bản chép thống kê thêm như thanh thường": [
+"dvdrebar.js"
 ],
 "bản ghi ACIS.": [
 "dvd-acad-x36.js"
@@ -23701,6 +24606,9 @@
 "bỏ đoạn vừa vẽ": [
 "dvd-help.js"
 ],
+"bố trí như ribbon của DVD Rebar bản AutoCAD; các nút dưới đây chưa có ở bản web nên không đặt trên thẻ:": [
+"dvdrebar.js"
+],
 "bộ lọc ssget sai:": [
 "dvd-lisp3.js"
 ],
@@ -23746,6 +24654,12 @@
 "chú thích đổi cỡ)": [
 "dvd-acad-x3.js"
 ],
+"chưa hỗ trợ": [
+"dvdrebar.js"
+],
+"chưa khai báo — thêm vào DVDCAD.dockOrigins (hoặc DVD_HOST.dockOrigins) trước khi neo": [
+"dvd-addins-dock.js"
+],
 "chưa sẵn sàng.": [
 "dvd-cmd.js"
 ],
@@ -23758,11 +24672,17 @@
 "chỉ còn hiện ở khung nhìn #": [
 "dvd-acad-x16.js"
 ],
+"chỉ có dữ liệu (": [
+"dvdrebar.js"
+],
 "chỉ dùng các đối tượng đã chọn làm cạnh cắt": [
 "dvd-help.js"
 ],
 "chỉ dùng trong khung 3D.": [
 "dvd-acad-x35.js"
+],
+"chỉ dữ liệu (nạp từ bản vẽ AutoCAD)": [
+"dvdrebar.js"
 ],
 "chỉ kéo tới các đối tượng đã chọn": [
 "dvd-help.js"
@@ -23845,6 +24765,12 @@
 "cách một đường một khoảng, hoặc T = đi qua điểm": [
 "dvd-help.js"
 ],
+"còn": [
+"dvdrebar.js"
+],
+"còn hình AutoCAD gốc": [
+"dvdrebar.js"
+],
 "có": [
 "dvd-acad-x28.js",
 "dvd-acad-x35.js"
@@ -23884,6 +24810,45 @@
 ],
 "cấu hình vùng menu bảng": [
 "dvd-acad-x33.js"
+],
+"cấu kiện": [
+"dvdrebar.js"
+],
+"cấu kiện (": [
+"dvdrebar.js"
+],
+"cấu kiện có dữ liệu nhưng đã xoá khối)": [
+"dvdrebar.js"
+],
+"cấu kiện không vẽ được:": [
+"dvdrebar.js"
+],
+"cấu kiện kiểu khối / nạp từ bản vẽ AutoCAD (tính theo thông số).": [
+"dvdrebar.js"
+],
+"cấu kiện liên kết hình AutoCAD gốc (": [
+"dvdrebar.js"
+],
+"cấu kiện loại web chưa sửa được": [
+"dvdrebar.js"
+],
+"cấu kiện lưu trong bản vẽ.": [
+"dvdrebar.js"
+],
+"cấu kiện ·": [
+"dvdrebar.js"
+],
+"cấu kiện · tổng": [
+"dvdrebar.js"
+],
+"cấu kiện, tổng": [
+"dvdrebar.js"
+],
+"cấu kiện. Chọn cấu kiện cần nạp — dữ liệu lưu vào bản vẽ (DVDCAD_DATA), hình AutoCAD gốc giữ nguyên tới khi DVDSUA vẽ lại.": [
+"dvdrebar.js"
+],
+"cấu kiện. Dữ liệu cấu kiện lưu trong bản vẽ (DVDCAD_DATA), khối mang XDATA": [
+"dvdrebar.js"
 ],
 "cần": [
 "dvd-addins.js"
@@ -24078,6 +25043,9 @@
 "góc ở tâm rồi điểm cuối hoặc tâm": [
 "dvd-help.js"
 ],
+"gói hình không hợp lệ —": [
+"dvdrebar.js"
+],
 "gõ LINE thấy cả PLINE, XLINE, MLINE…": [
 "dvd-acad-cmdline.js"
 ],
@@ -24183,6 +25151,9 @@
 "hình (cao": [
 "dvd-acad-3d.js"
 ],
+"hình AutoCAD gốc": [
+"dvdrebar.js"
+],
 "hình chiếu phụ (": [
 "dvd-acad-x19.js"
 ],
@@ -24200,6 +25171,12 @@
 ],
 "hình nút)": [
 "dvd-acad-dlg3.js"
+],
+"hình thể hiện trỏ về thanh này": [
+"dvdrebar.js"
+],
+"hình thể hiện.": [
+"dvdrebar.js"
 ],
 "hình vẽ": [
 "index.html"
@@ -24246,6 +25223,12 @@
 "i ia iu ich im in inh ip it iêc iêm iên iêng iêp iêt iêu o oa oai oao oay oac oach oam oan oang oanh oap oat oăc oăm oăn oăng oăt oe oeo oen oet oc oi om on ong oong ooc op ot": [
 "dvd-acad-x8.js"
 ],
+"kg · khối": [
+"dvdrebar.js"
+],
+"kg → khối": [
+"dvdrebar.js"
+],
 "khi có ≥ 3 điểm": [
 "dvd-help.js"
 ],
@@ -24255,6 +25238,9 @@
 "khoá": [
 "dvd-acad-cmds.js",
 "dvd-acad-x6.js"
+],
+"khoảng cách": [
+"dvdrebar.js"
 ],
 "khoảng vát thứ nhất và thứ hai": [
 "dvd-help.js"
@@ -24302,13 +25288,20 @@
 "dvd-cmd.js"
 ],
 "không có": [
-"dvd-acad-x28.js"
+"dvd-acad-x28.js",
+"dvdrebar.js"
 ],
 "không có chữ ký số": [
 "dvd-acad-x33.js"
 ],
+"không có gói hình": [
+"dvdrebar.js"
+],
 "không có thông tin người mở.": [
 "dvd-acad-x33.js"
+],
+"không dùng được (1000–1005, 1010–1013, 1040–1042, 1070, 1071)": [
+"dvd-addins-ev.js"
 ],
 "không khớp.": [
 "dvd-acad-dlg2.js"
@@ -24325,6 +25318,9 @@
 "không tên": [
 "dvd-acad-dlg2.js"
 ],
+"không xác định được vị trí hình gốc của": [
+"dvdrebar.js"
+],
 "khối": [
 "dvd-acad-3dx.js",
 "dvd-acad-3dy.js",
@@ -24332,7 +25328,8 @@
 "dvd-acad-dlg2.js",
 "dvd-acad-x2.js",
 "dvd-acad-x26.js",
-"dvd-acad-x9.js"
+"dvd-acad-x9.js",
+"dvdrebar.js"
 ],
 "khối \"": [
 "dvd-acad-ext.js",
@@ -24355,6 +25352,9 @@
 ],
 "khối AME": [
 "dvd-acad-x36.js"
+],
+"khối bước 2 — XDATA \"": [
+"dvdrebar.js"
 ],
 "khối có thuộc tính.": [
 "dvd-acad-pro.js"
@@ -24424,6 +25424,15 @@
 "khối. Xem: RENDER.": [
 "dvd-acad-3dx.js"
 ],
+"khớp góc trái trên khung bao (hình gốc lệch": [
+"dvdrebar.js"
+],
+"khớp góc trái trên khung bao (không có điểm gốc)": [
+"dvdrebar.js"
+],
+"kiểu chữ": [
+"dvdrebar.js"
+],
 "kiểu chữ,": [
 "dvd-acad-dlg2.js"
 ],
@@ -24435,6 +25444,9 @@
 ],
 "kiểu khác mặc định": [
 "dvd-acad-dlg2.js"
+],
+"kiểu kích thước": [
+"dvdrebar.js"
 ],
 "kiểu kích thước)": [
 "dvd-acad-dlg2.js"
@@ -24502,6 +25514,9 @@
 "kết quả": [
 "index.html"
 ],
+"layers không phải danh sách": [
+"dvdrebar.js"
+],
 "layout của \"": [
 "dvd-acad-x31.js"
 ],
@@ -24561,6 +25576,9 @@
 ],
 "làm tan": [
 "dvd-acad-x16.js"
+],
+"lõi không trả gói v3 cho cấu kiện rời": [
+"dvdrebar.js"
 ],
 "lưu trữ": [
 "dvd-acad-x16.js"
@@ -24694,6 +25712,9 @@
 "mili giây": [
 "dvd-acad-cmdline.js"
 ],
+"mm so với điểm gốc — đã bị dời?)": [
+"dvdrebar.js"
+],
 "mm, theo thiết lập PLOT).": [
 "dvd-acad-x21.js"
 ],
@@ -24811,6 +25832,9 @@
 "mỗi khi lưu": [
 "dvd-acad-x33.js"
 ],
+"mới": [
+"dvdrebar.js"
+],
 "mời bạn": [
 "dvd-cloud.js"
 ],
@@ -24821,10 +25845,14 @@
 "dvd-acad-x3.js"
 ],
 "mục": [
-"dvd-cloud.js"
+"dvd-cloud.js",
+"dvdrebar.js"
 ],
 "mục không dùng, có thể dọn.": [
 "dvd-acad-dlg.js"
+],
+"mục không dựng được.": [
+"dvdrebar.js"
 ],
 "mục đang dùng.": [
 "dvd-acad-dlg.js"
@@ -24952,6 +25980,9 @@
 "ok_button : retirement_button { label = \"OK\"; key = \"accept\"; is_default = true; } cancel_button : retirement_button { label = \"Huỷ\"; key = \"cancel\"; is_cancel = true; } help_button : retirement_button { label = \"Trợ giúp…\"; key = \"help\"; is_help = true; } info_button : retirement_button { label = \"Thông tin…\"; key = \"info\"; } retirement_button : button { fixed_width = true; width = 8; alignment = centered; } errtile : text { label = \"\"; key = \"error\"; width = 35; is_error_tile = true; } ok_only : column { : row { fixed_width = true; alignment = centered; ok_button; } } ok_cancel : column { : row { fixed_width = true; alignment = centered; ok_button; cancel_button; } } ok_cancel_help : column { : row { fixed_width = true; alignment = centered; ok_button; cancel_button; help_button; } } ok_cancel_help_info : column { : row { fixed_width = true; alignment = centered; ok_button; cancel_button; help_button; info_button; } } ok_cancel_help_errtile : column { ok_cancel_help; errtile; } spacer_0 : spacer { width = 0; height = 0; } spacer_1 : spacer { width = 1; height = 1; } default_button : button { is_default = true; } default_dcl_settings : dialog { }": [
 "dvd-lisp2.js"
 ],
+"phiên bản": [
+"dvdrebar.js"
+],
 "phép đo": [
 "index.html"
 ],
@@ -24998,6 +26029,9 @@
 "qua 2 điểm": [
 "dvd-acad-3dx.js"
 ],
+"quá nhiều đối tượng (": [
+"dvdrebar.js"
+],
 "ràng buộc": [
 "dvd-acad-x4.js"
 ],
@@ -25010,8 +26044,17 @@
 "rã băng": [
 "dvd-acad-cmds.js"
 ],
+"rời · nhóm": [
+"dvdrebar.js"
+],
+"s (mất mạng, máy chủ chưa chạy, hoặc trang chưa hỗ trợ ?nhung=api). Kiểm địa chỉ: DVDREBAR › Địa chỉ.": [
+"dvdrebar.js"
+],
 "s). NAVSMOTION để xem.": [
 "dvd-acad-x30.js"
+],
+"sai dữ liệu": [
+"dvdrebar.js"
 ],
 "sao chép": [
 "index.html"
@@ -25027,6 +26070,9 @@
 ],
 "số ACI, RED…, hoặc #rrggbb": [
 "dvd-help.js"
+],
+"số lượng": [
+"dvdrebar.js"
 ],
 "sửa": [
 "dvd-acad-dlg3.js"
@@ -25077,8 +26123,23 @@
 "dvd-acad-pro.js",
 "dvd-acad-x16.js"
 ],
+"thanh gốc.": [
+"dvdrebar.js"
+],
+"thanh là hình thể hiện (không thống kê; DVDTHONGTINTHEP để xem / đổi, DVDCHEPTHEP ThongKe để chép thống kê)": [
+"dvdrebar.js"
+],
+"thanh nữa.": [
+"dvdrebar.js"
+],
+"thanh đọc trên bản vẽ +": [
+"dvdrebar.js"
+],
 "thao tác.": [
 "dvd-acad-cmdline.js"
+],
+"theo Cài đặt của DVD Rebar": [
+"dvdrebar.js"
 ],
 "theo góc, hoặc R = so với một đường có sẵn": [
 "dvd-help.js"
@@ -25100,6 +26161,9 @@
 ],
 "thiết lập trang có tên trong tệp DWG không đọc được — lưu tệp thành DXF trong AutoCAD rồi nhập để lấy đủ.": [
 "dvd-acad-x22.js"
+],
+"thiếu ents": [
+"dvdrebar.js"
 ],
 "thuộc": [
 "dvd-addins.js"
@@ -25124,8 +26188,14 @@
 "thành khối đặc": [
 "dvd-acad-x15.js"
 ],
+"thành một khối DVDR_… (cách cũ)": [
+"dvdrebar.js"
+],
 "thành phần": [
 "dvd-acad-dlg.js"
+],
+"thành thực thể rời (thép mang XDATA DVDRebar, sửa từng thanh)": [
+"dvdrebar.js"
 ],
 "thành ảnh": [
 "dvd-acad-x8.js"
@@ -25174,11 +26244,17 @@
 "toạ độ hỏng ·": [
 "dvd-acad-x6.js"
 ],
+"trang chủ": [
+"dvd-acad-start.js"
+],
 "trang lên web…": [
 "dvd-acad-x21.js"
 ],
 "trong vùng chỉ định": [
 "dvd-acad-dlg2.js"
+],
+"trên bản vẽ?": [
+"dvdrebar.js"
 ],
 "trên dưới trái phải trong ngoài trước sau giữa lên xuống mới cũ phá dỡ xây sửa chữa cải tạo mở rộng ngày tháng năm người vẽ duyệt hồ sơ thi giai đoạn phương án": [
 "dvd-acad-x8.js"
@@ -25195,8 +26271,14 @@
 "tròn": [
 "dvd-acad-x7.js"
 ],
+"trùng tên đã có (": [
+"dvdrebar.js"
+],
 "trường": [
 "dvd-acad-x6.js"
+],
+"trạng thái": [
+"dvdrebar.js"
 ],
 "trạng thái \"": [
 "dvd-acad-x5.js"
@@ -25231,6 +26313,9 @@
 "tâm, đầu trục, nửa trục kia": [
 "dvd-help.js"
 ],
+"tên": [
+"dvdrebar.js"
+],
 "tên khối, có xoay theo đối tượng hay không": [
 "dvd-help.js"
 ],
@@ -25249,11 +26334,17 @@
 "tại byte": [
 "dvd-acad-x32.js"
 ],
+"tại chỗ (": [
+"dvdrebar.js"
+],
 "tại điểm": [
 "dvd-acad-dlg2.js"
 ],
 "tại điểm,": [
 "dvd-acad-dlg2.js"
+],
+"tạo": [
+"dvdrebar.js"
 ],
 "tạo lớp và đặt làm hiện hành": [
 "dvd-help.js"
@@ -25453,6 +26544,9 @@
 "vật liệu đang dùng đã theo kiểu mới (PBR: màu, độ nhám, kim loại, trong suốt).": [
 "dvd-acad-x30.js"
 ],
+"vẽ": [
+"dvdrebar.js"
+],
 "vẽ theo 2 đầu một cạnh": [
 "dvd-help.js"
 ],
@@ -25511,6 +26605,9 @@
 "°. Xem bằng RENDER (kiểu Thực tế).": [
 "dvd-acad-x16.js"
 ],
+"· CHƯA chèn được:": [
+"dvdrebar.js"
+],
 "· Có trong Model:": [
 "dvd-acad-dlg.js"
 ],
@@ -25551,17 +26648,30 @@
 "· Từ (": [
 "dvd-acad-cmds.js"
 ],
+"· bỏ": [
+"dvdrebar.js"
+],
+"· chiều dài cắt": [
+"dvdrebar.js"
+],
+"· chèn được": [
+"dvdrebar.js"
+],
 "· cách dùng ›": [
 "dvd-cmd.js"
 ],
 "· do bạn vẽ": [
 "dvd-cmd.js"
 ],
+"· dữ liệu lưu trong bản vẽ (DVDSUA để sửa).": [
+"dvdrebar.js"
+],
 "· góc": [
 "dvd-acad-cmds.js"
 ],
 "· gốc": [
-"dvd-acad-x9.js"
+"dvd-acad-x9.js",
+"dvdrebar.js"
 ],
 "· hoặc 1 số (dài theo hướng con trỏ)": [
 "dvd-acad-core.js"
@@ -25569,8 +26679,14 @@
 "· hình in": [
 "dvd-acad-more.js"
 ],
+"· hình thể hiện": [
+"dvdrebar.js"
+],
 "· hướng bắc": [
 "dvd-acad-dlg3.js"
+],
+"· khối": [
+"dvdrebar.js"
 ],
 "· kéo thân (bắt điểm gốc→đích) · ↻ xoay, ⤢ đổi cỡ · ⚙ Thao tác": [
 "index.html"
@@ -25581,11 +26697,23 @@
 "· lọc:": [
 "index.html"
 ],
+"· máy chủ bản quyền thử": [
+"dvdrebar.js"
+],
 "· phiên này": [
 "dvd-acad-x6.js"
 ],
+"· sửa": [
+"dvdrebar.js"
+],
 "· sửa gần nhất": [
 "dvd-acad-x6.js"
+],
+"· thanh gốc": [
+"dvdrebar.js"
+],
+"· thép sửa từng thanh (nhấp đúp), chép / xoá giữ liên kết · DVDSUA vẽ lại cả cấu kiện.": [
+"dvdrebar.js"
 ],
 "· thêm": [
 "index.html"
@@ -25605,6 +26733,9 @@
 ],
 "· tổng thời gian": [
 "dvd-acad-x6.js"
+],
+"· vẽ lại": [
+"dvdrebar.js"
 ],
 "· xoá": [
 "index.html"
@@ -25835,6 +26966,9 @@
 "ô có đối tượng, trung bình": [
 "dvd-acad-dlg2.js"
 ],
+"ô sàn khai báo bằng XDATA (TYPE = SLAB) chưa nạp được — bản web chưa có sàn.": [
+"dvdrebar.js"
+],
 "ô ôi ôc ôm ôn ông ôp ôt ơ ơi ơm ơn ơp ơt u ua ui uy uya uyu uân uâng uât uây uê uêch uênh uơ uc um un ung up ut uôc uôi uôm uôn uông uôt uyên uyêt uynh uych uyt": [
 "dvd-acad-x8.js"
 ],
@@ -26026,6 +27160,9 @@
 "Đang kiểm tra…": [
 "dvd-cloud.js"
 ],
+"Đang kết nối…": [
+"dvdrebar.js"
+],
 "Đang lưu DXF lên Google Drive…": [
 "dvd-cloud.js"
 ],
@@ -26050,6 +27187,9 @@
 "Đang mở:": [
 "dvd-cloud.js",
 "index.html"
+],
+"Đang mở…": [
+"dvdrebar.js"
 ],
 "Đang sửa khối — Lưu hoặc Huỷ trước khi chuyển bản vẽ.": [
 "dvd-acad-ext.js"
@@ -26090,6 +27230,12 @@
 ],
 "Đang tải bộ giải mã DWG (~15MB, chỉ lần đầu)…": [
 "index.html"
+],
+"Đang tải lại…": [
+"dvdrebar.js"
+],
+"Đang vẽ xem trước…": [
+"dvdrebar.js"
 ],
 "Đang xem": [
 "index.html"
@@ -26210,7 +27356,8 @@
 "dvd-acad-dlg.js",
 "dvd-acad-x26.js",
 "dvd-acad-x31.js",
-"dvd-acad-x8.js"
+"dvd-acad-x8.js",
+"dvdrebar.js"
 ],
 "Điểm chèn \"": [
 "dvd-acad-x14.js"
@@ -26903,6 +28050,9 @@
 "Đã có lớp \"": [
 "dvd-acad-x6.js"
 ],
+"Đã có nhóm": [
+"dvd-addins-ev.js"
+],
 "Đã có nhóm \"": [
 "dvd-acad-dlg2.js"
 ],
@@ -27106,6 +28256,9 @@
 ],
 "Đã kéo vùng thành khối 3D": [
 "dvd-acad-3d.js"
+],
+"Đã kết nối": [
+"dvdrebar.js"
 ],
 "Đã liên kết lại": [
 "dvd-acad-x14.js"
@@ -27990,11 +29143,18 @@
 "dvd-cmd.js",
 "dvd-cmd.js:attr",
 "dvd-help.js",
+"dvdrebar.js",
 "index.html:attr",
 "index.html:html"
 ],
 "Đóng (Ctrl+3)": [
 "dvd-acad-x8.js:attr"
+],
+"Đóng (DVDREBAR để mở lại)": [
+"dvdrebar.js:attr"
+],
+"Đóng (bật lại ở thanh trạng thái)": [
+"dvd-addins-dock.js"
 ],
 "Đóng / Mở": [
 "dvd-help.js"
@@ -28484,6 +29644,9 @@
 "Đường kính Ø": [
 "dvd-acad-dlg.js:attr"
 ],
+"Đường kính Φ": [
+"dvdrebar.js"
+],
 "Đường link Google Sheets (chia sẻ “Bất kỳ ai có liên kết”) hoặc file CSV / XLSX": [
 "dvd-acad-x9.js"
 ],
@@ -28760,6 +29923,12 @@
 "Đặt lại biên của hatch theo đối tượng kín khác (đối tượng đầu = biên ngoài, còn lại = lỗ)": [
 "dvd-acad-x11.js"
 ],
+"Đặt lại bằng nút ⚙ trên bảng hoặc lệnh DVDREBAR › Địa chỉ.": [
+"dvdrebar.js"
+],
+"Đặt lại bố cục bảng neo": [
+"dvd-addins-dock.js"
+],
 "Đặt lại danh sách tỉ lệ về mặc định?": [
 "dvd-acad-dlg2.js"
 ],
@@ -28930,6 +30099,12 @@
 "Đỉnh 1 Y": [
 "dvd-cmd.js"
 ],
+"Địa chỉ / cách chèn": [
+"dvdrebar.js:attr"
+],
+"Địa chỉ DVD Rebar không hợp lệ:": [
+"dvdrebar.js"
+],
 "Địa chỉ e-mail": [
 "dvd-acad-dlg2.js"
 ],
@@ -28939,8 +30114,14 @@
 "Địa chỉ e-mail:": [
 "dvd-acad-dlg2.js"
 ],
+"Địa chỉ không hợp lệ.": [
+"dvdrebar.js"
+],
 "Địa chỉ liên kết (để trống = bỏ liên kết)": [
 "dvd-acad-x7.js"
+],
+"Địa chỉ trang DVD Rebar web (chế độ nhúng):": [
+"dvdrebar.js"
 ],
 "Địa chỉ:": [
 "dvd-acad-x3.js"
@@ -29090,6 +30271,9 @@
 ],
 "Đối tượng hiện bằng đường thẳng và đường cong (bản vẽ 2D)": [
 "dvd-acad-dlg2.js"
+],
+"Đối tượng không còn trên bản vẽ": [
+"dvd-addins-ev.js"
 ],
 "Đối tượng không phải khối.": [
 "dvd-acad-ext.js"
@@ -29719,6 +30903,9 @@
 "dvd-acad-x29.js",
 "dvd-acad-x6.js"
 ],
+"điểm gốc trong nhóm": [
+"dvdrebar.js"
+],
 "điểm trong lát cắt": [
 "dvd-acad-x29.js"
 ],
@@ -29790,6 +30977,9 @@
 "đã bị tắt bằng UNDEFINE. Gõ .": [
 "dvd-cmd.js"
 ],
+"đã chèn rời trên bản vẽ — chép bằng COPY (thép chép liên kết thanh gốc) hoặc Chép để tạo cấu kiện mới.": [
+"dvdrebar.js"
+],
 "đã chọn, Enter = xong)": [
 "dvd-acad-x16.js"
 ],
@@ -29797,7 +30987,8 @@
 "dvd-acad-x16.js"
 ],
 "đã có": [
-"dvd-acad-x8.js"
+"dvd-acad-x8.js",
+"dvdrebar.js"
 ],
 "đã có. Ghi đè? [Có / Không]": [
 "dvd-acad-x16.js"
@@ -29810,6 +31001,9 @@
 ],
 "đã nhập": [
 "dvd-acad-x13.js"
+],
+"đã xoá": [
+"dvdrebar.js"
 ],
 "đã xoá ghi đè": [
 "dvd-acad-x11.js"
@@ -29832,6 +31026,9 @@
 ],
 "đóng bằng một cung": [
 "dvd-help.js"
+],
+"đơn vị": [
+"dvdrebar.js"
 ],
 "đơn vị bản vẽ *130,": [
 "dvd-acad-x26.js"
@@ -29906,6 +31103,9 @@
 ],
 "được góc này (góc thẳng/đầu mút hở, hoặc giá trị quá lớn so với cạnh).": [
 "index.html"
+],
+"được loại này.": [
+"dvdrebar.js"
 ],
 "được. Để số hoá bản đồ giấy: quét thành ảnh, IMAGEATTACH rồi ALIGN / SCALE theo 2 điểm đã biết.": [
 "dvd-acad-x33.js"
@@ -30001,6 +31201,7 @@
 "dvd-acad-x7.js",
 "dvd-acad-x9.js",
 "dvd-cmd.js",
+"dvdrebar.js",
 "index.html"
 ],
 "đối tượng (": [
@@ -30016,6 +31217,9 @@
 ],
 "đối tượng cắt theo khung nhìn,": [
 "dvd-acad-dlg3.js"
+],
+"đối tượng của hình AutoCAD gốc, chèn khối": [
+"dvdrebar.js"
 ],
 "đối tượng của layout \"": [
 "dvd-acad-dlg2.js",
@@ -30072,6 +31276,18 @@
 "đối tượng rỗng/độ dài 0 ·": [
 "dvd-acad-x6.js"
 ],
+"đối tượng rời": [
+"dvdrebar.js"
+],
+"đối tượng rời (thanh sửa tay chưa giữ khi vẽ lại cả cấu kiện)": [
+"dvdrebar.js"
+],
+"đối tượng rời (thép mang XDATA": [
+"dvdrebar.js"
+],
+"đối tượng rời, nhóm": [
+"dvdrebar.js"
+],
 "đối tượng sang lớp": [
 "dvd-acad-ui.js",
 "index.html",
@@ -30082,6 +31298,12 @@
 ],
 "đối tượng thành tường 3D (": [
 "dvd-acad-x14.js"
+],
+"đối tượng thép chép": [
+"dvdrebar.js"
+],
+"đối tượng thép liên kết (bản chép nhận thay thanh gốc đã xoá / trả lại).": [
+"dvdrebar.js"
 ],
 "đối tượng trên giấy (đã chọn).": [
 "dvd-acad-dlg3.js"
@@ -30173,13 +31395,17 @@
 "đối tượng — UNISOLATEOBJECTS để hiện lại": [
 "dvd-acad-more.js"
 ],
+"đối tượng — chỉ điểm chèn trong bản vẽ": [
+"dvdrebar.js"
+],
 "đối tượng →": [
 "dvd-acad-x32.js",
 "dvd-acad-x34.js",
 "dvd-acad-x37.js"
 ],
 "đối tượng → khối": [
-"dvd-acad-x33.js"
+"dvd-acad-x33.js",
+"dvdrebar.js"
 ],
 "đối tượng → lớp": [
 "dvd-acad-x6.js"
@@ -30197,18 +31423,32 @@
 "dvd-acad-dlg2.js",
 "dvd-acad-pro.js",
 "dvd-acad-x38.js",
+"dvdrebar.js",
 "lisp-tien-ich.lsp",
 "qs-khoi-luong.js"
 ],
+"đối tượng) giữ nguyên.": [
+"dvdrebar.js"
+],
 "đối tượng) vào thư viện — khối \"": [
 "dvd-acad-dlg2.js"
+],
+"đối tượng) vẽ lại thành khối": [
+"dvdrebar.js"
+],
+"đối tượng) → khối": [
+"dvdrebar.js"
 ],
 "đối tượng).": [
 "dvd-acad-x10.js",
 "dvd-acad-x2.js",
 "dvd-acad-x22.js",
 "dvd-acad-x33.js",
-"dvd-acad-x6.js"
+"dvd-acad-x6.js",
+"dvdrebar.js"
+],
+"đối tượng). DVDSUA trên hình gốc để sửa / vẽ lại; DVDQUANLY để xem danh sách. U: bỏ lần nạp.": [
+"dvdrebar.js"
 ],
 "đối tượng,": [
 "dvd-acad-x21.js",
@@ -30246,6 +31486,9 @@
 ],
 "đồng nghĩa:": [
 "dvd-cmd.js"
+],
+"đổi hình": [
+"dvdrebar.js"
 ],
 "độ mở của cung elip": [
 "dvd-help.js"
@@ -30686,6 +31929,9 @@
 "ỹ": [
 "index.html"
 ],
+"— (chỉ dữ liệu)": [
+"dvdrebar.js"
+],
 "— Chọn thành phố —": [
 "dvd-acad-dlg3.js"
 ],
@@ -30706,6 +31952,9 @@
 ],
 "— SYSVARMONITOR để đặt lại.": [
 "dvd-acad-x22.js"
+],
+"— bản web chưa": [
+"dvdrebar.js"
 ],
 "— bật \"Bật dấu in\" trong hộp PLOT để in kèm.": [
 "dvd-acad-dlg2.js"
@@ -30731,8 +31980,20 @@
 "— chỉ định góc thứ nhất": [
 "dvd-acad-core.js"
 ],
+"— chọn \"thay\" để ghi đè)": [
+"dvdrebar.js"
+],
+"— chọn cấu kiện rồi bấm \"Chèn vào bản vẽ\" trong bảng. Lệnh vẽ thẳng: DVDVEDAM, DVDVECOT, DVDVEMONGCOC, DVDVE; sửa: DVDSUA; thống kê: DVDTHONGKE; danh sách: DVDQUANLY.": [
+"dvdrebar.js"
+],
 "— chọn lại file để cập nhật.": [
 "dvd-acad-x9.js"
+],
+"— cập nhật": [
+"dvdrebar.js"
+],
+"— cộng": [
+"dvdrebar.js"
 ],
 "— cực đại": [
 "dvd-acad-x30.js"
@@ -30757,6 +32018,9 @@
 ],
 "— hiện theo đơn vị bản vẽ.": [
 "index.html"
+],
+"— hình AutoCAD gốc (": [
+"dvdrebar.js"
 ],
 "— khung nhìn đang trỏ vào vùng trống (bản vẽ nằm xa khung). File lưu hướng nhìn chưa khớp nội dung.": [
 "index.html"
@@ -30797,6 +32061,15 @@
 "— tên tệp": [
 "dvd-lisp2.js"
 ],
+"— tính lại bằng lõi DVD Rebar web.": [
+"dvdrebar.js"
+],
+"— vẽ lại": [
+"dvdrebar.js"
+],
+"— xoá": [
+"dvdrebar.js"
+],
 "— đang dựng lại hình.": [
 "dvd-acad-more.js"
 ],
@@ -30808,6 +32081,9 @@
 ],
 "— đường cắt không qua khối nào": [
 "dvd-acad-x19.js"
+],
+"— đặt tên khác (hoặc DVDSUA để sửa cấu kiện đó).": [
+"dvdrebar.js"
 ],
 "— đối tượng chọn không phải khối AME (khối 3D của DVDCAD / AutoCAD R13+ đã là ACIS).": [
 "dvd-acad-x36.js"
@@ -30827,8 +32103,17 @@
 "• Điểm": [
 "dvd-acad-dlg2.js"
 ],
+"… (lần đầu có thể mất vài chục giây; Esc để huỷ)": [
+"dvdrebar.js"
+],
 "… và": [
 "dvd-acad-cmds.js"
+],
+"‹ Quay lại": [
+"dvdrebar.js"
+],
+"‹ Về": [
+"dvd-acad-start.js"
 ],
 "← Danh sách lệnh": [
 "dvd-cmd.js"
@@ -30837,8 +32122,15 @@
 "dvd-acad-dlg2.js",
 "dvd-acad-dlg3.js"
 ],
+"→ DVD Rebar: liên kết": [
+"dvdrebar.js"
+],
+"→ DVD Rebar: thanh chép nhận thay / trả lại": [
+"dvdrebar.js"
+],
 "→ khối": [
-"dvd-acad-x23.js"
+"dvd-acad-x23.js",
+"dvdrebar.js"
 ],
 "→ kiểu ô \"": [
 "dvd-acad-dlg2.js"

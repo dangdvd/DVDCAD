@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Bảng thử (e2e bảng neo)</title></head>
+<body style="margin:0;padding:8px;font:12px system-ui,sans-serif;background:#fff;color:#123">
+<b id="who">bảng</b> · <span id="o">chờ thông điệp</span>
+<script>
+  // Trang thử cho tools/e2e/run.mjs (nhóm "Bảng neo"): nhận thông điệp của add-in qua postMessage, trả lời 'ping' bằng 'pong'.
+  const id = new URLSearchParams(location.search).get('id') || '?';
+  document.getElementById('who').textContent = 'bảng ' + id;
+  window.__msgs = [];
+  addEventListener('message', e => {
+    if (e.source !== parent) return;
+    const m = e.data || {}; window.__msgs.push(m);
+    document.getElementById('o').textContent = JSON.stringify(m).slice(0, 300);
+    if (m.type === 'ping') parent.postMessage({ type: 'pong', id, n: window.__msgs.length, origin: location.origin }, '*');
+  });
+  parent.postMessage({ type: 'ready', id, origin: location.origin }, '*');
+</script>
+</body></html>

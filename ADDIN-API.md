@@ -227,6 +227,7 @@ DVDCAD.addCommand('DEMTRON', 'Đếm đường tròn theo bán kính', async C =
 | `log(msg)` · `alert(msg)` · `toast(msg)` · `dialog({ title, html, ok, onOpen })` | thông báo, hộp thoại |
 | `download(tenFile, noiDung, mime)` · `copyText(chu)` · `format(so, chuSoLe)` | tiện ích |
 | `onDrawingLoaded(fn)` | chạy khi mở bản vẽ |
+| `dock(id, { side, url, title, width })` · `undock(id)` · `docks()` · `dockFrame(id)` | (v6s) bảng neo chứa trang của add-in cạnh vùng vẽ, sự kiện `selectionChanged` — xem "Bảng neo" dưới |
 | `engine` | bộ máy DVDCAD đầy đủ (`DVDAcad`), dùng khi cần sâu hơn, có thể đổi giữa các phiên bản |
 
 ### Thẻ ribbon riêng (v6r)
@@ -313,6 +314,8 @@ DVDCAD đặt được trong thư mục con của một ứng dụng web khác (
 
 ```js
 window.DVD_HOST = { home: '/', homeLabel: 'DVD Rebar', addins: ['addins/dvdrebar.js'], config: { dvdrebar: { url: '/?nhung=dvdcad' } } };
+// v6s, tuỳ chọn: nguồn khác được phép làm trang của bảng neo (DVDCAD.dock) — cùng nguồn thì không cần
+// window.DVD_HOST.dockOrigins = ['https://bang.example.org'];
 ```
 
 - `home` / `homeLabel`: nút "‹ Về …" ở trang Bắt đầu + lệnh `VETRANGCHU`.
@@ -321,9 +324,53 @@ window.DVD_HOST = { home: '/', homeLabel: 'DVD Rebar', addins: ['addins/dvdrebar
 - `tools/build-cad.ps1 [-Out <thư mục>] [-HomeUrl] [-HomeLabel] [-Addins] [-AddinConfig]` chép đúng tệp chạy (không `tools/`, `desktop/`, tài liệu nội bộ), thêm `SOURCE.txt` (nơi lấy mã nguồn GPL, commit), kiểm mỗi tệp ≤ 25 MiB. Tiêu đề HTTP / CSP cần cho thư mục đó: `tools/cad-headers.txt`.
 - Gom sự kiện theo lệnh (v6p) bền hơn: lệnh bị huỷ mà hàm của nó không kết thúc (hộp thoại bị gỡ) không làm lệnh sau bị coi là lệnh lồng.
 
+### Bảng neo (v6s)
+
+Add-in có giao diện riêng lớn (danh sách cấu kiện, bảng thông số, thống kê…) neo nó **cạnh vùng vẽ** như bảng Properties / Tool Palettes của AutoCAD: mỗi bảng là một `<iframe>` do add-in chọn trang. DVDCAD lo khung (tiêu đề, viền, thanh chia, thu gọn / đóng, nhớ bố cục, co vùng vẽ); **nội dung và kênh thông điệp giữa add-in ↔ trang trong bảng là việc của add-in** (`postMessage`). Nhờ vậy trang trong bảng có thể là một ứng dụng riêng (mã nguồn, giấy phép riêng) chỉ nói chuyện với add-in qua thông điệp.
+
+```js
+DVDCAD.dockOrigins.push('https://bang.example.org');            // nguồn khác nguồn của DVDCAD: phải khai báo trước
+const p = DVDCAD.dock('thuoctinh', { side: 'right', title: 'Thuộc tính', url: 'https://bang.example.org/thuoc-tinh', width: 340, min: 220 });
+DVDCAD.on('selectionChanged', ev => DVDCAD.dockFrame('thuoctinh').postMessage({ type: 'chon', items: ev.items }, 'https://bang.example.org'));
+addEventListener('message', e => { if (e.source === DVDCAD.dockFrame('thuoctinh') && e.origin === 'https://bang.example.org') { /* lệnh từ bảng: chọn, vẽ lại… */ } });
+```
+
+| API | Kết quả |
+|---|---|
+| `dock(id, { side, url \| html, title, width \| height, min, collapsed, open })` | Tạo (hoặc cập nhật) bảng `id` (chữ, số, `_ . -`, ≤ 64 ký tự), trả **tay cầm** (dưới). `side`: `'left'` · `'right'` (mặc định) · `'bottom'`. `url`: tương đối theo trang DVDCAD hoặc tuyệt đối — **cùng nguồn**, hoặc nguồn có trong `DVDCAD.dockOrigins` / `DVD_HOST.dockOrigins` (khác → ném lỗi, không tạo bảng); `html`: nội dung `srcdoc` (cùng nguồn với DVDCAD). `width` (trái / phải) / `height` (dưới) chỉ là cỡ **lần đầu**: cỡ, mở / đóng, thu gọn người dùng đã chỉnh được nhớ trong `localStorage` (`dvd:dock:<id>`) và thắng giá trị truyền vào khi neo lại sau khi tải trang. `min`: cỡ nhỏ nhất khi kéo (mặc định 160 / 80 px); lớn nhất 60 % bề rộng / 70 % chiều cao. `open: false` = tạo sẵn nhưng đóng. Gọi lại cùng `id`: đổi `title`, `url` (khác thì trang nạp lại), `open: true` mở lại; đổi `side` thì dựng lại bảng (iframe nạp lại) |
+| `dock(id)` | Tay cầm của bảng đã có (chưa có → ném lỗi) |
+| `undock(id)` | Gỡ bảng (iframe bị huỷ); bố cục đã nhớ giữ lại cho lần neo sau. Trả `true` / `false` |
+| `docks()` | `[{ id, side, title, url, open, collapsed, width, height, drawer, size: { width, height } }]` — `width` / `height` là cỡ đặt, `size` là cỡ đang hiện |
+| `dockFrame(id)` | `contentWindow` của iframe (để `postMessage`) hoặc `null`. Iframe vẫn sống khi bảng thu gọn / đóng (chỉ bị ẩn), không nạp lại khi đổi cỡ |
+| `dockOrigins` | Mảng nguồn được phép (`'https://…'`); trang chủ khai báo sẵn bằng `DVD_HOST.dockOrigins` (mục "Chạy nhúng") |
+| `resetDockLayout(id?)` | Xoá bố cục đã nhớ, về cỡ / trạng thái lúc neo (bỏ `id` = mọi bảng) |
+| `theme()` | `'dark'` / `'light'` — giao diện hiện tại của khung bảng |
+| `selectionInfo()` | Như `ev` của `selectionChanged` cho tập chọn hiện tại (`reason: 'query'`) |
+| `setSelection([e \| mã…])` | Chọn trên bản vẽ (đối tượng, `_oid`, handle hoặc mã khối chèn `e.grp`; khối chèn / kích thước chọn cả khối) — dùng khi người dùng bấm một cấu kiện trong bảng. Trả số đối tượng; phát `selectionChanged` |
+
+Tay cầm: `id`, `side`, `el` (khung `<section>`), `frame` (`<iframe>`), `window` (= `dockFrame(id)`), `open`, `collapsed`, `show()` (mở; màn hình hẹp: trượt ngăn ra), `hide()`, `collapse(true | false)`, `resize({ width, height })`, `setTitle(chữ)`, `navigate(url | { url } | { html })`, `info()`, `remove()`.
+
+**Bố cục** — trái / phải cao suốt từ dưới ribbon tới trên thanh trạng thái, dưới nằm giữa hai bảng bên; nhiều bảng cùng cạnh xếp chồng (trái / phải) hoặc cạnh nhau (dưới). Vùng vẽ (canvas) co lại đúng phần còn lại, **giữ tâm khung nhìn** (không nhảy hình), dòng lệnh nổi và thanh trạng thái không bị che. Người dùng:
+- kéo **thanh chia** ở mép trong của cạnh để đổi cỡ (mọi bảng đang mở của cạnh đó);
+- nút **–** / **□** (hoặc nhấp đúp tiêu đề) thu gọn / mở rộng: bảng còn mỗi thanh tiêu đề; cả cạnh thu gọn → dải đứng 26 px, tiêu đề dọc, bấm để mở;
+- nút **✕** đóng; **thanh trạng thái** có một nút mỗi bảng (sáng = đang mở) để mở / mở rộng / đóng; lệnh `DOCKPANELS` (`BANGNEO`; thẻ **Xem › Bảng ▾ › Bảng neo**) liệt kê bảng + **Đặt lại bố cục**;
+- màn hình hẹp (≤ 900 px): bảng thành **ngăn trượt** phủ lên vùng vẽ (vùng vẽ giữ đủ rộng), mở bằng nút trên thanh trạng thái / `show()`, đóng bằng ✕ hoặc bấm nền tối; rộng lại thì về bố cục cũ.
+
+**Giao diện tối / sáng** — khung bảng (thanh tiêu đề, viền, thanh chia, nút) theo giao diện DVDCAD: nền bản vẽ tối → khung tối, nền trắng (nút ◐ / lệnh `TBG`) → khung sáng. Nội dung iframe tự lo: nghe `themeChanged` rồi báo trang trong bảng.
+
+**Sự kiện** (dùng `DVDCAD.on` như mục trên):
+
+| Tên | `ev` |
+|---|---|
+| `selectionChanged` | `{ reason: 'pick' \| 'command', command, count, items, objects, entities, truncated }` — tập chọn đổi. **Gom**: chọn bằng chuột / khung / `setSelection` → báo một lần sau lần nhấp đó; mọi thay đổi trong một lệnh (kể cả chọn đối tượng của lệnh) → **một** lần khi lệnh kết thúc, theo trạng thái cuối (`reason: 'command'`, `command` = tên lệnh). Không đổi thì không báo. `items` (dữ liệu thuần, gửi thẳng qua `postMessage` được, tối đa 5000): mỗi **đối tượng logic** một mục `{ id, type, layer, block, handle, xdata: [[app, [[mã, giá trị]…]]…] }` (`id` = `_oid`, khối chèn / kích thước: mã khối `e.grp`); `objects` / `entities` là đối tượng sống (không gửi qua `postMessage`) |
+| `dockChanged` | `{ id, side, title, url, open, collapsed, width, height, drawer, size, reason }` — `reason`: `create` · `update` · `open` · `close` · `collapse` · `expand` · `resize` (thả thanh chia / `resize()`) · `drawer` · `reset` · `remove` |
+| `themeChanged` | `{ theme: 'dark' \| 'light' }` |
+
+Ghi chú: `selectionChanged` không gửi gì sang iframe — add-in chọn dữ liệu cần gửi (vd lọc `items` theo XDATA của mình). Luôn kiểm `e.source === DVDCAD.dockFrame(id)` và `e.origin` khi nhận thông điệp từ bảng.
+
 ### Kiểm đầu–cuối (`tools/e2e/`)
 
-`node tools/e2e/run.mjs [--only <biểu thức>] [--out <thư mục>]` — máy chủ tĩnh (cổng 5390) + Edge / Chromium headless qua CDP (chỉ thư viện có sẵn của Node ≥ 22): bài sự kiện (gom theo lệnh, COPY / MIRROR / ARRAY + nguồn, UNDO, kéo nắm bằng chuột thật, nhấp đúp), XDATA, nhóm, khối lồng, kiểu kích thước, lưu–mở DXF / DWG. Kết quả `out/e2e.md` + `e2e.json`, tệp `out/files/*.dxf|dwg` (thư mục `out/` không commit). `tools/e2e/acad/check.ps1 -Dir out/files` mở từng tệp bằng AutoCAD (accoreconsole, khoá `%TEMP%\dvdcad_acad.lock`) → AUDIT + `check.lsp` (nhóm, DIMSTYLE, XDATA, khối, handle 1005). Bài add-in DVD Rebar: xem `addins/dvdrebar.md`.
+`node tools/e2e/run.mjs [--only <biểu thức>] [--out <thư mục>]` — máy chủ tĩnh (cổng 5390) + Edge / Chromium headless qua CDP (chỉ thư viện có sẵn của Node ≥ 22): bài sự kiện (gom theo lệnh, COPY / MIRROR / ARRAY + nguồn, UNDO, kéo nắm bằng chuột thật, nhấp đúp), XDATA, nhóm, khối lồng, kiểu kích thước, lưu–mở DXF / DWG, **bảng neo** (v6s, 8 bài: 3 bảng trái / phải / dưới với trang thử `tools/e2e/dock-panel.html` cùng nguồn và khác nguồn, kéo thanh chia bằng chuột, thu gọn / đóng / bật lại, tải lại nhớ bố cục, canvas vẽ đúng + giữ tâm, `selectionChanged` → bảng qua `postMessage`, tối / sáng, màn hình 800 px thành ngăn trượt, `undock`). Kết quả `out/e2e.md` + `e2e.json`, tệp `out/files/*.dxf|dwg` (thư mục `out/` không commit). `tools/e2e/acad/check.ps1 -Dir out/files` mở từng tệp bằng AutoCAD (accoreconsole, khoá `%TEMP%\dvdcad_acad.lock`) → AUDIT + `check.lsp` (nhóm, DIMSTYLE, XDATA, khối, handle 1005). Bài add-in DVD Rebar: xem `addins/dvdrebar.md`.
 
 Add-in mẫu: `addins/qs-khoi-luong.js` (TONGDAI, TONGDT: tổng chiều dài / diện tích theo lớp, chèn bảng, xuất CSV).
 

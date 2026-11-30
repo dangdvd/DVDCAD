@@ -16,7 +16,7 @@
   A.newOid = newOid;
 
   /* ---------------- người nghe ---------------- */
-  const NAMES = ['appended', 'modified', 'erased', 'commandWillStart', 'commandEnded', 'commandCancelled', 'grip', 'doubleclick', 'undo', 'redo', 'drawingLoaded'];
+  const NAMES = ['appended', 'modified', 'erased', 'commandWillStart', 'commandEnded', 'commandCancelled', 'grip', 'doubleclick', 'undo', 'redo', 'drawingLoaded', 'selectionChanged', 'dockChanged', 'themeChanged'];   // 3 tên cuối: dvd-addins-dock.js (W1)
   const L = new Map(NAMES.map(n => [n, []]));
   const norm = n => { const k = NAMES.find(x => x.toLowerCase() === String(n || '').toLowerCase()); if(!k) throw new Error('Sự kiện không có: ' + n + ' (có: ' + NAMES.join(', ') + ')'); return k; };
   const emit = (name, ev) => { const a = L.get(name); if(!a || !a.length) return ev; for(const f of a.slice()){ try{ f(ev); }catch(err){ console.error('DVDCAD.on(' + name + ')', err); try{ A.log('Add-in lỗi trong sự kiện ' + name + ': ' + (err && err.message || err)); }catch(_){} } } return ev; };
@@ -24,6 +24,7 @@
   API.off = (name, fn) => { const a = L.get(norm(name)); const i = a.indexOf(fn); if(i >= 0) a.splice(i, 1); return i >= 0; };
   API.once = (name, fn) => { const w = ev => { API.off(name, w); fn(ev); }; return API.on(name, w); };
   const listening = () => { for(const a of L.values()) if(a.length) return true; return false; };
+  A._addinEmit = emit; A._addinHas = name => !!(L.get(name) || []).length;   // cho mô-đun khác (bảng neo, sự kiện chọn)
 
   /* ---------------- đối tượng logic: khối chèn / kích thước (cùng grp) hay một đối tượng ---------------- */
   const keyOf = e => e.grp ? 'G:' + e.grp : 'E:' + (e._oid || '');

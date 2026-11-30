@@ -277,6 +277,151 @@ await step("Chữ", "mã %%c / %%d / %%p / %%% hiện Ø ° ± % (TEXT, thuộc 
     return { ok: r.disp === "2Ø18 aØ200 45° ±0.000 50%" && drawnOk && r.store[0].includes("%%c") && r.lff.ital > 0 && r.lff.ital === r.lff.italRaw && r.lff.ital === r.lff.italO + 1 && r.lff.romans > 0 && r.lff.deg > 0 && r.lff.pm > 0 && r.ext.raw === r.ext.shown && r.dxfRaw && !r.dxfShown && r.dwgRaw, detail: JSON.stringify(r) };
 });
 
+// ---------- 11. Bảng neo (v6s): DVDCAD.dock / undock / docks / dockFrame; selectionChanged, dockChanged, themeChanged; nhớ bố cục; màn hình hẹp
+// Bảng R: trang thử cùng nguồn (tools/e2e/dock-panel.html); bảng B: cùng trang ở nguồn khác (localhost ≠ 127.0.0.1) khai báo trong DVDCAD.dockOrigins.
+{
+    const DOCKP = "/tools/e2e/dock-panel.html", XO = `http://localhost:${PORT}`;
+    const RECT = `const R = s => { const el = typeof s === 'string' ? document.querySelector(s) : s; const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };`;
+    const dock3 = sized => `(() => { DVDCAD.dockOrigins.push(${JSON.stringify(XO)}); window.__dk = { ev: [], sel: [], th: [], msg: [] };
+      DVDCAD.on('dockChanged', e => __dk.ev.push(e.id + ':' + e.reason));
+      DVDCAD.on('selectionChanged', e => { __dk.sel.push({ n: e.count, reason: e.reason, cmd: e.command, items: e.items }); const f = DVDCAD.dockFrame('R'); if (f) f.postMessage({ type: 'sel', items: e.items }, '*'); });
+      DVDCAD.on('themeChanged', e => __dk.th.push(e.theme));
+      addEventListener('message', e => { if (e.source && (e.source === DVDCAD.dockFrame('B') || e.source === DVDCAD.dockFrame('R'))) __dk.msg.push(e.data); });
+      DVDCAD.dock('L', { side: 'left', title: 'Dự án', html: '<body style="margin:0;background:#fff"><p>bảng trái</p></body>'${sized ? ", width: 260" : ""} });
+      DVDCAD.dock('R', { side: 'right', title: 'Thuộc tính', url: '${DOCKP}?id=R'${sized ? ", width: 320" : ""} });
+      DVDCAD.dock('B', { side: 'bottom', title: 'Thống kê thép', url: '${XO}${DOCKP}?id=B'${sized ? ", height: 180" : ""} }); return 1; })()`;
+    // hình học chung: vùng vẽ / bảng / dòng lệnh / thanh trạng thái + tâm khung nhìn
+    const GEO = `(() => { ${RECT} const S = R('.stage'), props = document.documentElement.classList.contains('dvd-props-on') ? 290 : 0, side = id => { const c = document.getElementById(id); return !c || getComputedStyle(c).display === 'none' ? null : R(c); };
+      return { cv: R('#cv'), stage: S, L: side('dvdDockL'), Rt: side('dvdDockR'), B: side('dvdDockB'), cmd: R('#dvdCmd'), status: R('#acadStatus'), props, dpr: devicePixelRatio || 1, cvw: cv.width, cvh: cv.height,
+        c: toWorld(W() / 2, H() / 2), docks: DVDCAD.docks().map(d => ({ id: d.id, open: d.open, col: d.collapsed, w: d.size.width, h: d.size.height })) }; })()`;
+    const near = (a, b, t = 2) => Math.abs(a - b) <= t;
+    const ctrOk = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 0.5;
+    let c0 = null;
+    const drag = async (from, dx, dy) => {
+        await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from.x, y: from.y }); await sleep(50); await mouse("mousePressed", from); await sleep(50);
+        for (let k = 1; k <= 8; k++) { await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from.x + dx * k / 8, y: from.y + dy * k / 8, button: "left", buttons: 1 }); await sleep(30); }
+        await mouse("mouseReleased", { x: from.x + dx, y: from.y + dy }); await sleep(300);
+    };
+    const ctr = s => ev(`(() => { const r = document.querySelector(${JSON.stringify(s)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+
+    await step("Bảng neo", "mở 3 bảng trái / phải / dưới: vùng vẽ co lại, giữ tâm, canvas vẽ đúng; dòng lệnh + thanh trạng thái không bị che; nguồn chưa khai báo bị từ chối", async () => {
+        await openCad();
+        const r = await ev(`(async () => { await __e.fresh(); for (const k of Object.keys(localStorage)) if (k.startsWith('dvd:dock:')) localStorage.removeItem(k);
+          DVDCAD.add([{ type: 'CIRCLE', cx: 0, cy: 0, r: 100 }, { type: 'LINE', x1: -100, y1: 0, x2: 100, y2: 0 }]); __e.zoomTo(-100, -100, 100, 100);
+          const g0 = ${GEO}; let bad = ''; try { DVDCAD.dock('X', { side: 'right', url: ${JSON.stringify(XO + "/x.html")} }); } catch (e) { bad = e.message; }
+          ${dock3(true)}; await __e.w(500);
+          const g1 = ${GEO};
+          // canvas: điểm trên đường tròn (45°) khác nền, điểm trống trong đường tròn giống nền
+          const g = cv.getContext('2d'), dpr = devicePixelRatio || 1;
+          const pix = (x, y) => { const p = toScreen(x, y); return g.getImageData(Math.round(p.x * dpr) - 2, Math.round(p.y * dpr) - 2, 5, 5).data; };
+          const bgd = pix(30, 50), bg = [bgd[48], bgd[49], bgd[50]];
+          const diff = d => { let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2])); return m; };
+          const onC = diff(pix(70.7107, 70.7107)), off = diff(pix(-30, -50));
+          const t0 = Date.now(); while (__dk.msg.filter(m => m && m.type === 'ready').length < 2 && Date.now() - t0 < 8000) await __e.w(100);
+          let pal = false; for (const t of Object.values(DVDAcad.ribbon.RIB)) for (const p of (t && t.panels) || []) if (p.id === 'pal' && (p.more || []).some(x => x.cmd === 'DOCKPANELS')) pal = true;
+          return { g0, g1, bad, onC, off, ready: __dk.msg.filter(m => m && m.type === 'ready').map(m => m.id + '@' + m.origin), sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent), pal, ev: __dk.ev }; })()`);
+        const { g0, g1 } = r; c0 = g1.c;
+        const right = g1.stage.r - g1.props;
+        const ok = /chưa khai báo/.test(r.bad) && near(g1.L.r, g1.cv.l) && near(g1.Rt.l, g1.stage.r) && near(g1.B.t, g1.stage.b) && near(g1.cv.w, g0.cv.w - 260 - 320, 3)
+            && near(g1.cvw, Math.round(g1.cv.w * g1.dpr), 1) && near(g1.cvh, Math.round(g1.cv.h * g1.dpr), 1) && ctrOk(g0.c, g1.c)
+            && g1.cmd.l >= g1.stage.l && g1.cmd.r <= right && g1.cmd.b <= g1.stage.b && g1.status.t >= g1.B.b - 1 && g1.status.h > 20 && g1.status.b <= 951
+            && r.onC > 200 && r.off < 120 && r.ready.length === 2   // nền có lưới mờ: điểm trống lệch nền ít, điểm trên nét tròn lệch nhiều && r.ready.includes("B@" + XO) && r.ready.includes("R@http://127.0.0.1:" + PORT) && r.sb.length === 3 && r.pal
+            && ["L:create", "R:create", "B:create"].every(x => r.ev.includes(x));
+        return { ok, detail: `canvas ${g0.cv.w}→${g1.cv.w} px (bộ đệm ${g1.cvw}) · L ${g1.L.w} R ${g1.Rt.w} B ${g1.B.h} · tâm ${JSON.stringify(g0.c)}→${JSON.stringify(g1.c)} · dòng lệnh [${g1.cmd.l},${g1.cmd.r}] trong [${g1.stage.l},${right}] · trạng thái y=${g1.status.t} · nét tròn ${r.onC}/nền ${r.off} · ready ${r.ready} · nút ${r.sb} · ribbon ${r.pal} · từ chối: ${r.bad.slice(0, 60)}` };
+    });
+
+    await step("Bảng neo", "kéo thanh chia bằng chuột (trái +120 px, dưới +60 px): bảng đổi cỡ, canvas co theo, giữ tâm, nhớ localStorage", async () => {
+        const g0 = await ev(GEO);
+        await drag(await ctr("#dvdDockL>.dvd-dsplit"), 120, 0);
+        await drag(await ctr("#dvdDockB>.dvd-dsplit"), 0, -60);
+        const g1 = await ev(GEO), r = await ev(`({ ev: __dk.ev.slice(-4), L: JSON.parse(localStorage.getItem('dvd:dock:L')), B: JSON.parse(localStorage.getItem('dvd:dock:B')) })`);
+        const ok = near(g1.L.w, g0.L.w + 120) && near(g1.cv.w, g0.cv.w - 120) && near(g1.L.r, g1.cv.l) && near(g1.B.h, g0.B.h + 60) && near(g1.cv.h, g0.cv.h - 60) && near(g1.cvw, Math.round(g1.cv.w * g1.dpr), 1)
+            && ctrOk(g0.c, g1.c) && near(r.L.w, g1.L.w, 3) && near(r.B.h, g1.B.h, 3) && r.ev.includes("L:resize") && r.ev.includes("B:resize");
+        return { ok, detail: `L ${g0.L.w}→${g1.L.w} · B ${g0.B.h}→${g1.B.h} · canvas ${g0.cv.w}×${g0.cv.h}→${g1.cv.w}×${g1.cv.h} · tâm ${ctrOk(g0.c, g1.c)} · lưu ${JSON.stringify(r.L)} ${JSON.stringify(r.B)} · ${r.ev}` };
+    });
+
+    await step("Bảng neo", "thu gọn (nút –) / đóng (✕) / bật lại bằng nút thanh trạng thái; lệnh DOCKPANELS liệt kê bảng", async () => {
+        const g0 = await ev(GEO);
+        await click(await ctr("#dvdDockR .dvd-dock-h [data-a=min]")); await sleep(300);
+        const g1 = await ev(GEO);
+        await click(await ctr("#dvdDockB .dvd-dock-h [data-a=close]")); await sleep(300);
+        const g2 = await ev(GEO);
+        await click(await ctr("#dvdDockSB [data-dock=B]")); await sleep(300);
+        const g3 = await ev(GEO);
+        const m = await ev(`(async () => { DVDCmd.run('DOCKPANELS'); await __e.w(300); const p = document.querySelector('.ac-pop'); const t = p ? p.innerText : ''; if (p) p.remove(); return { t, ev: __dk.ev.slice(-3) }; })()`);
+        const ok = near(g1.Rt.w, 26 + 1, 2) && g1.docks.find(d => d.id === "R").col && near(g1.cv.w, g0.cv.w + g0.Rt.w - g1.Rt.w, 3) && ctrOk(g0.c, g1.c)
+            && g2.B === null && near(g2.stage.b, g2.status.t) && ctrOk(g0.c, g2.c) && !g2.docks.find(d => d.id === "B").open
+            && g3.B && near(g3.B.h, g0.B.h) && g3.docks.find(d => d.id === "B").open && ctrOk(g0.c, g3.c)
+            && /Dự án/.test(m.t) && /Thuộc tính/.test(m.t) && /Thống kê thép/.test(m.t) && /Đặt lại/.test(m.t) && m.ev.includes("B:open");
+        return { ok, detail: `R thu gọn ${g0.Rt.w}→${g1.Rt.w} · B đóng: vùng vẽ tới y=${g2.stage.b} (trạng thái ${g2.status.t}) · bật lại B ${g3.B && g3.B.h} · menu "${m.t.replace(/\n/g, " / ")}" · ${m.ev}` };
+    });
+
+    await step("Bảng neo", "tải lại trang: neo lại cùng id (không cỡ) → nhớ cỡ, thu gọn, mở / đóng", async () => {
+        const before = await ev(GEO);
+        await openCad();
+        await ev(`(async () => { await __e.fresh(); DVDCAD.add([{ type: 'CIRCLE', cx: 0, cy: 0, r: 100 }]); __e.zoomTo(-100, -100, 100, 100); ${dock3(false)}; await __e.w(500); return 1; })()`);
+        const g = await ev(GEO);
+        const d = id => g.docks.find(x => x.id === id), b = id => before.docks.find(x => x.id === id);
+        const ok = near(g.L.w, before.L.w) && d("R").col && !b("L").col && near(g.Rt.w, before.Rt.w) && near(g.B.h, before.B.h) && d("B").open && d("L").open && near(g.cv.w, before.cv.w) && near(g.cv.h, before.cv.h);
+        return { ok, detail: `trước ${JSON.stringify(before.docks)} · sau ${JSON.stringify(g.docks)} · canvas ${before.cv.w}×${before.cv.h} → ${g.cv.w}×${g.cv.h}` };
+    });
+
+    await step("Bảng neo", "selectionChanged: nhấp chuột chọn 1 đối tượng có XDATA → bảng (postMessage); gom theo lệnh; bỏ chọn; setSelection; ping nguồn khác", async () => {
+        const r0 = await ev(`(async () => { await __e.fresh(); DVDCAD.add([{ type: 'LINE', x1: 0, y1: 0, x2: 100, y2: 0 }, { type: 'LINE', x1: 0, y1: 50, x2: 100, y2: 50 }]);
+          const [a] = DVDCAD.xdata.set(modelEntities[0], 'E2E_DOCK', [[1000, 'dam-1'], [1070, 7]]); __e.zoomTo(0, -20, 100, 70); await __e.w(300); __dk.sel.length = 0; return 1; })()`);
+        await click(await ev("__e.scr(50, 0)")); await sleep(500);
+        const r1 = await ev(`({ sel: __dk.sel.slice(), fr: (DVDCAD.dockFrame('R').__msgs || []).filter(m => m.type === 'sel').slice(-1)[0] })`);
+        const r2 = await ev(`(async () => { __dk.sel.length = 0; const [a, b] = modelEntities;
+          await DVDAcad.run('E2ESEL', async () => { selEnts.clear(); selEnts.add(a); DVDAcad.onSelChange(); await __e.w(200); selEnts.add(b); DVDAcad.onSelChange(); await __e.w(200); });
+          await __e.w(500); const cmd = __dk.sel.slice(); __dk.sel.length = 0;
+          DVDCAD.setSelection([DVDCAD.oidOf(modelEntities[1])]); await __e.w(300); const ss = __dk.sel.slice(); const info = DVDCAD.selectionInfo(); __dk.sel.length = 0;
+          clearSel(); await __e.w(300); const cl = __dk.sel.slice(); __dk.sel.length = 0;
+          __dk.msg.length = 0; DVDCAD.dockFrame('B').postMessage({ type: 'ping' }, '*'); const t0 = Date.now(); while (!__dk.msg.some(m => m && m.type === 'pong') && Date.now() - t0 < 5000) await __e.w(50);
+          let xo = null; try { xo = DVDCAD.dockFrame('B').__msgs; } catch (e) { xo = 'chặn: ' + e.name; }
+          return { cmd, cl, ss, info: { n: info.count, reason: info.reason }, pong: __dk.msg.find(m => m && m.type === 'pong') || null, xo: String(xo).slice(0, 40) }; })()`);
+        const s1 = r1.sel[0] || {}, x1 = (s1.items || [])[0] || {};
+        const ok = r1.sel.length === 1 && s1.n === 1 && s1.reason === "pick" && x1.type === "LINE" && JSON.stringify(x1.xdata) === JSON.stringify([["E2E_DOCK", [[1000, "dam-1"], [1070, 7]]]])
+            && r1.fr && r1.fr.items.length === 1 && r1.fr.items[0].xdata[0][0] === "E2E_DOCK"
+            && r2.cmd.length === 1 && r2.cmd[0].reason === "command" && r2.cmd[0].cmd === "E2ESEL" && r2.cl.length === 1   // trong lệnh chọn 2 lần → 1 sự kiện khi lệnh xong (trạng thái cuối) && r2.cl[0].n === 0
+            && r2.ss.length === 1 && r2.ss[0].n === 1 && r2.info.n === 1 && r2.pong && r2.pong.origin === XO && /chặn/.test(r2.xo);
+        return { ok, detail: `nhấp: ${r1.sel.length} sự kiện ${JSON.stringify(r1.sel).slice(0, 160)} · bảng nhận ${r1.fr ? r1.fr.items.length : 0} · lệnh: ${JSON.stringify(r2.cmd.map(x => [x.n, x.reason, x.cmd]))} · bỏ chọn ${JSON.stringify(r2.cl.map(x => x.n))} · setSelection ${JSON.stringify(r2.ss.map(x => x.n))} · pong ${JSON.stringify(r2.pong)} · đọc thẳng iframe nguồn khác: ${r2.xo}` };
+    });
+
+    await step("Bảng neo", "giao diện tối / sáng (nút ◐) áp cho thanh tiêu đề, viền bảng; sự kiện themeChanged", async () => {
+        const st = `(() => { const h = document.querySelector('#dvdDockL .dvd-dock-h'), c = document.getElementById('dvdDockL'); return { hd: getComputedStyle(h).backgroundColor, ink: getComputedStyle(h).color, line: getComputedStyle(c).borderRightColor, t: DVDCAD.theme(), sb: document.getElementById('dvdDockSB').dataset.theme }; })()`;
+        const a = await ev(st); await ev("document.getElementById('themeBtn').click(), 1"); await sleep(200);
+        const b = await ev(st); await ev("document.getElementById('themeBtn').click(), 1"); await sleep(200);
+        const c = await ev(st), th = await ev("__dk.th.slice()");
+        const lum = s => { const m = String(s).match(/\d+/g).map(Number); return (m[0] + m[1] + m[2]) / 3; };
+        const ok = a.t === "dark" && b.t === "light" && c.t === "dark" && lum(a.hd) < 90 && lum(b.hd) > 200 && lum(b.ink) < 80 && lum(a.ink) > 180 && a.line !== b.line && b.sb === "light" && JSON.stringify(th) === '["light","dark"]';
+        return { ok, detail: `tối ${a.hd}/${a.ink} · sáng ${b.hd}/${b.ink} · viền ${a.line} → ${b.line} · sự kiện ${JSON.stringify(th)}` };
+    });
+
+    await step("Bảng neo", "màn hình hẹp (800 px): bảng thành ngăn trượt, vùng vẽ giữ đủ rộng; nút thanh trạng thái mở ngăn, bấm nền tối đóng; rộng lại → bố cục cũ", async () => {
+        const g0 = await ev(GEO);
+        await B.send("Emulation.setDeviceMetricsOverride", { width: 800, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(700);
+        const vis = `(() => { const c = document.getElementById('dvdDockL'), r = c.getBoundingClientRect(); return { narrow: document.getElementById('dvdDockRow').classList.contains('narrow'), l: Math.round(r.left), r: Math.round(r.right), v: getComputedStyle(c).visibility, scrim: getComputedStyle(document.getElementById('dvdDockScrim')).display, cv: Math.round(cv.getBoundingClientRect().width), stage: Math.round(document.querySelector('.stage').getBoundingClientRect().width), props: document.documentElement.classList.contains('dvd-props-on') ? 290 : 0 }; })()`;
+        const n0 = await ev(vis);
+        await ev("document.querySelector('#dvdDockSB [data-dock=L]').click(), 1"); await sleep(500);
+        const n1 = await ev(vis);
+        await click(await ev("({ x: 760, y: 500 })")); await sleep(500);
+        const n2 = await ev(vis);
+        await B.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 950, deviceScaleFactor: 1, mobile: false }); await sleep(700);
+        const g1 = await ev(GEO);
+        const ok = n0.narrow && n0.r <= 0 && n0.v === "hidden" && (n0.cv === n0.stage || n0.cv === n0.stage - n0.props) && n0.stage === 800 && n1.l === 0 && n1.r > 200 && n1.v === "visible" && n1.scrim === "block" && n1.cv === n0.cv
+            && n2.r <= 0 && n2.scrim === "none" && near(g1.L.w, g0.L.w) && near(g1.cv.w, g0.cv.w) && near(g1.B.h, g0.B.h);
+        return { ok, detail: `hẹp: ${JSON.stringify(n0)} · mở ngăn: ${JSON.stringify(n1)} · đóng: ${JSON.stringify(n2)} · rộng lại L ${g1.L.w} canvas ${g1.cv.w}` };
+    });
+
+    await step("Bảng neo", "undock cả 3 → vùng vẽ về đủ rộng, giữ tâm; nút thanh trạng thái biến mất", async () => {
+        const r = await ev(`(async () => { ${RECT} const c0 = toWorld(W() / 2, H() / 2); for (const id of ['L', 'R', 'B']) DVDCAD.undock(id); await __e.w(300); const c1 = toWorld(W() / 2, H() / 2);
+          return { n: DVDCAD.docks().length, cv: R('#cv'), stage: R('.stage'), sb: document.querySelectorAll('#dvdDockSB [data-dock]').length, c0, c1, ev: __dk.ev.slice(-3), frame: DVDCAD.dockFrame('R') }; })()`);
+        const ok = r.n === 0 && r.stage.l === 0 && r.stage.w === 1500 && r.sb === 0 && ctrOk(r.c0, r.c1) && r.ev.join() === "L:remove,R:remove,B:remove" && r.frame === null;
+        await openCad();
+        return { ok, detail: JSON.stringify(r) };
+    });
+}
+
 // ------------------------------------------------------------------ add-in DVD Rebar (X0) — cần lõi + máy chủ bản quyền thử
 const LIC = arg("--lic"), ACCT = arg("--acct"), EMAIL = arg("--email"), KEYS = arg("--keys"), DWG = arg("--dwg");
 async function login(base) {   // đăng nhập bản quyền thử trên trang DVD Rebar ở nguồn base (bộ nhớ trang theo nguồn)

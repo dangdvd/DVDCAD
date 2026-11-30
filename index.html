@@ -5407,8 +5407,8 @@ cmpOverlay.addEventListener('click',e=>{ if(e.target===cmpOverlay){ closeModal(c
 const displayOverlay=document.getElementById('displayOverlay');
 function syncDisplayToggles(){
   const ps=document.getElementById('togPlotState'), ls=document.getElementById('togLWState');
-  ps.textContent=plotMode?'Bật':'Tắt'; ps.classList.toggle('on',plotMode);
-  ls.textContent=showLW?'Bật':'Tắt'; ls.classList.toggle('on',showLW);
+  if(ps){ ps.textContent=plotMode?'Bật':'Tắt'; ps.classList.toggle('on',plotMode); }   // giao diện kiểu AutoCAD không có hộp Hiển thị cũ: nút ◐ vẫn vẽ lại
+  if(ls){ ls.textContent=showLW?'Bật':'Tắt'; ls.classList.toggle('on',showLW); }
   const cs=document.getElementById('calibState'); if(cs){ const info=measureUnitInfo(); cs.textContent = calib? ('1 vẽ = '+fmtNum(calib.k)+' '+(info.u||calib.u)) : (info.u? info.u : 'đơn vị gốc'); }
   const sb=document.getElementById('togScaleBarState'); if(sb){ sb.textContent=scaleBarOn?'Bật':'Tắt'; sb.classList.toggle('on',scaleBarOn); }
 }
@@ -6292,6 +6292,7 @@ if('serviceWorker' in navigator && !window.dvdDesktop){
 <script src="./dvd-lisp5.js"></script>
 <script src="./dvd-addins.js"></script>
 <script src="./dvd-addins-ev.js"></script>
+<script src="./dvd-addins-dock.js"></script>
 <script src="./dvd-acad-pgp.js"></script>
 <script src="./dvd-acad-cmdline.js"></script>
 <script src="./dvd-help.js"></script>
