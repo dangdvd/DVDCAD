@@ -325,3 +325,15 @@ Tên lệnh, lời nhắc, từ khoá như DVD Rebar bản AutoCAD. Phần tính
 Thẻ ribbon: panel **Thép** thêm Tag ▾ (Tag, Cập nhật số hiệu), cột Rải Thép · Gán Cấu Kiện · Nhóm Thép ▾ (Nhóm, Hủy nhóm), **Cập Nhật ▾** (tất cả, đường rải + tag, số hiệu, link thống kê); panel mới **Kiểm Tra** (Tìm Thép, Lọc); Thống Kê ▾ thêm Link thống kê. `DVDCHUACOWEB` bỏ các lệnh trên.
 
 Kiểm: `node tools/e2e/run.mjs … --w176c` (`tools/e2e/w176c.mjs`, lõi thật + máy chủ bản quyền thử); DVD Rebar bản AutoCAD: part tự kiểm **"Đợt 176 C"** (thân lệnh cũ = thân mới gọi lõi trên AutoCAD; lõi trên bộ ghi — đường của add-in — = AutoCAD).
+## Đợt 176 S — sàn (DVDTHEPSAN / DVDSANPHANG)
+
+- `DVDTHEPSAN` (bí danh `DVDSAN`): cấu kiện sàn của lõi web (`slab`) — hộp thông số có ô sàn, dầm / tường, cột, lỗ mở, loại ô sàn, thép mũ theo cạnh, khai báo B1–T2,
+  công xôn, mặt cắt A-A, sàn phẳng → điểm chèn → chèn rời (gói v3) hoặc khối. `DVDSANPHANG`: như trên với "Sàn phẳng không dầm" bật sẵn, tắt mặt cắt, 6 cột 400 × 400 ở góc hai ô mặc định (`FLAT_TWEAK`: `set` theo đường dẫn `Columns[i]`, `listAdd`) (đặt qua RPC `set` trước hộp
+  thoại — `drawNew(C, kind, preset, tweak)`, `newMember`). Nút **Sàn** ▾ (Vẽ thép sàn, Thép sàn phẳng) ở panel Cấu Kiện; `NOT_YET` chỉ còn phần sàn chưa có.
+- Gói v3 của lõi có thêm `"xapps": [{ "app": "DVDSAN" | "DVDOSAN", "values": [chữ…] }]` trên thực thể: `buildV3` ghi thêm các ứng dụng XDATA đó (mã 1000) sau XDATA
+  `DVDRebar` — thanh thép sàn mang cờ lớp / phương / vai trò, đường bao ô mang dữ liệu thêm, như bản AutoCAD (AutoCAD mở bản vẽ lưu từ DVDCAD đọc đúng).
+- Đường bao ô (`SLAB`), dầm / cột / lỗ mô hình sàn (`SLABBEAM` / `SLABCOL` / `SLABHOLE`) là đối tượng rời mang XDATA `DVDRebar` (không phải thép: `isRebarObj` bỏ
+  `SLAB`; các loại `SLAB*` khác cũng không có REBAR nên không gửi lõi làm thép). `storeNodes` trả thêm NOD `SlabTypes` khi sàn có loại ô.
+- e2e (`--s176 <thư mục DvdWebTest s176>`, lõi thật, 1/12/2026): 3/3 đạt — DVDTHEPSAN mặc định, DVDSANPHANG, mẫu tường + cột + lỗ → lưu DXF / DWG 2018 → mở lại (XDATA ô / mô hình / DVDSAN đủ); AutoCAD 2022 đọc đúng tệp DVDCAD lưu;
+  tệp `files/S176_cot_lo.dxf` / `.dwg` cho phần DxfIn của bài AutoCAD "Đợt 176 S".
+- Chưa có: nạp ô sàn của bản vẽ DVD Rebar AutoCAD vào sàn web (DVDNAPBANVE báo số ô `SLAB`), ô dốc, nối thép sàn tự động, mặt bằng bố trí theo tầng.
