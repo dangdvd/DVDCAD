@@ -559,6 +559,12 @@ if (WURL && (FAKE || process.argv.includes("--x3"))) {
     if (p2 >= 2) await x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveText, saveB64, getBig });
     else await step("X3", "lõi DVD Rebar có giao thức proto 2", async () => ({ ok: false, detail: "lõi trả proto " + p2 + " — chưa có copyBars / editBar / scheduleBars / describeBar" }));
 }
+// ---- Đợt 176 K (W5b): loại cấu kiện còn thiếu vẽ bằng lệnh cùng tên bản AutoCAD — lõi DVD Rebar thật (--k176, tools/e2e/k176.mjs)
+if (WURL && !FAKE && process.argv.includes("--k176")) {
+    const { k176Tests } = await import("./k176.mjs");
+    await ev(HELP);
+    await k176Tests({ step, ev, waitFor, sleep, saveText, getBig });
+}
 
 // ------------------------------------------------------------------ /cad/: DVDCAD đặt trong thư mục con của trang DVD Rebar (cùng nguồn) — bản dựng tools/build-cad.ps1
 if (CADDIR) {

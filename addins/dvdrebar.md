@@ -14,10 +14,11 @@ Panel, nhãn (tiếng Việt / tiếng Anh theo ngôn ngữ giao diện), thứ 
 |---|---|---|
 | Dự Án | **Studio ▾**: DVD Rebar Studio (bảng web, đăng nhập) · Trung tâm cấu kiện · Vẽ cấu kiện (chọn loại) · Chèn lại hình nhận lần cuối | `DVDREBAR` · `DVDQUANLY` · `DVDVE` · `DVDCHEN` |
 |  | **Lấy Dữ Liệu ▾**: Nạp bản vẽ DVD Rebar AutoCAD | `DVDNAPBANVE` |
-| Cấu Kiện | **Dầm ▾**: Vẽ dầm · Quản lý cấu kiện; nút nhanh Vẽ Dầm | `DVDVEDAM` · `DVDQUANLY` |
-|  | **Cột / Vách ▾**: Vẽ thép cột · Lỗ mở vách · Vách lõi; nút nhanh Vẽ Thép Cột, Lỗ Mở Vách | `DVDVECOT` · `DVDLOMOVACH` · `DVDVACHLOI` |
-|  | **Móng ▾**: Vẽ móng cọc · Móng đơn · Móng băng; nút nhanh Móng Cọc, Móng Đơn, Móng Băng | `DVDVEMONGCOC` · `DVDMONGDON` · `DVDMONGBANG` |
-|  | **Cầu Thang ▾**: Vẽ thép cầu thang | `DVDCAUTHANG` |
+| Cấu Kiện | **Dầm ▾**: Vẽ dầm · Lanh tô hàng loạt · Quản lý cấu kiện; nút nhanh Vẽ Dầm | `DVDVEDAM` · `DVDLANHTO` · `DVDQUANLY` |
+|  | **Cột / Vách ▾**: Vẽ thép cột · Lỗ mở vách · Vách lõi · Vách vát / vách bậc · Tường vây; nút nhanh Vẽ Thép Cột, Lỗ Mở Vách | `DVDVECOT` · `DVDLOMOVACH` · `DVDVACHLOI` · `DVDVACHVAT` · `DVDTUONGVAY` |
+|  | **Móng ▾**: Vẽ móng cọc · Móng đơn · Móng băng · Móng bè · Lồng thép cọc khoan nhồi · Giằng móng; nút nhanh Móng Cọc, Móng Đơn, Móng Băng | `DVDVEMONGCOC` · `DVDMONGDON` · `DVDMONGBANG` · `DVDMONGBE` · `DVDCOC` · `DVDGIANGMONG` |
+|  | **Cầu Thang ▾**: Vẽ thép cầu thang · Thang xoắn · Thang công xôn · Thang rẻ quạt · Thang limon | `DVDCAUTHANG` · `DVDTHANGXOAN` · `DVDTHANGCX` · `DVDTHANGREQUAT` · `DVDTHANGLIMON` |
+|  | **Bất Kỳ ▾**: Cấu kiện đặc biệt (chọn loại) · Bể nước, hố pit · Tường chắn đất · Tường chắn mái, lan can BTCT · Sê nô · Ô văng, mái đón | `DVDCKDB` · `DVDBE` · `DVDTUONGCHAN` · `DVDPARAPET` · `DVDSENO` · `DVDOVANG` |
 | Thép | Sửa Thép · Thông Tin Thép · Chép Thép | `DVDSUATHANH` · `DVDTHONGTINTHEP` · `DVDCHEPTHEP` |
 | Xuất Bản | **Thống Kê ▾**: Thống kê thép | `DVDTHONGKE` |
 |  | **Vẽ Shop Hàng Loạt ▾**: Vẽ lại tại chỗ · Chèn rời cấu kiện đã lưu | `DVDSUA` · `DVDCHENCAD` |
@@ -32,6 +33,7 @@ Lệnh vẽ theo loại (`DVDLOMOVACH`, `DVDVACHLOI`, `DVDMONGDON`, `DVDMONGBANG
 |---|---|
 | `DVDVEDAM` (`DVDDAM`) · `DVDVECOT` (`DVDCOT`) · `DVDVEMONGCOC` (`DVDMONGCOC`) | Hộp thoại thông số (mặc định của DVD Rebar, tên chưa trùng: D1, C1, M1…) → **Vẽ…** → điểm chèn (kéo thấy hình, điểm chèn = góc trái dưới khung bao) → khối `DVDR_<loại>_<tên>`. Một lần `U` gỡ hết |
 | `DVDLOMOVACH` · `DVDVACHLOI` · `DVDMONGDON` · `DVDMONGBANG` · `DVDCAUTHANG` | (vòng 170) Như trên cho vách lỗ mở, vách lõi, móng đơn, móng băng, cầu thang (tên lệnh như bản AutoCAD) |
+| `DVDLANHTO` · `DVDCOC` · `DVDVACHVAT` · `DVDTUONGVAY` · `DVDMONGBE` · `DVDGIANGMONG` · `DVDTHANGXOAN` · `DVDTHANGREQUAT` · `DVDTHANGLIMON` · `DVDTHANGCX` · `DVDBE` · `DVDTUONGCHAN` · `DVDPARAPET` · `DVDSENO` · `DVDOVANG` · `DVDCKDB` | (Đợt 176 K) Như trên cho bộ lanh tô (`lintel`), lồng thép cọc (`pile_cage`), vách vát (`taper_wall`), tường vây (`diaphragm_wall`), móng bè (`raft` — ô móng chữ nhật nhập số), giằng móng (`tie_beam`), cầu thang xoắn ốc / rẻ quạt / dầm limon / bậc công xôn (`spiral_stair` / `winder_stair` / `limon_stair` / `cantilever_stair`), bể (`tank`), tường chắn đất / tường chắn mái / sê nô / ô văng / bậc tam cấp (`retaining_wall` / `parapet` / `gutter` / `canopy` / `steps`). `DVDCKDB` hỏi loại như bản AutoCAD [Be / TuongChan / Parapet / SeNo / OVang / TamCap]. Mục "Đợt 176 K" cuối tệp |
 | `DVDCAIDAT` · `DVDTAIKHOAN` · `DVDHUONGDAN` · `DVDCHUACOWEB` | (vòng 170) Cài đặt của add-in (như ⚙ của bảng) · bản quyền + trạng thái lõi · danh sách lệnh · nút ribbon bản AutoCAD chưa có ở web |
 | `DVDVE` | Như trên, hỏi loại: mọi loại lõi DVD Rebar sửa được (dầm, cột, vách lỗ mở, vách lõi, móng cọc, móng đơn, móng băng, cầu thang — danh sách lấy từ lõi, không ghi cứng trong add-in) |
 | `DVDSUA` | Chọn một đối tượng của khối DVD Rebar → hộp thoại với dữ liệu đã lưu → **Vẽ lại**: mọi bản chèn của cấu kiện đó được vẽ lại tại chỗ (giữ điểm chèn, góc xoay, tỉ lệ), một lần `U`. Đổi tên → khối đổi theo tên mới. Chọn **hình AutoCAD gốc** của cấu kiện đã nạp (`DVDNAPBANVE`): xoá các đối tượng của hình gốc, chèn khối `DVDR_…` tại cùng vị trí — một lần `U` trả cả hình gốc lẫn dữ liệu |
@@ -291,3 +293,10 @@ Hình trên bản vẽ không so được với hình lõi vẽ từ thông số
 **RPC** `redrawKeep { kind, xml, oldXml, items: [thép của cấu kiện { handle, xdata, geom }], at: [dx, dy] }` → `{ name, counts, packet (gói v3 của thông số mới đã áp sửa tay), bbox (toạ độ lõi), keep: [handle cần giữ], remap: { handle cũ: handle trong gói }, report: { comparable, expected, current, same, edits, data, shape, erased, added, kept, lost, summary, lines } }` — tính là xuất. Lõi: `RedrawKeep176` (`Pure\Core\W176T`), bản AutoCAD dùng cùng hàm (`RedrawKeepAcad176`).
 
 Kiểm: `node tools/e2e/run.mjs … --w2 --t176 <thư mục>` (`tools/e2e/t176.mjs`) — thư mục có `T176_acad.dwg` (+ `.t176.txt`) do bài tự kiểm AutoCAD **"Đợt 176 T"** ghi (`DVDRebar_T176`); mỗi vòng: mở DWG AutoCAD → tự nạp → thống kê = AutoCAD từng Φ → sửa Φ một thanh của hình gốc → sửa thông số → thép rời tại chỗ giữ thanh sửa, một `U` → lưu `T176_dvdcad<k>.dwg` + mong đợi → mở lại; AutoCAD đọc lại (NOD, nhóm, thống kê, thanh sửa còn), sửa thông số + vẽ lại giữ sửa tay, lưu `T176_acad<k+1>.dwg` cho vòng sau.
+## Đợt 176 K — loại cấu kiện còn thiếu (30/11)
+
+Lệnh mới (tên như bản AutoCAD, vẽ bằng lõi DVD Rebar web — cùng hàm vẽ lõi bản AutoCAD gọi): `DVDLANHTO` (bộ lanh tô), `DVDCOC` (lồng thép cọc), `DVDVACHVAT` (vách vát), `DVDTUONGVAY` (tường vây), `DVDMONGBE` (móng bè — ô móng chữ nhật nhập số), `DVDGIANGMONG` (giằng móng), `DVDTHANGXOAN` / `DVDTHANGREQUAT` / `DVDTHANGLIMON` / `DVDTHANGCX` (cầu thang đặc biệt), `DVDBE`, `DVDTUONGCHAN`, `DVDPARAPET`, `DVDSENO`, `DVDOVANG`, `DVDCKDB` (hỏi loại [Be / TuongChan / Parapet / SeNo / OVang / TamCap]). Ribbon: Dầm ▾, Cột / Vách ▾, Móng ▾, Cầu Thang ▾ thêm nút; nút lớn mới **Bất Kỳ ▾** (cấu kiện đặc biệt). `DVDVE` hỏi loại theo từ khoá riêng từng loại (`LanhTo`, `LongCoc`, `VachVat`, `TuongVay`, `MongBe`, `GiangMong`, `ThangXoan`… — trước trùng từ khoá khi nhiều loại cùng nhóm).
+
+Gói v3 của lõi: nhóm cấu kiện mang XData liên kết như AutoCAD (`TAPERDRAW146`, `DWALLDRAW`, `STAIRDRAW` + KIND, `LINK126` KIND COC, `SPECDRAW` + KIND); bộ lanh tô: XData loại rỗng (AutoCAD: không XData). NOD khi lưu: `LINTELS130`, `PILECAGES`, `TAPERWALLS146`, `DWALLS`, `STAIRS2`, `SPECIAL129`. `DVDNAPBANVE` nhận nhóm liên kết AutoCAD của các loại này (TAPERDRAW146 / DWALLDRAW / STAIRDRAW theo KIND / SPECDRAW theo KIND / LINK126 / Group `DVDLANHTO_<bộ>`).
+
+Kiểm: `tools/e2e/run.mjs --k176` (lõi thật, `tools/e2e/k176.mjs`): mỗi lệnh vẽ ra cấu kiện rời (thanh XDATA, nhóm, 1005), DVDTHONGKE có thép mọi cấu kiện mới, NOD khi lưu + DXF mở lại đủ cấu kiện / nhóm / NOD, ribbon + DVDCHUACOWEB.
