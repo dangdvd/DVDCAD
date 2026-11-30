@@ -14,6 +14,7 @@
 //   --cad-dir <bản dựng tools/build-cad.ps1>   bài /cad/: DVDCAD trong thư mục con của trang lõi (cùng nguồn, tiêu đề tools/cad-headers.txt)
 //   --s176 <thư mục DvdWebTest s176>   Đợt 176 S: bài sàn với mẫu tường + cột + lỗ (bài sàn DVDTHEPSAN / DVDSANPHANG chạy khi có lõi thật)
 //   --g176 [thư mục ảnh]               Đợt 176 G (cùng --w2): mục DVD Rebar trong bảng Thuộc tính của DVDCAD (tools/e2e/g176.mjs); bài bộ máy "Mục Thuộc tính" luôn chạy
+//   --p177                             Đợt 177 P: lệnh panel Xuất Bản (DVDTKCK, DVDTONGHOP, DVDLINKTK, DVDXUATEXCEL, DVDBVBS, DVDPHOITHEP, DVDVESHOP, DVDDONGBO — tools/e2e/p177.mjs)
 // Tệp DXF / DWG do bài kiểm ghi ra nằm trong <out>/files — dùng để mở bằng AutoCAD (AUDIT) nếu có.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
@@ -623,6 +624,13 @@ if (WURL && !FAKE && process.argv.includes("--x177")) {
     const { x177Tests } = await import("./x177.mjs");
     await ev("localStorage.removeItem('dvdrebar:mode'), 1");
     await x177Tests({ step, ev, waitFor, click, sleep, saveText, saveB64, getBig });
+}
+
+// ---- Đợt 177 P (W4 các lô sau): lệnh panel Xuất Bản của add-in (lõi thật) — node tools/e2e/run.mjs … --p177 (tools/e2e/p177.mjs)
+if (WURL && !FAKE && process.argv.includes("--p177")) {
+    const { p177Tests } = await import("./p177.mjs");
+    await ev("localStorage.removeItem('dvdrebar:mode'), 1");
+    await p177Tests({ step, ev, waitFor, sleep, saveText, saveB64, getBig });
 }
 
 // ------------------------------------------------------------------ Đợt 176 S: sàn đầy đủ (DVDTHEPSAN / DVDSANPHANG) — lõi thật, chèn rời (gói v3: XDATA SLAB / SLABBEAM / SLABCOL / SLABHOLE + DVDSAN / DVDOSAN)
