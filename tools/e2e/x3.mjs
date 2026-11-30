@@ -68,10 +68,11 @@ export async function x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveT
           const desc = tags.map(t => att(t, 'DESC')), desc3 = t3.map(t => String((t.attrs.find(a => a.tag === 'DESC') || {}).text || ''));
           const dims = new Set(modelEntities.filter(e => e.grp && e.dimd && (e.agrp || []).includes(m.loose.group)).map(e => e.grp)).size, dims3 = p3.ents.filter(e => e.type === 'DIMENSION').length;
           const dispDesc = desc.filter(Boolean).map(dispText), notInPv = pv ? marks.concat(dispDesc).filter(v => v && !pv.has(v)) : [];
-          return { n: tags.length, dash: marks.filter(v => v === '-' || !v).length, wrong, m: ms(marks), same3: eq(ms(marks), ms(exp3)), same2: exp2 ? eq(ms(marks), ms(exp2)) : null, pv: pv ? pv.size : null, notInPv: notInPv.slice(0, 8),
+          const real3 = !/lõi giả/.test(p3.source || ''), raw3 = t3.map(t => String((t.attrs.find(a => a.tag === 'MARK') || {}).text || '')), raw3bad = real3 ? raw3.filter((v, i) => v !== exp3[i] || v === '-' || !v).length : 0;
+          return { n: tags.length, dash: marks.filter(v => v === '-' || !v).length, wrong, raw3bad, m: ms(marks), same3: eq(ms(marks), ms(exp3)), same2: exp2 ? eq(ms(marks), ms(exp2)) : null, pv: pv ? pv.size : null, notInPv: notInPv.slice(0, 8),
             descSame: eq(ms(desc), ms(desc3)), descPct: desc.filter(d => /%%c/i.test(d)).length, dispOk: dispDesc.every(d => !/%%[cdp]/i.test(d)) && dispDesc.some(d => d.includes('Ø')), dims, dims3 }; })()`, 120000);
         if (!r || r.err) return { ok: false, detail: r ? r.err : "không có kết quả" };
-        return { ok: r.n > 0 && r.dash === 0 && r.wrong === 0 && r.same3 && r.same2 !== false && !r.notInPv.length && r.descSame && r.dispOk && r.dims === r.dims3, detail: JSON.stringify(r) };
+        return { ok: r.n > 0 && r.dash === 0 && r.wrong === 0 && r.raw3bad === 0 && r.same3 && r.same2 !== false && !r.notInPv.length && r.descSame && r.dispOk && r.dims === r.dims3, detail: JSON.stringify(r) };
     });
     // ---------- T2: sửa một thanh (nhấp đúp ở D1; DVDSUATHANH chọn sẵn ở C1 / M1) — Φ đổi, tag cập nhật, một U trả lại
     for (const k of kinds) await step("X3", `T2 sửa thanh ${K[k].name}: ${k === "beam" ? "nhấp đúp thanh" : "DVDSUATHANH (chọn sẵn)"} → hộp sửa thanh (describeBar) → Φ mới (editBar) → thanh + tag; một U trả lại`, async () => {
