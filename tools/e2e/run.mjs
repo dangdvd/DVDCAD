@@ -524,7 +524,7 @@ if (WURL) {
           const help = __e.dlgText(); for (const o of document.querySelectorAll('.overlay')) o.remove(); DVDAcad.cancel(true);
           return { missing, dup, acm, tabs, vi, en, help: /DVDVEDAM/.test(help) && /DVDLOMOVACH/.test(help), n: new Set(flat).size }; })()`, 30000);
         if (r.err) return { ok: false, detail: r.err };
-        const P = ["Dự Án", "Cấu Kiện", "Thép", "Xuất Bản", "Hệ Thống"];
+        const P = ["Dự Án", "Cấu Kiện", "Thép", "Kiểm Tra", "Xuất Bản", "Hệ Thống"];   // Đợt 176 C: panel Kiểm Tra (Tìm thép, Lọc)
         const ok = !r.missing.length && !r.dup.length && r.tabs.draft[0] === "home" && r.tabs.draft[1] === "dvdrebar" && r.tabs.m3d[1] === "dvdrebar" && JSON.stringify(r.vi.panels) === JSON.stringify(P)
             && r.vi.btn.some(b => /^DVDVEDAM=Dầm/.test(b)) && r.vi.btn.some(b => /^DVDVECOT=Cột \/ ?Vách/.test(b)) && /Beam/.test(r.en.beam || "") && r.en.panels.includes("Members") && r.help;
         return { ok, detail: JSON.stringify({ missing: r.missing, dup: r.dup, acm: r.acm, tabs: r.tabs, panels: r.vi.panels, en: r.en, help: r.help, n: r.n, btn: r.vi.btn.slice(0, 40) }) };
@@ -564,6 +564,13 @@ if (WURL && !FAKE && process.argv.includes("--k176")) {
     const { k176Tests } = await import("./k176.mjs");
     await ev(HELP);
     await k176Tests({ step, ev, waitFor, sleep, saveText, getBig });
+}
+
+// ---- Đợt 176 C (W4 lô 1): lệnh panel Thép / Kiểm tra của add-in (lõi thật) — node tools/e2e/run.mjs … --w176c
+if (WURL && !FAKE && process.argv.includes("--w176c")) {
+    const { w176cTests } = await import("./w176c.mjs");
+    await ev("localStorage.removeItem('dvdrebar:mode'), 1");
+    await w176cTests({ step, ev, waitFor, click, mouse, B, sleep, saveText, saveB64, getBig });
 }
 
 // ------------------------------------------------------------------ /cad/: DVDCAD đặt trong thư mục con của trang DVD Rebar (cùng nguồn) — bản dựng tools/build-cad.ps1

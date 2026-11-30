@@ -799,6 +799,11 @@ function geomTo(old, g){
   const w = parts[0]; for(const k of ['hnd', 'xd', 'agrp', '_oid', 'lts']) if(old[k] != null) w[k] = jclone(old[k]);
   if(!g || g.layer == null) w.layer = old.layer; if(!g || g.color == null){ w.col = old.col; if(old.bl) w.bl = old.bl; else delete w.bl; if(old.aci != null) w.aci = old.aci; }
   return [[old, w]]; }
+// ---- Đợt 176 C: 1005 của XDATA sửa trỏ handle tạm của phần tag lõi dựng lại (đường dẫn LEADER, gạch TK0… — add-in không thêm các phần đó) → giữ handle cũ cùng khoá (không có: '0'),
+// tránh tham chiếu treo (AUDIT / lưu ghi 0)
+function keepRefs176(L, old, hm, add){ if(!Array.isArray(L)) return L; const ok = h => { const k = String(h || '').toUpperCase(); return !k || k === '0' || !!byH(k) || hm.has(k) || (add || []).some(a => String(a && a.handle || '').toUpperCase() === k); };
+  const O = Array.isArray(old) ? old : []; const oldOf = key => { for(let i = 0; i + 1 < O.length; i++) if(O[i][0] === 1000 && String(O[i][1]).toUpperCase() === key && O[i + 1][0] === 1005) return O[i + 1][1]; return '0'; };
+  return L.map((it, i) => it[0] === 1005 && !ok(it[1]) && i > 0 ? [1005, oldOf(String(L[i - 1][1]).toUpperCase())] : it); }
 /** áp { add, modify, erase } của lõi trong một commit; into = bước UNDO của lệnh người dùng → gộp làm một bước nếu bước đó còn ngay dưới. Trả số + merged. */
 function applyRes(res, label, into){
   const out = { add: 0, mod: 0, del: 0, merged: false }; if(!res) return out;
@@ -810,7 +815,7 @@ function applyRes(res, label, into){
     if(m.geom && Array.isArray(m.geom.attrs)){ const k = m.xdata != null ? tagKv(m.xdata) : rkv(o);   // tag sửa theo lõi: MARK "-" → số hiệu của thanh
       if(String(k.TYPE || 'TAG').toUpperCase() === 'TAG') fillTagMarks([{ attrs: m.geom.attrs, xdata: [[1000, 'TYPE'], [1000, 'TAG'], [1000, 'REBAR'], [1005, k.REBAR]] }], h => addMarks.get(h) || markOnDrawing(h)); }
     let pairs = m.geom ? geomTo(o, m.geom) : null; if(!pairs) pairs = partsOf(o).map(p => { const w = jclone(p); delete w.userAdded; return [p, w]; });
-    if(m.xdata != null){ const L = xdList(m.xdata); for(const [, w] of pairs){ const k = w.grp ? 'bxd' : 'xd'; const rest = (w[k] || []).filter(x => String(x[0]).toUpperCase() !== RAPP.toUpperCase()); w[k] = L && L.length ? rest.concat([[RAPP, L.map(x => x.slice())]]) : rest; if(!w[k].length) delete w[k]; } }
+    if(m.xdata != null){ const L = keepRefs176(xdList(m.xdata), rx(o), hm, res.add); for(const [, w] of pairs){ const k = w.grp ? 'bxd' : 'xd'; const rest = (w[k] || []).filter(x => String(x[0]).toUpperCase() !== RAPP.toUpperCase()); w[k] = L && L.length ? rest.concat([[RAPP, L.map(x => x.slice())]]) : rest; if(!w[k].length) delete w[k]; } }
     rep.push(...pairs); out.mod++; }
   for(const h of res.erase || []){ const o = byH(h); if(o && !done.has(o.grp || o)){ done.add(o.grp || o); del.push(...partsOf(o)); out.del++; } }
   // 1005 trỏ handle tạm của lõi (đối tượng vừa thêm) → handle mới
@@ -1658,6 +1663,205 @@ DVDCAD.addCommand('DVDBANGLUU', 'DVD Rebar: (bảng Thuộc tính) vẽ lại c�
 DVDCAD.addCommand('DVDBANGSUATHANH', 'DVD Rebar: (bảng Thuộc tính) sửa thanh thép theo bảng', C => cmdPanelEditBar(C), { ribbon: false });
 DVDCAD.addCommand('DVDBANGNEO', 'DVD Rebar: bật / tắt bảng neo cạnh bản vẽ (Dự án, Thuộc tính, Thống kê)', C => { if(typeof DVDCAD.dock !== 'function'){ C.log('DVDBANGNEO: DVDCAD này chưa có bảng neo (DVDCAD.dock).'); return; } const on = !docksOn(); put(KEY.docks, on === HOST_DOCKS ? null : (on ? '1' : '0')); dropCore(); if(on){ ensureDocks(); core().catch(() => {}); C.log('DVDBANGNEO: đã bật bảng neo DVD Rebar.'); } else { undockAll(); C.log('DVDBANGNEO: đã tắt bảng neo (lõi chạy ngầm như trước).'); } });
 
+/* ---- Đợt 176 C (W4 lô 1): lệnh panel Thép / Kiểm tra của bản AutoCAD — tên lệnh, lời nhắc, từ khoá như bản AutoCAD. Logic ở lõi (RPC của Web176C.cs → Pure\Core\W176C,
+   cùng hàm DVD Rebar bản AutoCAD gọi); add-in chỉ hỏi người dùng, gửi mọi đối tượng thép của bản vẽ làm ngữ cảnh và áp { add, modify, erase } trong một bước UNDO.
+   DVDTAG · DVDRAITHEP · DVDSOHIEU · DVDCAPNHAT · DVDCAPNHATTATCA · DVDLINKTK · DVDGANCK · DVDNHOMTHEP · DVDHUYNHOM · DVDTIMTHEP · DVDLOC */
+const C176 = { last: null, member: 'D1', memberCount: 1, find: { member: '', mark: '', dia: '', details: false }, loc: ['TAG'] };
+const CMDS176 = ['DVDTAG', 'DVDRAITHEP', 'DVDSOHIEU', 'DVDCAPNHAT', 'DVDCAPNHATTATCA', 'DVDLINKTK', 'DVDGANCK', 'DVDNHOMTHEP', 'DVDHUYNHOM', 'DVDTIMTHEP', 'DVDLOC'];
+for(const c of CMDS176) MYCMDS.add(c);   // thay đổi do lệnh tự áp (xoá đường rải cũ…) không chạy lại copyBars / editBar
+const isEsc176 = err => !!err && (err.code === 'cancel' || err.cancel || err.name === 'Cancel' || (err.constructor && err.constructor.name === 'Cancel'));
+const items176 = () => rebarObjs().map(e => itemOf(e));
+const barsOf176 = L => [...new Set((L || []).map(barOf).filter(Boolean))];
+const realBars176 = L => [...new Set((L || []).map(e => e && (e.grp ? partsOf(e)[0] : e)).filter(e => e && rtype(e) === 'REBAR'))];
+async function need176(C, method, cmd){
+  if(!(await coreV2()) || !has(method)){ C.log(cmd + ': lõi DVD Rebar web chưa có lệnh này (' + method + ') — cập nhật trang DVD Rebar web.'); return false; } return true; }
+/** gọi lõi với mọi đối tượng thép của bản vẽ, áp kết quả một bước UNDO, ghi dòng lệnh */
+async function run176(C, cmd, method, params, label){
+  const res = await call(method, Object.assign({ items: items176() }, params || {}));
+  const r = applyRes(res, cmd + (label ? ': ' + label : ''));
+  C176.last = { cmd, method, res, r };
+  C.log(cmd + ': ' + ((res && res.message) || '') + (r.add || r.mod || r.del ? ' · thêm ' + r.add + ', sửa ' + r.mod + ', xoá ' + r.del + ' đối tượng (U: trả lại)' : ''));
+  return res; }
+// ---------- DVDTAG: chọn nhiều thanh → điểm đặt (mỗi nhóm thép một tag cạnh đầu thanh); TungThanh: chọn thanh rồi vị trí từng tag
+async function cmdTag176(C){
+  try{
+    if(!(await need176(C, 'tagBars', 'DVDTAG'))) return;
+    const r = await A.getSel('Chọn thép cần vẽ Tag', { filter: e => !!barOf(e), kw: [{ k: 'TungThanh', t: 'TungThanh' }] });
+    if(r && r.kw){ let n = 0;
+      while(true){ let p, at;
+        try{ p = await A.getEnt('Chọn thanh thép cần tạo tag (đã tạo ' + n + ', Esc để kết thúc)', { filter: e => !!barOf(e) }); if(!p || !p.ent) break;
+          at = await A.getPoint('Chọn vị trí đặt tag', { base: p.pt || undefined }); if(!at || !at.pt) break; }catch(err){ if(isEsc176(err)) break; throw err; }
+        await run176(C, 'DVDTAG', 'tagBars', { bar: ensureH(barOf(p.ent)), near: p.pt ? [p.pt.x, p.pt.y] : undefined, at: [at.pt.x, at.pt.y] }, 'tag thanh ' + (rkv(barOf(p.ent)).MARK || '')); n++; }
+      C.log('DVDTAG: đã tạo ' + n + ' tag.'); return; }
+    const bars = barsOf176(r && r.sel); if(!bars.length){ C.log('DVDTAG: không có thanh thép DVD Rebar nào được chọn.'); return; }
+    const p = await A.getPoint('Chọn điểm đặt Tag'); if(!p || !p.pt) return;
+    await run176(C, 'DVDTAG', 'tagBars', { bars: bars.map(ensureH), pick: [p.pt.x, p.pt.y] }, bars.length + ' thanh');
+  }catch(err){ report(C, err, 'DVDTAG'); } }
+// ---------- DVDRAITHEP: thanh → khoảng cách a → hai điểm vùng rải → TatCa (vẽ thêm thanh thể hiện) / ChiDuongRai
+async function cmdArray176(C){
+  try{
+    if(!(await need176(C, 'arrayBar', 'DVDRAITHEP'))) return;
+    const b = await pickBar(C, 'Chọn thanh thép cần rải'); if(!b) return; const k = rkv(b);
+    if(String(k.DETAIL || '0') !== '0'){ C.log('DVDRAITHEP: đây là thanh thể hiện (chi tiết). Chọn thanh thép gốc.'); return; }
+    const a0 = +k.SPACING > 0 ? +k.SPACING : 150;
+    const ra = await A.getNum('Khoảng cách rải a (mm) <' + a0 + '>', { def: a0 }); const a = ra && ra.num > 0 ? ra.num : a0;
+    const p1 = await A.getPoint('Điểm đầu vùng rải'); if(!p1 || !p1.pt) return;
+    const p2 = await A.getPoint('Điểm cuối vùng rải', { base: p1.pt }); if(!p2 || !p2.pt) return;
+    if(Math.hypot(p2.pt.x - p1.pt.x, p2.pt.y - p1.pt.y) < a){ C.log('DVDRAITHEP: vùng rải ngắn hơn khoảng cách a.'); return; }
+    const kw = await A.getKw('Thể hiện', { kw: [{ k: 'TatCa', t: 'TatCa' }, { k: 'ChiDuongRai', t: 'ChiDuongRai' }], def: 'TatCa' });
+    const all = !(kw && /^ChiDuongRai$/i.test(String(kw.kw || '')));
+    await run176(C, 'DVDRAITHEP', 'arrayBar', { handle: ensureH(b), spacing: a, p1: [p1.pt.x, p1.pt.y], p2: [p2.pt.x, p2.pt.y], all }, 'rải thanh ' + (k.MARK || '') + ' a' + a);
+  }catch(err){ report(C, err, 'DVDRAITHEP'); } }
+// ---------- DVDSOHIEU: chọn thanh (đánh lại số hiệu các thanh chọn) / TatCa / KhuyetSo
+async function cmdRenumber176(C){
+  try{
+    if(!(await need176(C, 'renumberBars', 'DVDSOHIEU'))) return;
+    const r = await A.getSel('Chọn các đối tượng', { filter: e => !!barOf(e), kw: [{ k: 'TatCa', t: 'TatCa' }, { k: 'KhuyetSo', t: 'KhuyetSo' }] });
+    if(r && r.kw){ await run176(C, 'DVDSOHIEU', 'renumberBars', { mode: /^KhuyetSo$/i.test(String(r.kw)) ? 'missing' : 'all' }, String(r.kw)); return; }
+    const bars = barsOf176(r && r.sel); if(!bars.length){ C.log('DVDSOHIEU: không tìm được thép cần đánh lại số hiệu.'); return; }
+    await run176(C, 'DVDSOHIEU', 'renumberBars', { mode: 'selected', handles: bars.map(ensureH) }, bars.length + ' thanh chọn');
+  }catch(err){ report(C, err, 'DVDSOHIEU'); } }
+// ---------- DVDLINKTK: dựng lại mọi bảng thống kê đã chèn (khối DVDR_TK_…) theo thép hiện tại, tại chỗ, cùng khối
+async function schedPacket176(){
+  const bars = barItems(), byBars = bars.length && (await coreV2()) && has('scheduleBars');
+  const use = present().filter(x => (!byBars || !x.l) && (x.n - (x.l ? 1 : 0) > 0 || x.s > 0 || (x.r.src && !x.r.src.replaced)));
+  const items = use.map(x => ({ kind: x.r.kind, name: x.r.name, xml: x.r.xml })), title = 'BẢNG THỐNG KÊ THÉP';
+  if(!use.length && !byBars) return null;
+  return byBars ? await barsSchedule(bars, items, title, { packet: true }) : await call('schedule', { items, title, packet: true }); }
+function schedTables176(){ const m = new Map();
+  for(const e of ME()){ if(!e || !e.grp || !e.bm) continue; const k = strsOf(xdApp(e, APP)); if(k[0] !== 'schedule') continue;
+    if(!m.has(e.grp)) m.set(e.grp, { grp: e.grp, bm: e.bm, parts: [] }); m.get(e.grp).parts.push(e); }
+  return [...m.values()]; }
+async function linkTables176(C, cmd){
+  const tabs = schedTables176(); if(!tabs.length){ C.log(cmd + ': bản vẽ chưa có bảng thống kê đã chèn (DVDTHONGKE › Chèn bảng…).'); return 0; }
+  const s = await schedPacket176(); if(!s){ C.log(cmd + ': bản vẽ chưa có thép / cấu kiện DVD Rebar.'); return 0; }
+  if(s.denied) throw new CoreError('denied', s.denied);
+  const d = s.packet, err = d ? check(d) : 'không có gói hình'; if(err) throw new CoreError('bad', err);
+  ensureLayers(d); const bb = Array.isArray(d.bbox) ? d.bbox : [0, 0, 0, 0]; const defs = window._dvdBlocks || (window._dvdBlocks = {});
+  const names = [...new Set(tabs.map(t => baseBlock(t.bm.name)))]; const tx = dataTx(names); const add = [], del = [];
+  for(const name of names) defs[name] = { name, base: { x: 0, y: 0 }, entities: defEnts(d, bb[0], bb[3]), _dvdr: sigOf(d) };
+  for(const t of tabs){ const name = baseBlock(t.bm.name), px = t.bm.e, py = t.bm.f, bm = Object.assign({}, t.bm, { name }), gid = A.newGroupId('B');
+    const ents = build(d, px - bb[0], py - bb[3]);
+    for(const e of ents){ e.grp = gid; e.blk = name; e.bm = bm; e.bip = { x: px, y: py }; e.bxd = [[APP, [[1000, 'schedule'], [1000, name], [1070, STORE_V]]]]; }
+    add.push(...ents); del.push(...t.parts); }
+  mine(add); A.commit({ add, del }, cmd + ': dựng lại ' + tabs.length + ' bảng thống kê theo thép hiện tại (tổng ' + s.totalText + ' kg)'); tx.end();
+  C176.last = { cmd, tables: tabs.length, totalText: s.totalText, totalKg: s.totalKg };
+  C.log(cmd + ': dựng lại ' + tabs.length + ' bảng thống kê tại chỗ — ' + s.members + ' cấu kiện, tổng ' + s.totalText + ' kg.');
+  return tabs.length; }
+async function cmdRefresh176(C, all){
+  const cmd = all ? 'DVDCAPNHATTATCA' : 'DVDCAPNHAT';
+  try{
+    if(!(await need176(C, 'refreshBars', cmd))) return;
+    await run176(C, cmd, 'refreshBars', all ? { renumberMissing: true } : {}, all ? 'đường rải, hình thể hiện, tag, số hiệu thiếu' : 'đường rải, hình thể hiện, tag');
+    if(all){ const n = await linkTables176(C, cmd); if(C176.last && C176.last.cmd === cmd) C176.last.tables = n; }
+  }catch(err){ report(C, err, cmd); } }
+// ---------- DVDGANCK: tiêu đề / block tên cấu kiện (đọc tên, SL) hoặc Nhap → chọn thép
+const TITLE_NAME = /^(TEN|TENCK|TEN_CK|NAME|CK|CAUKIEN|CAU_KIEN|MEMBER|TITLE)$/i, TITLE_COUNT = /^(SL|SOLUONG|SO_LUONG|SLCK|SL_CK|QTY|COUNT)$/i;
+async function titleOf176(e){
+  if(!e) return null;
+  if(e.grp && e.bm){ const P = partsOf(e).filter(x => x.att); const nm = P.find(x => TITLE_NAME.test(x.att)), ct = P.find(x => TITLE_COUNT.test(x.att));
+    if(nm && String(nm.text || '').trim()){ const c = ct ? parseInt(String(ct.text).replace(/\D+/g, ''), 10) || 0 : 0; return { ok: true, name: String(nm.text).trim(), count: c }; }
+    const t = P.map(x => x.text).join(' '); return t.trim() ? await call('parseTitle', { text: t }) : null; }
+  if(e.type === 'TEXT' || e.type === 'MTEXT') return await call('parseTitle', { text: String(e.text || '').replace(/\\P/g, ' ').replace(/\{\\[^;]*;|\}/g, '') });
+  return null; }
+async function cmdAssign176(C){
+  try{
+    const pre = realBars176(EV.pre176 || []); EV.pre176 = null;   // thép chọn sẵn thì giữ lại (như bản AutoCAD)
+    if(!(await need176(C, 'assignMember', 'DVDGANCK'))) return;
+    let name = null, count = 0;
+    const t = await A.getEnt('Chọn tiêu đề / block tên cấu kiện', { kw: [{ k: 'Nhap', t: 'Nhap' }], filter: e => e.type === 'TEXT' || e.type === 'MTEXT' || !!(e.grp && e.bm) });
+    if(t && t.ent){ const pr = await titleOf176(t.ent);
+      if(pr && pr.ok && pr.name){ name = pr.name; count = pr.count > 0 ? pr.count : 1; C.log('DVDGANCK: cấu kiện ' + name + ' (SL = ' + count + (pr.count > 0 ? ', đọc từ tiêu đề' : ', tiêu đề không ghi SL') + ').'); }
+      else C.log('DVDGANCK: không đọc được tên cấu kiện từ đối tượng đã chọn, nhập tay.'); }
+    if(!name){ const s = await A.getStr('Nhập tên cấu kiện <' + C176.member + '>', {}); name = s && s.str && s.str.trim() ? s.str.trim() : C176.member; }
+    if(!name) return;
+    if(count <= 0){ const n = await A.getNum('Số lượng cấu kiện <' + C176.memberCount + '>', { def: C176.memberCount }); count = n && n.num >= 1 ? Math.round(n.num) : C176.memberCount; }
+    C176.member = name; C176.memberCount = count;
+    const bars = pre.length ? pre : realBars176(((await A.getSel('Quét chọn các đối tượng cần gán cho cấu kiện ' + name, { filter: e => rtype(e) === 'REBAR' })) || {}).sel); if(!bars.length){ C.log('DVDGANCK: không có thanh thép nào được chọn.'); return; }
+    await run176(C, 'DVDGANCK', 'assignMember', { handles: bars.map(ensureH), member: name, count }, bars.length + ' thanh → ' + name);
+  }catch(err){ report(C, err, 'DVDGANCK'); } }
+// ---------- DVDNHOMTHEP / DVDHUYNHOM
+async function cmdGroup176(C){
+  try{
+    if(!(await need176(C, 'groupBars', 'DVDNHOMTHEP'))) return;
+    const s = await A.getSel('Chọn các thanh thép cùng loại cần nhóm', { filter: e => rtype(e) === 'REBAR' }); const bars = realBars176(s && s.sel);
+    if(bars.length < 2){ C.log('DVDNHOMTHEP: cần chọn ít nhất 2 thanh thép.'); return; }
+    const m = await A.getEnt('Chọn thanh chính của nhóm (thanh được thống kê, gắn tag)', { filter: e => rtype(e) === 'REBAR' }); if(!m || !m.ent) return;
+    await run176(C, 'DVDNHOMTHEP', 'groupBars', { handles: bars.map(ensureH), main: ensureH(m.ent) }, bars.length + ' thanh');
+  }catch(err){ report(C, err, 'DVDNHOMTHEP'); } }
+async function cmdUngroup176(C){
+  try{
+    if(!(await need176(C, 'ungroupBars', 'DVDHUYNHOM'))) return;
+    const s = await A.getSel('Chọn các thanh thép để bỏ nhóm', { filter: e => rtype(e) === 'REBAR' }); const bars = realBars176(s && s.sel); if(!bars.length) return;
+    await run176(C, 'DVDHUYNHOM', 'ungroupBars', { handles: bars.map(ensureH) }, bars.length + ' thanh');
+  }catch(err){ report(C, err, 'DVDHUYNHOM'); } }
+// ---------- DVDTIMTHEP: cấu kiện / số hiệu / Φ (* ? đại diện, nhiều giá trị cách nhau dấu phẩy, Φ theo khoảng 12-20, cấu kiện "-" = chưa gán) → danh sách gom → chọn
+function selectAfter176(list){ setTimeout(() => { try{ selEnts.clear(); for(const e of list) for(const p of partsOf(e)) selEnts.add(p); DVDCmd.refreshPalette && DVDCmd.refreshPalette(true); draw(); }catch(_){} }, 0); }
+async function cmdFind176(C){
+  try{
+    if(!(await need176(C, 'findBars', 'DVDTIMTHEP'))) return;
+    const q = Object.assign({}, C176.find);
+    const pb = barsOf176(EV.pre176 || []); EV.pre176 = null;
+    if(pb.length){ const k = rkv(pb[0]); q.member = String(k.MEMBER || '').trim() || '-'; q.mark = String(k.MARK || '').trim(); q.dia = ''; }
+    const row = (lab, key, hint) => '<div class="row"><label>' + esc(lab) + '</label><input type="text" data-k="' + key + '" value="' + esc(q[key] || '') + '" placeholder="' + esc(hint) + '"></div>';
+    const html = CSS + '<div class="dvdr-pd" style="min-height:0;display:block" translate="no">' + row('Tên cấu kiện', 'member', '* = mọi cấu kiện, - = chưa gán') + row('Số hiệu', 'mark', '* = mọi số hiệu') + row('Đường kính Φ', 'dia', '16,20 hoặc 12-20')
+      + '<div class="row"><label>Hình thể hiện</label><input type="checkbox" data-k="details"' + (q.details ? ' checked' : '') + '></div></div>';
+    const v = await new Promise(res => { A.dialog({ title: 'DVD Rebar — tìm thép (DVDTIMTHEP)', html, okText: 'Tìm', help: false, cancel: () => res(null),
+      ok: r => { const o = {}; for(const i of r.querySelectorAll('[data-k]')) o[i.dataset.k] = i.type === 'checkbox' ? i.checked : String(i.value || '').trim(); res(o); } }); });
+    if(!v){ C.log('*Huỷ*'); return; }
+    C176.find = v;
+    const f = await call('findBars', { items: items176(), member: v.member, mark: v.mark, dia: v.dia, details: !!v.details });
+    C176.last = { cmd: 'DVDTIMTHEP', res: f }; C.log('DVDTIMTHEP: ' + f.summary);
+    const rows = f.rows || []; if(!rows.length) return;
+    const tr = rows.map((r, i) => '<tr data-i="' + i + '" style="cursor:pointer"><td>' + esc(r.kind) + '</td><td>' + esc(r.member || '(chưa gán)') + '</td><td>' + esc(r.mark || '?') + '</td><td class="n">' + fmtN(r.dia, 0) + '</td><td>' + esc(r.barKind) + '</td><td class="n">' + r.handles.length + '</td><td class="n">' + (r.bars || '') + '</td><td class="n">'
+      + (r.lmax > 0 ? (Math.abs(r.lmax - r.lmin) < 0.5 ? fmtN(r.lmin, 0) : fmtN(r.lmin, 0) + '÷' + fmtN(r.lmax, 0)) : '') + '</td><td class="n">' + (r.kg ? fmtN(r.kg, 1) : '') + '</td></tr>').join('');
+    let pick = null;
+    const act = await new Promise(res => { A.dialog({ title: 'DVD Rebar — tìm thép: ' + rows.length + ' dòng', wide: true, okText: 'Chọn thép', cancelText: 'Đóng', help: false,
+      html: CSS + '<div class="dvdr-tk" translate="no"><div style="margin-bottom:6px">' + esc(f.summary) + ' Nhấp một dòng để chọn riêng dòng đó.</div><div class="box"><table><thead><tr><th>Loại</th><th>Cấu kiện</th><th>SH</th><th>Ø</th><th>Thép</th><th>Đối tượng</th><th>Thanh</th><th>L (mm)</th><th>kg</th></tr></thead><tbody>' + tr + '</tbody></table></div></div>',
+      onOpen: r => { for(const t of r.querySelectorAll('tr[data-i]')) t.onclick = () => { for(const x of r.querySelectorAll('tr[data-i]')) x.style.background = ''; t.style.background = 'rgba(61,111,182,.35)'; pick = +t.dataset.i; }; },
+      ok: () => res('sel'), cancel: () => res(null) }); });
+    if(act !== 'sel') return;
+    const use = pick != null ? [rows[pick]] : rows.filter(r => r.kind === 'Thép'); const ents = use.flatMap(r => r.handles.map(byH)).filter(Boolean);
+    C176.lastSelect = ents; selectAfter176(ents); C.log('DVDTIMTHEP: đã chọn ' + ents.length + ' đối tượng.');
+  }catch(err){ report(C, err, 'DVDTIMTHEP'); } }
+// ---------- DVDLOC: chọn / ẩn / hiện đối tượng DVD Rebar theo loại (trong vùng chọn hoặc cả bản vẽ) — đọc XDATA DVDRebar của bản vẽ
+const LOC176 = [['REBAR', 'Thép (thanh thống kê)'], ['STIRRUP', 'Thép đai'], ['DETAIL', 'Hình thể hiện'], ['TAG', 'Tag'], ['DIST', 'Đường rải'], ['BARLBL', 'Chữ chiều dài đoạn']];
+function locKind176(e){ const t = rtype(e), k = rkv(e); if(t === 'REBAR'){ if(String(k.DETAIL || '0') !== '0') return 'DETAIL'; return /stirrup|tie|đai|dai/i.test(String(k.KIND || '')) ? 'STIRRUP' : 'REBAR'; } return LOC176.some(x => x[0] === t) ? t : null; }
+async function cmdFilter176(C){
+  try{
+    const pre = (EV.pre176 || []).filter(Boolean); EV.pre176 = null;
+    const all = rebarObjs(), cnt = {}; for(const e of all){ const k = locKind176(e); if(k) cnt[k] = (cnt[k] || 0) + 1; }
+    const html = CSS + '<div class="dvdr-pd" style="min-height:0;display:block" translate="no"><div style="margin-bottom:6px">Phạm vi: ' + (pre.length ? pre.length + ' đối tượng chọn sẵn' : 'cả bản vẽ') + '</div>'
+      + LOC176.map(([k, t]) => '<div class="row"><label>' + esc(t) + ' (' + (cnt[k] || 0) + ')</label><input type="checkbox" data-k="' + k + '"' + (C176.loc.includes(k) ? ' checked' : '') + '></div>').join('')
+      + '<div class="row"><label>Thao tác</label><select data-a="1"><option value="sel">Chọn</option><option value="hide">Ẩn</option><option value="show">Hiện tất cả</option></select></div></div>';
+    const v = await new Promise(res => { A.dialog({ title: 'DVD Rebar — lọc đối tượng (DVDLOC)', html, okText: 'Làm', help: false, cancel: () => res(null),
+      ok: r => res({ kinds: [...r.querySelectorAll('[data-k]')].filter(i => i.checked).map(i => i.dataset.k), act: r.querySelector('[data-a]').value }) }); });
+    if(!v){ C.log('*Huỷ*'); return; }
+    if(v.act === 'show'){ setTimeout(() => DVDCmd.run('UNISOLATEOBJECTS'), 0); C.log('DVDLOC: hiện lại mọi đối tượng đang ẩn.'); return; }
+    if(!v.kinds.length){ C.log('DVDLOC: chưa chọn loại đối tượng.'); return; }
+    C176.loc = v.kinds;
+    const scope = pre.length ? new Set(pre.map(e => e.grp ? partsOf(e)[0] : e)) : null;
+    const pick = all.filter(e => v.kinds.includes(locKind176(e)) && (!scope || scope.has(e)));
+    C176.lastSelect = pick; C176.last = { cmd: 'DVDLOC', n: pick.length, act: v.act };
+    if(!pick.length){ C.log('DVDLOC: không có đối tượng nào thuộc loại đã chọn.'); return; }
+    selectAfter176(pick);
+    if(v.act === 'hide') setTimeout(() => DVDCmd.run('HIDEOBJECTS'), 30);
+    C.log('DVDLOC: ' + (v.act === 'hide' ? 'ẩn ' : 'chọn ') + pick.length + ' đối tượng (' + v.kinds.map(k => (LOC176.find(x => x[0] === k) || [k, k])[1].toLowerCase()).join(', ') + ')' + (v.act === 'hide' ? ' — hiện lại bằng DVDLOC › Hiện tất cả.' : '.'));
+  }catch(err){ report(C, err, 'DVDLOC'); } }
+DVDCAD.on && DVDCAD.on('commandWillStart', ev => { if(!ev.nested && /^(DVDTIMTHEP|DVDLOC|DVDGANCK)$/.test(String(ev.command || ''))){ try{ EV.pre176 = [...selEnts]; }catch(_){ EV.pre176 = null; } } });
+DVDCAD.addCommand('DVDTAG', 'DVD Rebar: tag số hiệu thép — chọn nhiều thanh rồi điểm đặt (mỗi nhóm thép một tag), TungThanh: từng thanh', C => cmdTag176(C));
+DVDCAD.addCommand('DVDRAITHEP', 'DVD Rebar: rải thanh theo khoảng cách giữa hai điểm (đường rải, số thanh tự tính, thanh thể hiện)', C => cmdArray176(C));
+DVDCAD.addCommand('DVDSOHIEU', 'DVD Rebar: cập nhật số hiệu thép (thanh chọn / TatCa / KhuyetSo) và làm mới tag', C => cmdRenumber176(C));
+DVDCAD.addCommand('DVDCAPNHAT', 'DVD Rebar: cập nhật đường rải, bản triển khai (hình thể hiện), tag', C => cmdRefresh176(C, false));
+DVDCAD.addCommand('DVDCAPNHATTATCA', 'DVD Rebar: cập nhật tất cả — đường rải, hình thể hiện, tag, đánh số thanh thiếu số hiệu, dựng lại bảng thống kê đã chèn', C => cmdRefresh176(C, true));
+DVDCAD.addCommand('DVDLINKTK', 'DVD Rebar: link thống kê — dựng lại các bảng thống kê đã chèn theo thép hiện tại', async C => { try{ await linkTables176(C, 'DVDLINKTK'); }catch(err){ report(C, err, 'DVDLINKTK'); } });
+DVDCAD.addCommand('DVDGANCK', 'DVD Rebar: gán cấu kiện — chọn tiêu đề / block tên cấu kiện (đọc tên, SL) rồi chọn thép', C => cmdAssign176(C));
+DVDCAD.addCommand('DVDNHOMTHEP', 'DVD Rebar: nhóm thép — gom các thanh giống nhau, thanh chính đếm tổng số lượng', C => cmdGroup176(C));
+DVDCAD.addCommand('DVDHUYNHOM', 'DVD Rebar: hủy nhóm thép về các thanh riêng', C => cmdUngroup176(C));
+DVDCAD.addCommand('DVDTIMTHEP', 'DVD Rebar: tìm thép theo cấu kiện / số hiệu / Φ (* ? đại diện, 12-20), chọn trên bản vẽ', C => cmdFind176(C));
+DVDCAD.addCommand('DVDLOC', 'DVD Rebar: lọc đối tượng DVD Rebar theo loại (thép, đai, hình thể hiện, tag, đường rải, chữ chiều dài đoạn) — chọn / ẩn / hiện', C => cmdFilter176(C));
+// ---- hết Đợt 176 C
+
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo
    ngôn ngữ giao diện DVDCAD. Thẻ đứng ngay sau Trang chủ; lệnh không lặp ở Add-ins › Lệnh add-in (DVDCAD.ribbonTab). */
@@ -1689,9 +1893,14 @@ function ribbonDef(){
         m('DVDTUONGCHAN', 'Tường chắn đất', 'Retaining wall', 'WALL3D'), m('DVDPARAPET', 'Tường chắn mái, lan can BTCT', 'Parapet', 'WALL3D'), m('DVDSENO', 'Sê nô', 'Gutter', 'PLINE'),
         m('DVDOVANG', 'Ô văng, mái đón', 'Canopy', 'PLINE')])] },
     { id: 'dvdr-rebar', vi: 'Thép', en: 'Rebar', items: [
-      col(sm('DVDSUATHANH', 'Sửa Thép', 'Edit Rebar', 'STRETCH'), sm('DVDTHONGTINTHEP', 'Thông Tin Thép', 'Rebar Info', 'ID'), sm('DVDCHEPTHEP', 'Chép Thép', 'Copy Rebar', 'COPY'))] },
+      big('DVDTAG', 'Tag', 'Tag', 'MLEADER', [m('DVDTAG', 'Tag số hiệu thép (nhiều thanh / TungThanh)', 'Rebar mark tag (many bars / one by one)', 'MLEADER'), m('DVDSOHIEU', 'Cập nhật số hiệu', 'Renumber marks', 'TCOUNT')]),   // ---- Đợt 176 C
+      col(sm('DVDSUATHANH', 'Sửa Thép', 'Edit Rebar', 'STRETCH'), sm('DVDTHONGTINTHEP', 'Thông Tin Thép', 'Rebar Info', 'ID'), sm('DVDCHEPTHEP', 'Chép Thép', 'Copy Rebar', 'COPY')),
+      col(sm('DVDRAITHEP', 'Rải Thép', 'Array Bar', 'ARRAYPATH'), sm('DVDGANCK', 'Gán Cấu Kiện', 'Assign Member', 'ATTSYNC'), sm('DVDNHOMTHEP', 'Nhóm Thép', 'Group Bars', 'GROUP', [m('DVDNHOMTHEP', 'Nhóm thép', 'Group bars', 'GROUP'), m('DVDHUYNHOM', 'Hủy nhóm', 'Ungroup bars', 'UNGROUP')])),
+      big('DVDCAPNHATTATCA', 'Cập\nNhật', 'Update', 'REGENALL', [m('DVDCAPNHATTATCA', 'Cập nhật tất cả (thép, số hiệu thiếu, bảng thống kê)', 'Update all (rebar, missing marks, schedules)', 'REGENALL'), m('DVDCAPNHAT', 'Cập nhật đường rải, hình thể hiện, tag', 'Update distributions, details, tags', 'REGEN'), m('DVDSOHIEU', 'Cập nhật số hiệu', 'Renumber marks', 'TCOUNT'), m('DVDLINKTK', 'Link thống kê', 'Relink schedules', 'UPDATEFIELD')])] },
+    { id: 'dvdr-check', vi: 'Kiểm Tra', en: 'Check', items: [   // ---- Đợt 176 C
+      col(sm('DVDTIMTHEP', 'Tìm Thép', 'Find Rebar', 'FIND'), sm('DVDLOC', 'Lọc', 'Filter', 'FILTER'))] },
     { id: 'dvdr-publish', vi: 'Xuất Bản', en: 'Publish', items: [
-      big('DVDTHONGKE', 'Thống\nKê', 'Rebar\nSchedule', 'TABLE', [m('DVDTHONGKE', 'Thống kê thép', 'Rebar schedule', 'TABLE')]),
+      big('DVDTHONGKE', 'Thống\nKê', 'Rebar\nSchedule', 'TABLE', [m('DVDTHONGKE', 'Thống kê thép', 'Rebar schedule', 'TABLE'), m('DVDLINKTK', 'Link thống kê (dựng lại bảng đã chèn)', 'Relink inserted schedules', 'UPDATEFIELD')]),
       big('DVDSUA', 'Vẽ Shop\nHàng Loạt', 'Shop\nDrawings', 'PUBLISH', [m('DVDSUA', 'Vẽ lại tại chỗ', 'Redraw in place', 'REFEDIT'), m('DVDCHENCAD', 'Chèn rời cấu kiện đã lưu', 'Insert stored member (loose)', 'EXPLODE')])] },
     { id: 'dvdr-system', vi: 'Hệ Thống', en: 'System', items: [
       big('DVDCAIDAT', 'Cài\nĐặt', 'Settings', 'SETTINGS', [m('DVDCAIDAT', 'Cài đặt', 'Settings', 'SETTINGS'), m('DVDCHEDO', 'Cách chèn cấu kiện', 'Member insert mode', 'BLOCK'), null, m('DVDTAIKHOAN', 'Tài khoản', 'Account', 'ABOUT')]),
@@ -1701,10 +1910,10 @@ function ribbonDef(){
 const NOT_YET = [
   ['Dự Án', 'Trung tâm cấu kiện (bảng neo), Tầng dự án, Lưới trục, Mặt bằng kết cấu, Mẫu cấu kiện; Quét mặt bằng, Lấy dữ liệu dầm / cột / móng, Nhập ETABS / IFC, Vị trí 3D'],
   ['Cấu Kiện', 'Mặt cắt, Chép dầm, Dầm cong, Thép dầm trên mặt bằng; Quản lý cột / vách, Rải thép đai, Thép chờ vách; Sàn (mọi lệnh), Gia cường; Bố trí / tọa độ cọc, Thép lưới móng, Thép chờ cột; Cấu kiện bất kỳ, Quản lý cấu kiện đặc biệt'],   // Đợt 176 K: lanh tô, vách vát, tường vây, móng bè, lồng cọc, giằng, thang đặc biệt, cấu kiện đặc biệt, bể đã có
-  ['Thép', 'Vẽ thép theo hình dạng, Thanh thép vẽ tự do, Neo thép, Chuyển thép CAD; Dời thép, Gán cấu kiện; Tag, Rải thép, Nhóm thép; Cập nhật (tất cả, rải + tag, số hiệu, link thống kê)'],
+  ['Thép', 'Vẽ thép theo hình dạng, Thanh thép vẽ tự do, Neo thép, Chuyển thép CAD; Dời thép'],
   ['Cắt Nối', 'Cắt thép, Cắt tự động, Mạch ngừng, Vùng cắt, Chia theo cây, Nối thép, Gộp đoạn'],
   ['Xuất Bản', 'Thống kê theo cấu kiện, Bê tông / cốp pha, Tổng hợp thép, QS, Bảng cấu kiện, So sánh / sửa / chuyển bảng, BVBS; Vẽ cấu kiện chưa vẽ, Đồng bộ bản vẽ; Dàn trang, Xuất Layout, Ghi chú, Danh mục, Đánh số tờ, Sửa đổi, Mã QR, Mặt bằng định vị; Xuất PDF / Excel, Phối thép'],
-  ['Kiểm Tra · AI', 'Kiểm tra bản vẽ, Va chạm thép, Tìm thép, Lọc, Dọn dữ liệu; Mô hình 3D, Sửa thép trên 3D, Xuất ETABS / IFC; Trợ lý AI, MCP'],
+  ['Kiểm Tra · AI', 'Kiểm tra bản vẽ, Va chạm thép, Dọn dữ liệu; Mô hình 3D, Sửa thép trên 3D, Xuất ETABS / IFC; Trợ lý AI, MCP'],
   ['Tìm Lệnh · Hệ Thống', 'Tìm lệnh, Lệnh gần đây; Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Thư viện thép, Mẫu Excel, Template, Lớp; Có gì mới, Bản mới, Dự án mẫu']];
 function notYetDlg(){
   DVDCAD.dialog({ title: 'DVD Rebar — chưa có trên bản web', noCancel: true, ok: () => {},
