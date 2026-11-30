@@ -568,7 +568,11 @@ if (WURL) {
           R.setLang(lang0 || 'vi'); await __e.w(150);
           // bấm nút thật: Trợ Giúp → DVDHUONGDAN (hộp hướng dẫn liệt kê lệnh), ▾ Studio → danh sách mục
           document.querySelector('#acTabs [data-t="dvdrebar"]').click(); await __e.w(150);
-          document.querySelector('#acRibbon .ac-rbig[data-c="DVDHUONGDAN"]').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 1, clientY: 1 })); await __e.w(500);
+          // Đợt 177: thẻ DVD Rebar đủ lệnh rộng hơn cửa sổ thử → DVDCAD thu gọn panel cuối (như AutoCAD) — mở panel Hệ Thống đã thu gọn rồi bấm nút
+          let hb = document.querySelector('#acRibbon .ac-rbig[data-c="DVDHUONGDAN"]');
+          if (!hb) { const cp = [...document.querySelectorAll('#acRibbon .ac-panel.collapsed .ac-rbig[data-panel]')].find(b => /Hệ Thống|System/i.test(b.dataset.tl || ''));
+            if (cp) { cp.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 1, clientY: 1 })); await __e.w(400); hb = document.querySelector('.ac-rbig[data-c="DVDHUONGDAN"]'); } }
+          hb.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 1, clientY: 1 })); await __e.w(500);
           const help = __e.dlgText(); for (const o of document.querySelectorAll('.overlay')) o.remove(); DVDAcad.cancel(true);
           return { missing, dup, acm, tabs, vi, en, help: /DVDVEDAM/.test(help) && /DVDLOMOVACH/.test(help), n: new Set(flat).size }; })()`, 30000);
         if (r.err) return { ok: false, detail: r.err };
