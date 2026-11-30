@@ -429,9 +429,11 @@ async function login(base) {   // đăng nhập bản quyền thử trên trang 
         await B.go(base + "/dang-nhap");
         await waitFor("document.readyState === 'complete' && !!document.querySelector('input[type=email]')", 90000);
         await ev(`localStorage.setItem('dvdrebar.web.auth.dev', ${JSON.stringify(JSON.stringify({ server: LIC, publicKeyPem: pem }))}); 1`);
-        await B.go(base + "/dang-nhap"); await waitFor("!!document.querySelector('input[type=email]')", 90000); await sleep(500);
-        await ev(`(() => { const set = (el, v) => { const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-          set(document.querySelector('input[type=email]'), ${JSON.stringify(EMAIL)}); set(document.querySelector('input[type=password]'), ${JSON.stringify(pw || "")}); [...document.querySelectorAll('button[type=submit]')].find(b => b.innerText.includes('Đăng nhập'))?.click(); return 1; })()`);
+        for (let k = 0; k < 4; k++) {   // Đợt 176 T: trang đăng nhập có thể dựng lại giữa chừng (Blazor / gói AOT) — ô nhập mất ngay lúc điền → thử lại
+          await B.go(base + "/dang-nhap"); await waitFor("!!document.querySelector('input[type=email]') && !!document.querySelector('input[type=password]')", 90000); await sleep(800 + 700 * k);
+          const done = await ev(`(() => { const set = (el, v) => { const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+          const em = document.querySelector('input[type=email]'), pw = document.querySelector('input[type=password]'); if (!em || !pw) return 0; set(em, ${JSON.stringify(EMAIL)}); set(pw, ${JSON.stringify(pw || "")}); [...document.querySelectorAll('button[type=submit]')].find(b => b.innerText.includes('Đăng nhập'))?.click(); return 1; })()`).catch(() => 0);
+          if (done) break; }
         const msg = await waitFor(`(() => { const t = [...document.querySelectorAll('.msg, .say, [role=status], [role=alert]')].map(e => e.innerText.trim()).filter(Boolean).join(' | '); return /Đã đăng nhập/.test(t) ? t : null; })()`, 40000);
     return msg;
 }
@@ -566,6 +568,7 @@ if (CADDIR) {
     const hdr0 = hdr; const hdrT = !pkgH || !LIC ? hdr : p => { const h = hdr0(p); for (const k of Object.keys(h)) if (/^content-security-policy$/i.test(k)) h[k] = h[k].replace(/connect-src /, "connect-src " + LIC + " "); return h; };   // chỉ máy thử: CSP của gói + máy chủ bản quyền thử (như srv.mjs --connect của bản web)
     const croot = arg("--dvdrebar-root") || join(here, "fakecore");
     const cm = { "/cad/": CADDIR }; if (FIX) cm["/__fix/"] = FIX;
+    if (arg("--t176")) cm["/__t176/"] = resolve(arg("--t176")); if (arg("--t176") && DWG) cm["/__f/"] = dirname(resolve(DWG));   // Đợt 176 T: bản vẽ AutoCAD ↔ DVDCAD (t176.mjs)
     const csrv = await serveStatic(croot, CPORT, { mounts: cm, spa: !!arg("--dvdrebar-root"), headers: hdrT });
     const CBASE = `http://127.0.0.1:${CPORT}`;
     try { await B.send("Log.enable"); } catch { }
@@ -742,12 +745,13 @@ if (CADDIR) {
             const good = x => x && x.d1 && !x.ph && !!x.lg && x.lg === x.gh;
             return { ok: good(r.a) && good(r.a2) && good(r.b) && good(r.c) && r.mb.includes("D1") && r.mc.includes("D1"), detail: JSON.stringify(r) };
         });
-        await step("W2", "mở DXF chỉ có NOD DVDRebar (không có dữ liệu riêng của add-in) → tự hỏi nạp (DVDNAPBANVE) → Nạp → D1 trong bảng Dự án", async () => {
+        // Đợt 176 T: mở bản vẽ có NOD DVDRebar ở trang chủ → tự nạp (không hỏi) vào bảng Dự án (trước: hộp DVDNAPBANVE hỏi một lần)
+        await step("W2", "mở DXF chỉ có NOD DVDRebar (không có dữ liệu riêng của add-in) → tự nạp (DVDNAPBANVE, không hỏi) → D1 trong bảng Dự án", async () => {
             await w2();
             await ev("(async () => { const t = window.__w2s.t.replace(/\\x22dvdrebar\\x22\\s*:/g, '\\x22dvdrebaX\\x22:'); window.__w2nod = { n: (window.__w2s.t.match(/\\x22dvdrebar\\x22\\s*:/g) || []).length }; DVDAcad.cancel(true); await __e.openDxf(t, 'w2nod.dxf'); return 1; })()", 120000);
-            const dlg = await waitFor("/DVDNAPBANVE/.test(__e.dlgText()) && __e.okBtn('Nạp') ? 1 : 0", 60000);
-            if (!dlg) return { ok: false, detail: "không tự hỏi nạp: " + await ev("JSON.stringify({ mem: __w2.mem(), nod: (DVDCAD.dictionary('DVDRebar') || []).map(n => n.name), dlg: __e.dlgText().slice(0, 200) })") };
-            await ev("__e.clickOk('Nạp')"); await ev("__e.idle(60000)", 70000);
+            const dlg = await waitFor("__w2.mem().includes('D1') && !DVDAcad.busy() ? 1 : 0", 60000);
+            if (!dlg) return { ok: false, detail: "không tự nạp: " + await ev("JSON.stringify({ mem: __w2.mem(), nod: (DVDCAD.dictionary('DVDRebar') || []).map(n => n.name), dlg: __e.dlgText().slice(0, 200) })") };
+            await ev("__e.idle(60000)", 70000);
             const da = await waitFor("[...__w2.da().querySelectorAll('#dwg .it')].some(x => /D1/.test(x.innerText)) ? 1 : 0", 30000);
             const r = await ev("({ mem: __w2.mem(), src: __dvdrebarBridge.db.members.map(m => m.name + (m.src ? ':gốc' : '')) })");
             return { ok: !!da && r.mem.includes("D1"), detail: JSON.stringify(r) };
@@ -760,6 +764,8 @@ if (CADDIR) {
             const c = await th();
             return { ok: a.tt === "dark" && a.da === "dark" && b.tt === "light" && b.da === "light" && c.tt === "dark" && a.bg !== b.bg, detail: JSON.stringify([a, b, c]) };
         });
+        // ---- Đợt 176 T (W3): hai chiều AutoCAD ↔ DVDCAD, vẽ lại giữ sửa tay — --t176 <thư mục T176_acad.dwg của bài tự kiểm AutoCAD "Đợt 176 T"> (tools/e2e/t176.mjs)
+        if (arg("--t176")) { const { t176Tests } = await import("./t176.mjs"); await t176Tests({ step, ev, waitFor, sleep, getBig, HELP, W2H, CBASE, login, LIC, FAKE, DIR: resolve(arg("--t176")), DWG, B }); }
     }
     after.push(() => { csrv.closeAllConnections(); csrv.close(); });
 }
