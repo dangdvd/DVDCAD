@@ -2108,8 +2108,8 @@ DVDCAD.addCommand('DVDGOPDOAN', 'DVD Rebar: gộp các đoạn của một thanh
    Bảng chèn (DVDTKCK / DVDTONGHOP) là khối DVDR_TK_n mang XDATA [pubtable, tên, 1, loại]; số liệu từng dòng lưu cùng bản vẽ (DVDCAD_DATA › dx › dvdrebar177p — như
    Xrecord DVDRebar_ROWS của bảng bản AutoCAD, cùng dạng chuỗi Publish177P.Serialize) để DVDTONGHOP / DVDXUATEXCEL › TuBang đọc lại; DVDLINKTK dựng lại cả các bảng này. */
 const P177 = { tabs: {}, last: null, drawn: {} };
-const CMDS177 = ['DVDTKCK', 'DVDTONGHOP', 'DVDXUATEXCEL', 'DVDBVBS', 'DVDPHOITHEP', 'DVDVESHOP', 'DVDDONGBO', 'DVDGHICHU'];
-for(const c of CMDS177) MYCMDS.add(c);
+const CMDS177P = ['DVDTKCK', 'DVDTONGHOP', 'DVDXUATEXCEL', 'DVDBVBS', 'DVDPHOITHEP', 'DVDVESHOP', 'DVDDONGBO', 'DVDGHICHU'];
+for(const c of CMDS177P) MYCMDS.add(c);
 A.docExt = A.docExt || {};
 A.docExt.dvdrebar177p = { get: () => Object.keys(P177.tabs).length ? { v: 1, tabs: P177.tabs } : null, reset: () => { P177.tabs = {}; }, apply: v => { P177.tabs = v && v.tabs && typeof v.tabs === 'object' ? v.tabs : {}; }, local(){} };
 if(!A.__dvdr177pOnLoad){ A.__dvdr177pOnLoad = true; A.onLoad = (prev => function(){ try{ let v = null, file = false; const d = window._dvdXData;
