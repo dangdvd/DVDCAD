@@ -33,7 +33,9 @@ const PAGE = `(() => { if (window.__x) return 1;
     async waitCore(ms = 30000) { const t0 = Date.now(); await __e.w(80); while (Date.now() - t0 < ms) { await B().idle(); await __e.w(60); if (!DVDAcad.busy()) { await B().idle(); return true; } } return false; },
     async draw(cmd, at) { DVDCmd.run(cmd); if (!(await __e.clickOk('Vẽ', 120000))) return 'không thấy hộp thoại';
       const t0 = Date.now(); while (!(DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')) && Date.now() - t0 < 60000) await __e.w(80);
-      DVDCmd.run(at); await __e.idle(60000); return 'ok'; },
+      // điểm gõ ngay lúc câu hỏi vừa hiện có thể bị rơi (yêu cầu điểm chưa kịp đặt) — chờ một nhịp; còn đứng ở câu hỏi sau 5 s thì gõ lại (như người dùng gõ lại)
+      await __e.w(250); const pr = window.__prompt; DVDCmd.run(at); await __e.idle(5000);
+      if (DVDAcad.busy() && window.__prompt === pr) { DVDCmd.run(at); } await __e.idle(60000); return 'ok'; },
     sel(list) { selEnts.clear(); for (const e of list) for (const p of this.parts(e)) selEnts.add(p); },
     async run(...xs) { for (const x of xs) { DVDCmd.run(x); await __e.w(90); } await __e.idle(30000); return this.waitCore(); },
     undoN() { return editUndoStack.length; }

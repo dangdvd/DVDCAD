@@ -649,7 +649,7 @@ if (CADDIR) {
             const okd = await ev("__e.clickOk('Vẽ', 120000)", 130000);
             if (!okd) return { ok: false, detail: "không thấy hộp thông số: " + await ev("__e.dlgText().slice(0, 200)") };
             await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
-            await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+            await ev("(async () => { DVDCmd.run('5000,3000'); await __e.idle(60000); return 1; })()", 70000);
             const da = await waitFor("[...__w2.da().querySelectorAll('#dwg .it')].some(x => /D1/.test(x.innerText)) ? __w2.txt('dvdrebar-duan') : null", 20000);
             const r = await ev("({ mem: __w2.mem(), bars: __dvdrebarBridge.rebarObjs().length })");
             return { ok: r.mem.includes("D1") && r.bars > 10 && !!da, detail: JSON.stringify(r) + " · bảng: " + String(da || "").replace(/\s+/g, " ").slice(0, 160) };
@@ -710,13 +710,13 @@ if (CADDIR) {
             if (!can) return { ok: false, detail: `ghi: ${st} · lưu ${saved} B · xoá ${del}/${!!gone} · không thấy D1 ở dự án web: ` + await ev("__w2.txt('dvdrebar-duan').slice(0, 300)") };
             await ev("(() => { const it = [...__w2.da().querySelectorAll('#web .it')].find(x => /D1/.test(x.innerText)); it.querySelector('[data-a=projectInsert]').click(); return 1; })()");
             await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
-            await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+            await ev("(async () => { DVDCmd.run('7000,2000'); await __e.idle(60000); return 1; })()", 70000);
             const back = await waitFor("__w2.mem().includes('D1') ? 1 : 0", 20000);
             return { ok: !!st && saved > 0 && del && !!gone && !!back, detail: `ghi: ${st} · kho ${saved} B · xoá ${del}/${!!gone} · chèn lại từ dự án web: ${!!back}` };
         });
         await step("W2", "lưu DXF 2018 + DWG 2018 ở /cad → NOD DVDRebar (BEAMS) có D1, LinkGroup = handle mới của nhóm DVDR_beam_D1; mở lại DXF / DWG vẫn khớp", async () => {
             await w2();
-            const ready = await waitFor("(() => { const N = __dvdrebarBridge.nod; return N && N.nodes && N.nodes.some(n => n.name === 'BEAMS') ? 1 : 0; })()", 60000);
+            const ready = await waitFor("(() => { const N = __dvdrebarBridge.nod; return N && !N.dirty && N.nodes && N.nodes.some(n => n.name === 'BEAMS') ? 1 : 0; })()", 60000);
             if (!ready) return { ok: false, detail: "chưa dựng được mẫu NOD (storeNodes): " + await ev("JSON.stringify({ err: __dvdrebarBridge.nod.err, n: __dvdrebarBridge.nod.nodes })") };
             const r = await ev(`(async () => {
               const chk = () => { const d = DVDCAD.dictionary('DVDRebar') || []; const b = d.find(n => n.name === 'BEAMS'); const txt = b ? b.items.map(i => i[1]).join('') : '';

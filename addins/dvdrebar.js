@@ -743,17 +743,22 @@ function buildV3(d, dx, dy, hm){
 const gList = () => (A._agroups || (A._agroups = []));
 function uniqueGroup(n){ n = String(n || 'DVDR').replace(/[<>\\/":;?*|,=`]/g, '_').slice(0, 200) || 'DVDR'; const has = x => gList().some(g => String(g.name).toUpperCase() === x.toUpperCase()); if(!has(n)) return n; for(let i = 2; i < 10000; i++) if(!has(n + '_' + i)) return n + '_' + i; return n + '_' + Date.now().toString(36); }
 // nhóm của gói: thành viên = thực thể có handle trong g.ents; trả bản ghi nhóm (chưa thêm vào bảng — để gắn vào bước UNDO)
-function groupsOf(d, b, r){
+// XDATA nhóm của gói (W2: như Group liên kết của AutoCAD — X / Y = gốc cấu kiện, mốc dời A1X / A1Y…, toạ độ của gói) → dời theo điểm đặt (dx, dy)
+function shiftGroupXd(L, dx, dy){ if(!Array.isArray(L) || (!dx && !dy)) return L; const out = L.map(it => it.slice());
+  for(let i = 0; i + 1 < out.length; i++){ if(out[i][0] !== 1000 || typeof out[i + 1][1] !== 'number' || out[i + 1][0] < 1040 || out[i + 1][0] > 1042) continue; const k = String(out[i][1]).toUpperCase();
+    if(k === 'X' || /^A\d+X$/.test(k)) out[i + 1][1] += dx; else if(k === 'Y' || /^A\d+Y$/.test(k)) out[i + 1][1] += dy; }
+  return out; }
+function groupsOf(d, b, r, dx, dy){
   const recs = [];
   for(const g of d.groups || []){ const name = uniqueGroup('DVDR_' + (r ? r.kind + '_' + r.name : g.name));
-    const rec = { name, desc: String((r ? r.catalog + ' ' + r.name : g.name) || ''), xd: g.xdata ? [[RAPP, remap(xdList(g.xdata), b.hm)]] : null, sel: 0, anon: 0, _dvdr: 1 };
+    const rec = { name, desc: String((r ? r.catalog + ' ' + r.name : g.name) || ''), xd: g.xdata ? [[RAPP, shiftGroupXd(remap(xdList(g.xdata), b.hm), dx || 0, dy || 0)]] : null, sel: 0, anon: 0, _dvdr: 1 };
     for(const h of g.ents || []){ for(const p of b.byLh.get(String(h).toUpperCase()) || []) p.agrp = (p.agrp || []).filter(x => x !== name).concat([name]); }
     recs.push(rec); }
   return recs; }
 /** chèn rời gói v3 tại p (điểm gốc gói → p); r: bản ghi cấu kiện (r.loose = { group, at }). Trả số đối tượng; tx: dataTx đã mở. */
 function placeLoose(r, d, at, tx, extraDel){
   const b0 = d.base && num(d.base.x) ? d.base : { x: 0, y: 0 }, dx = at.x - b0.x, dy = at.y - b0.y;
-  ensureLayers(d); const b = buildV3(d, dx, dy); const recs = groupsOf(d, b, r);
+  ensureLayers(d); const b = buildV3(d, dx, dy); const recs = groupsOf(d, b, r, dx, dy);
   r.loose = { group: recs.length ? recs[0].name : null, at: [dx, dy], v: 3, n: b.ents.length };
   for(const g of recs) gList().push(g);
   tx.onUndo(() => { for(const g of recs){ const i = gList().indexOf(g); if(i >= 0) gList().splice(i, 1); } }); tx.onRedo(() => { for(const g of recs) if(!gList().includes(g)) gList().push(g); });
@@ -1437,8 +1442,9 @@ async function cmdPanelEditBar(C){
    của bản vẽ AutoCAD (FLOORS, GRID…) giữ nguyên; cấu kiện có trong NOD của tệp mà chưa nạp vẫn được gửi lại (không mất). */
 const NODT = { nodes: null, keys: [], gn: [], seq: 0, t: 0, err: null, file: null, fileSeq: -1 };
 const GPH = i => '{{DVDRG:' + i + '}}';
-function nodSoon(ms){ clearTimeout(NODT.t); NODT.t = setTimeout(() => { nodRefresh().catch(() => {}); }, ms == null ? 300 : ms); }
+function nodSoon(ms){ NODT.dirty = true; clearTimeout(NODT.t); NODT.t = setTimeout(() => { nodRefresh().catch(() => {}); }, ms == null ? 300 : ms); }
 async function nodRefresh(){
+  if(A.busy && A.busy()){ nodSoon(600); return; }   // không gọi lõi giữa lệnh đang chạy (lệnh của người dùng dùng lõi trước)
   const fileNod = (DVDCAD.namedObjects ? DVDCAD.namedObjects() : []).filter(n => /^DVDRebar$/i.test(n.name));
   if(!DB.members.length && !NODT.keys.length) return;   // chưa có cấu kiện của add-in: NOD của tệp giữ nguyên (móc vẫn đổi LinkGroup theo handle mới)
   if(!CORE.ready){ try{ await core(); }catch(_){ return; } }
@@ -1455,7 +1461,7 @@ async function nodRefresh(){
   let res; try{ res = await call('storeNodes', { members }, 60000); }catch(err){ if(seq === NODT.seq) NODT.err = err.message || String(err); return; }
   if(seq !== NODT.seq) return;
   NODT.nodes = (res.nodes || []).map(n => ({ name: String(n.name), text: (n.items || []).filter(it => it[0] === 1).map(it => String(it[1])).join('') }));
-  NODT.gn = gn; NODT.err = null; NODT.skipped = res.skipped || [];
+  NODT.gn = gn; NODT.err = null; NODT.skipped = res.skipped || []; NODT.dirty = false;
 }
 function onBeforeSaveNod(ev){
   try{
@@ -1464,8 +1470,11 @@ function onBeforeSaveNod(ev){
     // handle cũ (tệp vừa mở / lần lưu trước) → mới, theo tên nhóm
     const oldByName = new Map((DVDCAD.groups ? DVDCAD.groups() : []).filter(g => g.handle).map(g => [String(g.name).toUpperCase(), String(g.handle).toUpperCase()]));
     const o2n = new Map(); for(const g of ev.groups || []){ const o = oldByName.get(String(g.name).toUpperCase()); if(o) o2n.set(o, String(g.handle)); }
+    // thép rời: điểm gốc (LinkX / LinkY cạnh LinkGroup của nhóm) = điểm đặt hiện tại — đúng cả khi mẫu NOD chưa kịp dựng lại sau lần chèn / dời gần nhất
+    const atByH = new Map(); for(const r of DB.members){ if(!r.loose || !r.loose.group || !Array.isArray(r.loose.at)) continue; const h = ev.groupHandle(r.loose.group); if(h) atByH.set(String(h).toUpperCase(), r.loose.at); }
     const fix = s => String(s).replace(/\{\{DVDRG:(\d+)\}\}/g, (m, i) => { const n = NODT.gn[+i]; return (n && ev.groupHandle(n)) || ''; })
-      .replace(/(<LinkGroup>)([0-9A-Fa-f]{1,16})(<\/LinkGroup>)/g, (m, a, h, b) => a + (o2n.get(h.toUpperCase()) || h) + b);
+      .replace(/(<LinkGroup>)([0-9A-Fa-f]{1,16})(<\/LinkGroup>)/g, (m, a, h, b) => a + (o2n.get(h.toUpperCase()) || h) + b)
+      .replace(/(<LinkGroup>)([0-9A-Fa-f]{1,16})(<\/LinkGroup>\s*<LinkX>)[^<]*(<\/LinkX>\s*<LinkY>)[^<]*(<\/LinkY>)/g, (m, a, h, b, c, d) => { const at = atByH.get(h.toUpperCase()); return at ? a + h + b + at[0] + c + at[1] + d : m; });
     const chunk = s => { const it = []; for(let i = 0; i < s.length; i += 1000) it.push([1, s.slice(i, i + 1000)]); if(!it.length) it.push([1, '']); return it; };   // 1000 ký tự / khúc như DwgStore
     const fresh = (NODT.nodes || []).map(n => ({ name: n.name, type: 'XRECORD', items: chunk(fix(n.text)) }));
     const mine = new Set(fresh.map(n => n.name.toUpperCase()).concat(NODT.nodes ? NODT.keys.map(k => String(k).toUpperCase()) : []));
