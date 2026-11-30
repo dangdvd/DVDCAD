@@ -330,7 +330,8 @@
       let off = false; try{ off = localStorage.getItem(HOFF + name) === '1'; }catch(_){} if(off) continue;
       let code = null; try{ const r = await fetch(String(f), { cache: 'no-cache' }); if(r.ok) code = await r.text(); }catch(_){}
       const l = list(), it = l.find(x => x.name === name);
-      if(it){ if(it.host && code != null && it.code !== code){ it.code = code; it.size = code.length; save(l); } continue; }
+      // v6r2: add-in của trang chủ luôn theo bản mới nhất, kể cả mục cùng tên đã có từ trước (nạp tay / add-in mẫu, không cờ host) — bản cũ lưu trong trình duyệt không chạy đè
+      if(it){ if(code != null && (it.code !== code || !it.host)){ it.code = code; it.size = code.length; it.host = 1; it.startup = true; save(l); } continue; }
       if(code == null){ log('Không tải được add-in của trang chủ: ' + f); continue; }
       l.push({ name, type: typeOf(name), code, startup: true, added: Date.now(), size: code.length, host: 1 }); save(l); } }
   A.hostAddinOff = (name, off) => { try{ if(off) localStorage.setItem(HOFF + name, '1'); else localStorage.removeItem(HOFF + name); }catch(_){} };

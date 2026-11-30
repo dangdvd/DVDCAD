@@ -458,7 +458,17 @@ if (CADDIR) {
         const v = csp().slice(n0);
         return { ok: r.same && r.n > 5 && r.members.some(x => /:rời$/.test(x) || /:khối$/.test(x)) && off && gone && !!back && !v.length, detail: JSON.stringify(r) + ` · gỡ: ${off}/${gone}, bật lại: ${!!back} · CSP vi phạm: ${v.length ? v.join(" | ") : 0}` };
     });
-    after.push(() => { csrv.closeAllConnections(); csrv.close(); });
+    // v6r2: trình duyệt còn lưu bản dvdrebar.js cũ (nạp tay / add-in mẫu, không cờ host) → mở /cad/ lấy bản của trang chủ, lệnh DVD Rebar không còn trong Add-in Commands
+    await step("/cad/", "dvdrebar.js cũ đã lưu trong APPLOAD (không cờ host) → mở lại /cad/ chạy bản mới của trang chủ; Add-in Commands không có lệnh DVD Rebar", async () => {
+        await ev(`(() => { const l = DVDAddins.list().filter(x => x.name !== 'dvdrebar.js'); l.push({ name: 'dvdrebar.js', type: 'js', code: "DVDCAD.addCommand('DVDVEDAM', 'ban cu', C => {}); DVDCAD.addCommand('DVDCUTHU', 'ban cu', C => {});", startup: true, added: 1, size: 10 }); DVDAddins.save(l); return 1; })()`);
+        await B.go(CBASE + "/cad/"); await waitFor("!!(window.DVDAcad && window.DVDCmd) && document.readyState === 'complete'", 90000);
+        const back = await waitFor("DVDCmd.commands.some(c => c.k.includes('DVDVEDAM')) && !!window.__dvdrebarBridge ? 1 : 0", 30000); await sleep(1500);
+        const r = await ev(`(() => { const it = DVDAddins.list().find(x => x.name === 'dvdrebar.js'); const R = DVDAcad.ribbon && DVDAcad.ribbon.RIB, cmds = [];
+          const walk = a => { for (const x of a || []) { if (x && x.cmd) cmds.push(x.cmd); if (x && x.items) walk(x.items); } };
+          for (const t of Object.values(R || {})) for (const p of (t && t.panels) || []) if (p.id === 'acmds') walk(p.items);
+          return { host: !!(it && it.host), fresh: !!(it && it.code.length > 1000), old: DVDCmd.commands.some(c => c.k.includes('DVDCUTHU')), acmds: cmds.filter(c => /^DVD(VE|SUA|THONG|QUAN|CHEN|CHEP|CHEDO|NAP|REBAR)/.test(c)), tab: !!(R && R.dvdrebar) }; })()`);
+        return { ok: !!back && r.host && r.fresh && !r.old && !r.acmds.length && r.tab, detail: JSON.stringify(r) };
+    });    after.push(() => { csrv.closeAllConnections(); csrv.close(); });
 }
 
 // ------------------------------------------------------------------ kết quả
