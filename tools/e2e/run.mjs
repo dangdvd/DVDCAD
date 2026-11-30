@@ -13,6 +13,7 @@
 //   --x3                               bài vòng X3 (thép rời, sửa từng thanh) với lõi thật — lõi giả luôn chạy các bài này
 //   --cad-dir <bản dựng tools/build-cad.ps1>   bài /cad/: DVDCAD trong thư mục con của trang lõi (cùng nguồn, tiêu đề tools/cad-headers.txt)
 //   --s176 <thư mục DvdWebTest s176>   Đợt 176 S: bài sàn với mẫu tường + cột + lỗ (bài sàn DVDTHEPSAN / DVDSANPHANG chạy khi có lõi thật)
+//   --g176 [thư mục ảnh]               Đợt 176 G (cùng --w2): mục DVD Rebar trong bảng Thuộc tính của DVDCAD (tools/e2e/g176.mjs); bài bộ máy "Mục Thuộc tính" luôn chạy
 // Tệp DXF / DWG do bài kiểm ghi ra nằm trong <out>/files — dùng để mở bằng AutoCAD (AUDIT) nếu có.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
@@ -421,6 +422,50 @@ await step("Chữ", "mã %%c / %%d / %%p / %%% hiện Ø ° ± % (TEXT, thuộc 
         await openCad();
         return { ok, detail: JSON.stringify(r) };
     });
+
+    // ---------- 11b. Mục của add-in trong bảng Thuộc tính (v6t, G176): DVDCAD.propSection — hiện theo match, trên mục Chung, cao theo nội dung, thu gọn nhớ, iframe không nạp lại
+    const SECH = `<body style="margin:0;font:12px sans-serif"><div id="c" style="height:230px;background:#456">mục thử</div><script>window.__id = Math.random(); window.__loads = (window.__loads || 0) + 1; const rep = () => parent.postMessage({ type: 'dvdcad.propHeight', height: document.getElementById('c').offsetHeight }, '*'); rep(); new ResizeObserver(rep).observe(document.documentElement);</script></body>`;
+    const SECREG = `(() => { window.__ps = { ev: [] }; DVDCAD.on('propSectionChanged', e => __ps.ev.push(e.id + ':' + e.reason));
+      DVDCAD.propSection('T', { title: 'Thử G176', html: ${JSON.stringify(SECH)}, height: 90, match: info => info.entities.some(e => DVDCAD.xdata.get(e, 'E2EAPP')) }); return 1; })()`;
+    const SECGEO = `(() => { ${RECT} const p = document.getElementById('dvdProps'), s = p.querySelector('[data-sec=T]'), g = [...p.querySelectorAll('.bd .grp')].find(x => /Chung/i.test(x.textContent)), sum = p.querySelector('.sum .grp');
+      const fr = s && s.querySelector('iframe'); let id = null; try { id = fr.contentWindow.__id; } catch (_) { }
+      return { shown: p.classList.contains('show'), vis: !!s && getComputedStyle(s).display !== 'none', sec: s && getComputedStyle(s).display !== 'none' ? R(s) : null, chung: g ? R(g) : null, sum: sum ? sum.textContent : null, sumR: sum ? R(sum) : null, fh: fr ? Math.round(fr.getBoundingClientRect().height) : 0, id,
+        info: DVDCAD.propSections(), shut: !!s && s.classList.contains('shut') }; })()`;
+    await step("Mục Thuộc tính", "propSection: chọn đường có XDATA của add-in → mục hiện TRÊN mục Chung (dưới dòng loại đối tượng), cao theo nội dung (postMessage); chọn đường thường → ẩn; chưa chọn → ẩn (whenEmpty: false) / hiện (true); iframe không nạp lại", async () => {
+        const r = await ev(`(async () => { await __e.fresh(); localStorage.removeItem('dvd:psec:T'); localStorage.removeItem('dvd:props-fold'); DVDCAD.propertiesPalette(true);
+          DVDCAD.add([{ type: 'LINE', x1: 0, y1: 0, x2: 100, y2: 0 }, { type: 'LINE', x1: 0, y1: 50, x2: 100, y2: 50 }]); const L = modelEntities.slice(-2); DVDCAD.xdata.set(L[0], 'E2EAPP', [[1000, 'x']]);
+          const a = modelEntities.find(e => DVDCAD.xdata.get(e, 'E2EAPP')), b = modelEntities.find(e => e.type === 'LINE' && !DVDCAD.xdata.get(e, 'E2EAPP'));
+          ${SECREG}; await __e.w(400);
+          DVDCAD.setSelection([a]); await __e.w(900); const g1 = ${SECGEO};
+          DVDCAD.setSelection([b]); await __e.w(900); const g2 = ${SECGEO};
+          DVDCAD.setSelection([]); await __e.w(900); const g3 = ${SECGEO};
+          DVDCAD.propSection('T', { whenEmpty: true }); await __e.w(700); const g4 = ${SECGEO};
+          DVDCAD.setSelection([a, b]); await __e.w(900); const g5 = ${SECGEO};
+          return { g1, g2, g3, g4, g5, ev: __ps.ev.slice() }; })()`, 30000);
+        const { g1, g2, g3, g4, g5 } = r;
+        const ok = g1.shown && g1.vis && !!g1.sec && !!g1.chung && g1.sec.b <= g1.chung.t + 1 && g1.sumR && g1.sumR.b <= g1.sec.t + 1 && g1.fh === 230 && /Đường thẳng/.test(g1.sum)
+            && !g2.vis && !g3.vis && g4.vis && g5.vis && /Đang chọn 2/.test(g5.sum) && g1.id != null && [g2, g3, g4, g5].every(g => g.id === g1.id)
+            && ["T:create", "T:show", "T:hide"].every(x => r.ev.includes(x));
+        return { ok, detail: `chọn XDATA: hiện ${g1.vis}, mục y ${g1.sec && g1.sec.t}–${g1.sec && g1.sec.b} / Chung y ${g1.chung && g1.chung.t} / dòng loại "${g1.sum}" · cao ${g1.fh} · đường thường ${g2.vis} · không chọn ${g3.vis} → whenEmpty ${g4.vis} · chọn 2 ${g5.vis} (${g5.sum}) · cùng iframe ${[g2, g3, g4, g5].every(g => g.id === g1.id)} · ${r.ev}` };
+    });
+    await step("Mục Thuộc tính", "thu gọn mục add-in + mục Chung bằng bấm tiêu đề → tải lại trang, đăng ký lại → nhớ trạng thái; giao diện sáng / tối áp cho bảng Thuộc tính", async () => {
+        const a = await ev(`(async () => { const p = document.getElementById('dvdProps'); p.querySelector('[data-sec=T] .dvd-psec-h').click(); [...p.querySelectorAll('.bd .grp')].find(x => /Chung/i.test(x.textContent)).click(); await __e.w(300);
+          const rows = g => { const out = []; let el = g.nextElementSibling; while (el && !el.classList.contains('grp')) { out.push(getComputedStyle(el).display); el = el.nextElementSibling; } return out; };
+          const g = [...p.querySelectorAll('.bd .grp')].find(x => /Chung/i.test(x.textContent));
+          return { shut: p.querySelector('[data-sec=T]').classList.contains('shut'), body: getComputedStyle(p.querySelector('[data-sec=T] .dvd-psec-b')).display, chung: rows(g), ls: localStorage.getItem('dvd:psec:T'), fold: localStorage.getItem('dvd:props-fold') }; })()`);
+        await openCad();
+        const b = await ev(`(async () => { DVDCAD.propertiesPalette(true); DVDCAD.add([{ type: 'LINE', x1: 0, y1: 0, x2: 100, y2: 0 }]); DVDCAD.xdata.set(modelEntities[modelEntities.length - 1], 'E2EAPP', [[1000, 'x']]);
+          ${SECREG}; DVDCAD.setSelection([modelEntities[modelEntities.length - 1]]); await __e.w(1000); const g = ${SECGEO}; const p = document.getElementById('dvdProps');
+          const gc = [...p.querySelectorAll('.bd .grp')].find(x => /Chung/i.test(x.textContent)); const hidden = gc && gc.classList.contains('shut') && getComputedStyle(gc.nextElementSibling).display === 'none';
+          const bg = () => getComputedStyle(p).backgroundColor; const th0 = p.dataset.theme, bg0 = bg(); document.getElementById('themeBtn').click(); await __e.w(400); const th1 = p.dataset.theme, bg1 = bg();
+          document.getElementById('themeBtn').click(); await __e.w(400);
+          // bỏ thu gọn (bài sau thấy đủ)
+          p.querySelector('[data-sec=T] .dvd-psec-h').click(); gc.click(); await __e.w(200); const open = !p.querySelector('[data-sec=T]').classList.contains('shut');
+          DVDCAD.removePropSection('T'); return { g, hidden, th0, bg0, th1, bg1, th2: p.dataset.theme, open, gone: !p.querySelector('[data-sec=T]') && DVDCAD.propSectionFrame('T') === null }; })()`, 30000);
+        const ok = a.shut && a.body === "none" && a.chung.length > 2 && a.chung.every(d => d === "none") && /"collapsed":true/.test(a.ls || "") && /Chung/.test(a.fold || "")
+            && b.g.vis && b.g.shut && b.hidden && b.th0 === "dark" && b.th1 === "light" && b.bg0 !== b.bg1 && b.th2 === "dark" && b.open && b.gone;
+        return { ok, detail: JSON.stringify({ a, b: Object.assign({}, b, { g: { vis: b.g.vis, shut: b.g.shut } }) }) };
+    });
 }
 
 // ------------------------------------------------------------------ add-in DVD Rebar (X0) — cần lõi + máy chủ bản quyền thử
@@ -682,7 +727,7 @@ if (CADDIR) {
     // DVD_HOST.config.dvdrebar.docks (build-cad.ps1 -AddinConfig '{"dvdrebar":{"url":"/?nhung=dvdcad","docks":true}}' -HomeUrl /du-an), gói web có trang /bang
     if (process.argv.includes("--w2")) {
         const W2H = `(() => { if (window.__w2) return 1; window.__w2 = {
-          doc(id) { const w = DVDCAD.dockFrame(id); try { return w && w.document; } catch (_) { return null; } },
+          doc(id) { const w = id === 'dvdrebar-thuoctinh' && DVDCAD.propSectionFrame && DVDCAD.propSectionFrame('dvdrebar') || DVDCAD.dockFrame(id); try { return w && w.document; } catch (_) { return null; } },   // G176: Thuộc tính = mục "dvdrebar" của bảng Properties
           tt() { return this.doc('dvdrebar-thuoctinh'); }, da() { return this.doc('dvdrebar-duan'); }, tk() { return this.doc('dvdrebar-thongke'); },
           txt(id) { const d = this.doc(id); return d && d.body ? d.body.innerText : ''; },
           setVal(el, v) { const W = el.ownerDocument.defaultView; const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new W.Event('input', { bubbles: true })); el.dispatchEvent(new W.Event('change', { bubbles: true })); },
@@ -690,7 +735,7 @@ if (CADDIR) {
           mem() { return __dvdrebarBridge.db.members.map(m => m.name); }
         }; return 1; })()`;
         const w2 = async () => { await ev(HELP); await ev(W2H); };
-        await step("W2", "trang chủ / → DVDCAD (/cad/) với 3 bảng neo DVD Rebar; lõi = bảng Thuộc tính (?nhung=bang); /du-an = giao diện cũ", async () => {
+        await step("W2", "trang chủ / → DVDCAD (/cad/) với bảng neo Dự án + Thống kê và mục DVD Rebar trong bảng Thuộc tính (G176, kiêm lõi ?nhung=bang&muc=1); /du-an = giao diện cũ", async () => {
             const lg = !FAKE && LIC ? await login(CBASE) : null;
             await B.go(CBASE + "/du-an");
             const old = await waitFor("location.pathname === '/du-an' && !!document.querySelector('nav.navstrip') && /Dự án/.test(document.querySelector('nav.navstrip').innerText) ? 1 : 0", 90000);
@@ -701,9 +746,10 @@ if (CADDIR) {
             // lần đầu mở /cad/ service worker của DVDCAD cài xong có thể tải lại trang: đọc lại tới khi trang ổn định (hàm trợ giúp cài lại sau mỗi lần nạp)
             const r = await waitFor(`(() => { const B = window.__dvdrebarBridge; if (!window.DVDCAD || !B || !B.core.ready || !(B.dk.peers['dvdrebar-duan'] || {}).ready) return null; ${W2H};
               const tt = __w2.txt('dvdrebar-thuoctinh'), da = __w2.txt('dvdrebar-duan'); if (!/Thuộc tính/i.test(tt) || !/Bản vẽ/i.test(da)) return null;
-              return { docks: DVDCAD.docks().map(d => d.id + ':' + d.side + ':' + (d.open ? 'mở' : 'đóng')), core: B.core.url, tt: tt.slice(0, 160), da: da.slice(0, 160), home: DVD_HOST.home, sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent) }; })()`, 120000) || {};
+              return { docks: DVDCAD.docks().map(d => d.id + ':' + d.side + ':' + (d.open ? 'mở' : 'đóng')), secs: DVDCAD.propSections().map(s => s.id), pal: DVDCAD.propertiesPalette(), core: B.core.url, tt: tt.slice(0, 160), da: da.slice(0, 160), daOk: /Bản vẽ/i.test(da), home: DVD_HOST.home, sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent) }; })()`, 120000) || {};
             await w2();
-            const ok = !!old && !!ready && !!r.docks && ["dvdrebar-duan:left:mở", "dvdrebar-thuoctinh:right:mở", "dvdrebar-thongke:bottom:đóng"].every(x => r.docks.includes(x)) && /nhung=bang/.test(r.core) && /Thuộc tính/i.test(r.tt) && /Bản vẽ/i.test(r.da) && r.home === "/du-an" && r.sb.length === 3;
+            const ok = !!old && !!ready && !!r.docks && ["dvdrebar-duan:left:mở", "dvdrebar-thongke:bottom:đóng"].every(x => r.docks.includes(x)) && !r.docks.some(x => /thuoctinh/.test(x)) && (r.secs || []).includes("dvdrebar") && r.pal === true
+              && /nhung=bang/.test(r.core) && /muc=1/.test(r.core) && /Thuộc tính/i.test(r.tt) && r.daOk && r.home === "/du-an" && r.sb.length === 2;
             return { ok, detail: (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
         });
         await step("W2", "bảng Dự án › ＋ Vẽ mới › Dầm → hộp thông số → điểm chèn → D1 trên bản vẽ + trong bảng Dự án", async () => {
@@ -827,6 +873,8 @@ if (CADDIR) {
         });
         // ---- Đợt 176 T (W3): hai chiều AutoCAD ↔ DVDCAD, vẽ lại giữ sửa tay — --t176 <thư mục T176_acad.dwg của bài tự kiểm AutoCAD "Đợt 176 T"> (tools/e2e/t176.mjs)
         if (arg("--t176")) { const { t176Tests } = await import("./t176.mjs"); await t176Tests({ step, ev, waitFor, sleep, getBig, HELP, W2H, CBASE, login, LIC, FAKE, DIR: resolve(arg("--t176")), DWG, B }); }
+        // ---- Đợt 176 G: Thuộc tính DVD Rebar = mục trong bảng Thuộc tính của DVDCAD (DVDCAD.propSection) — --g176 [thư mục ảnh g176_*.png] (tools/e2e/g176.mjs)
+        if (process.argv.includes("--g176")) { const gd = arg("--g176"); const { g176Tests } = await import("./g176.mjs"); await g176Tests({ step, ev, waitFor, sleep, HELP, W2H, CBASE, B, SHOTS: gd && !gd.startsWith("--") ? resolve(gd) : SHOTS }); }
     }
     after.push(() => { csrv.closeAllConnections(); csrv.close(); });
 }

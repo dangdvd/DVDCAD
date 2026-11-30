@@ -271,7 +271,7 @@ Trang `https://rebar.dvdpm.net/` mở DVDCAD (`/cad/`) với ba **bảng neo** (
 | Bảng | Trang | Việc |
 |---|---|---|
 | trái — **Dự án DVD Rebar** | `bang-neo/du-an.html` (tĩnh, không chạy lõi) | cấu kiện của bản vẽ theo loại (khối / thép rời / hình AutoCAD gốc / chỉ dữ liệu): nhấp = chọn + phóng tới trên bản vẽ; **Chèn · Tên · Chép · Xoá** (như `DVDQUANLY`, một lần `U`); **＋ Vẽ mới…** theo loại của lõi (như `DVDVE`); **Dự án web** = dự án đang lưu trong trình duyệt của trang `/du-an`: **Chèn** cấu kiện của dự án vào bản vẽ, **Ghi bản vẽ → dự án** (thêm, cùng loại + tên thì thay) |
-| phải — **Thuộc tính DVD Rebar** | `bang?nhung=bang` (bản web, cũng là **lõi** — thay iframe ẩn `?nhung=api`, chỉ một bản .NET) | đối tượng đang chọn (`selectionChanged`): **một cấu kiện** → bảng thông số như trang Dự án, **Lưu · vẽ lại** (`DVDBANGLUU` — như `DVDSUA`: vẽ lại tại chỗ, đổi tên được, hình AutoCAD gốc vẽ lại thành khối; một lần `U`) / **Bỏ sửa**; **một thanh** (thanh + tag / đường rải của nó) → thông tin `describeBar` + Φ / số lượng / khoảng cách, **Sửa thanh** (`DVDBANGSUATHANH` — như `DVDSUATHANH`, `editBar`); đăng nhập ngay trong bảng (cùng thẻ trình duyệt → lõi dùng tài khoản ngay, không nạp lại) |
+| phải — **Thuộc tính DVD Rebar** (Đợt 176 G: nay là mục "DVD Rebar" trong bảng Thuộc tính của DVDCAD — xem mục Đợt 176 G) | `bang?nhung=bang` (bản web, cũng là **lõi** — thay iframe ẩn `?nhung=api`, chỉ một bản .NET) | đối tượng đang chọn (`selectionChanged`): **một cấu kiện** → bảng thông số như trang Dự án, **Lưu · vẽ lại** (`DVDBANGLUU` — như `DVDSUA`: vẽ lại tại chỗ, đổi tên được, hình AutoCAD gốc vẽ lại thành khối; một lần `U`) / **Bỏ sửa**; **một thanh** (thanh + tag / đường rải của nó) → thông tin `describeBar` + Φ / số lượng / khoảng cách, **Sửa thanh** (`DVDBANGSUATHANH` — như `DVDSUATHANH`, `editBar`); đăng nhập ngay trong bảng (cùng thẻ trình duyệt → lõi dùng tài khoản ngay, không nạp lại) |
 | dưới — **Thống kê thép** (đóng sẵn) | `bang-neo/thong-ke.html` (tĩnh) | bảng thống kê của bản vẽ như `DVDTHONGKE` (theo thanh trên bản vẽ khi có thép rời), **tự cập nhật** sau mỗi thay đổi dữ liệu / lệnh khi bảng đang mở; **Chèn bảng…** / **Xuất CSV** chạy `DVDTHONGKE` không qua hộp thoại |
 
 - Bật: `DVD_HOST.config.dvdrebar.docks = true` (trang chủ — `build-cad.ps1 -AddinConfig '{"dvdrebar":{"url":"/?nhung=dvdcad","docks":true}}' -HomeUrl /du-an -HomeLabel 'Dự án DVD Rebar'`); người dùng bật / tắt bằng `DVDBANGNEO` hoặc `DVDCAIDAT` (nhớ trong trình duyệt). Tắt: bảng gỡ, lõi trở lại iframe ẩn như trước. DVDCAD chưa có `DVDCAD.dock`: như trước.
@@ -337,3 +337,21 @@ Kiểm: `node tools/e2e/run.mjs … --w176c` (`tools/e2e/w176c.mjs`, lõi thật
 - e2e (`--s176 <thư mục DvdWebTest s176>`, lõi thật, 1/12/2026): 3/3 đạt — DVDTHEPSAN mặc định, DVDSANPHANG, mẫu tường + cột + lỗ → lưu DXF / DWG 2018 → mở lại (XDATA ô / mô hình / DVDSAN đủ); AutoCAD 2022 đọc đúng tệp DVDCAD lưu;
   tệp `files/S176_cot_lo.dxf` / `.dwg` cho phần DxfIn của bài AutoCAD "Đợt 176 S".
 - Chưa có: nạp ô sàn của bản vẽ DVD Rebar AutoCAD vào sàn web (DVDNAPBANVE báo số ô `SLAB`), ô dốc, nối thép sàn tự động, mặt bằng bố trí theo tầng.
+
+## Đợt 176 G — Thuộc tính DVD Rebar là mục trong bảng Thuộc tính của DVDCAD (01/12)
+
+Người dùng chọn **một bảng** (như AutoCAD): bảng neo phải "Thuộc tính DVD Rebar" của W2 bỏ; thông số DVD Rebar là **mục "DVD Rebar"** trong bảng Thuộc tính (Properties, Ctrl+1) của DVDCAD, dùng API chung `DVDCAD.propSection` (ADDIN-API.md › "Mục trong bảng Thuộc tính").
+
+| Tập chọn | Bảng Thuộc tính |
+|---|---|
+| một thanh (thanh + tag / đường rải của nó) | dòng loại → **DVD REBAR**: thông tin thanh (`describeBar`) + Φ / số lượng / khoảng cách, **Sửa thanh** (`DVDBANGSUATHANH`, một U) → Chung (lớp, màu…) → Hình học |
+| cấu kiện (khối DVDR_…, thép rời của cấu kiện, hình AutoCAD gốc đã nạp) | **DVD REBAR**: bảng thông số (ParamSheet), **Lưu · vẽ lại** (`DVDBANGLUU`, một U) / Bỏ sửa / Phóng tới |
+| đối tượng thường (không mang XDATA DVDRebar, không thuộc cấu kiện) | không có mục DVD Rebar |
+| không chọn gì | mục ở chế độ "không chọn" (`whenEmpty`): hướng dẫn + tài khoản / **Đăng nhập** |
+
+- `match` của mục: có đối tượng nào `barOf(e)` (REBAR / TAG / DIST / BARLBL trỏ thanh) hoặc `recOfEnt(e)` (thành phần cấu kiện) trong tập chọn.
+- Trang trong mục: `bang?nhung=bang&muc=1` của bản web (tự cao theo nội dung — `dvdcad.propHeight`); gói `dvdrebar.bang` như W2 (add-in gửi tới `DVDCAD.propSectionFrame('dvdrebar')`).
+- **Lõi chạy ngầm = trang trong mục** (như bảng neo Thuộc tính của W2), không thêm iframe ẩn `?nhung=api`: một bản .NET thay vì hai (iframe ẩn + trang mục = gấp đôi bộ nhớ và thời gian nạp lõi), đăng nhập trong mục có hiệu lực ngay cho lõi; DVDCAD bảo đảm khung mục sống suốt phiên (không dựng lại / dời chỗ khi mục ẩn, thu gọn hay bảng Thuộc tính đóng). DVDCAD cũ chưa có `propSection`: bảng neo phải như W2.
+- Bảng Thuộc tính **mở mặc định** ở trang chủ DVD Rebar: lần đầu sau bản này (`localStorage` `dvdrebar:g176props` chưa có) add-in mở bảng một lần (người dùng trước đó đã đóng bảng Thuộc tính DVD Rebar cũ); sau đó theo lựa chọn của người dùng (Ctrl+1 / nút trên thanh trạng thái).
+- Bảng neo trái "Dự án DVD Rebar" và dưới "Thống kê thép" giữ nguyên; thanh trạng thái còn hai nút; `DVDBANGNEO` / DVDCAIDAT bật / tắt cả hai bảng + mục; bố cục cũ của bảng phải (`dvd:dock:dvdrebar-thuoctinh`) được xoá.
+- Mục thu gọn / mở bằng bấm tiêu đề "DVD REBAR" (nhớ: `dvd:psec:dvdrebar`); các mục chung của bảng (Chung / Hình học…) cũng thu gọn / mở được. Giao diện sáng / tối: bảng Thuộc tính theo DVDCAD, trang trong mục nhận `theme` như các bảng neo.

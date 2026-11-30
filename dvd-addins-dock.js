@@ -7,7 +7,8 @@
    · Vùng vẽ co lại đúng (canvas đổi cỡ, giữ tâm khung nhìn), không che dòng lệnh / thanh trạng thái; màn hình hẹp (≤ 900 px): ngăn trượt.
    · Sự kiện 'selectionChanged' (gom theo lệnh / theo lần nhấp), 'dockChanged', 'themeChanged'; DVDCAD.selectionInfo(), DVDCAD.setSelection(ds).
    · Giao diện tối / sáng (theo nền bản vẽ, nút ◐) áp cho khung bảng (thanh tiêu đề, viền); nội dung iframe tự lo.
-   Xem ADDIN-API.md mục "Bảng neo (v6s)". */
+   · v6t (G176): DVDCAD.propSection(id, { title, url, match, whenEmpty, … }) — mục của add-in trong bảng Thuộc tính (trên Chung / Hình học), cao theo nội dung ('dvdcad.propHeight').
+   Xem ADDIN-API.md mục "Bảng neo (v6s)" và "Mục trong bảng Thuộc tính (v6t)". */
 (function(){
   'use strict';
   const A = window.DVDAcad, API = window.DVDCAD; if(!A || !API || A._dock) return; A._dock = true;
@@ -26,7 +27,7 @@
   /* ---------------- giao diện tối / sáng ---------------- */
   const theme = () => { try{ return plotMode ? 'light' : 'dark'; }catch(_){ return 'dark'; } };
   let curTheme = theme();
-  function syncTheme(){ const t = theme(); if(row) row.dataset.theme = t; if(sbg) sbg.dataset.theme = t; if(t === curTheme) return; curTheme = t; emit('themeChanged', { theme: t }); }
+  function syncTheme(){ const t = theme(); if(row) row.dataset.theme = t; if(sbg) sbg.dataset.theme = t; { const p = document.getElementById('dvdProps'); if(p) p.dataset.theme = t; } if(t === curTheme) return; curTheme = t; emit('themeChanged', { theme: t }); }
   API.theme = theme;
   if(typeof window.syncDisplayToggles === 'function'){ const f0 = window.syncDisplayToggles; window.syncDisplayToggles = function(){ try{ return f0.apply(this, arguments); } finally { try{ syncTheme(); }catch(_){} } }; }
   for(const id of ['themeBtn', 'togPlot']){ const b = document.getElementById(id); if(b) b.addEventListener('click', () => setTimeout(syncTheme, 0)); }
@@ -305,8 +306,8 @@
   /* ---------------- sự kiện chọn: gom theo lệnh / theo lần nhấp ---------------- */
   const MAXI = 5000;
   const typeOf = e => e.grp ? (String(e.blk || '').startsWith('*DIM') || String(e.grp).startsWith('D') && !e.bm ? 'DIMENSION' : 'INSERT') : (e.type === 'POLYLINE' ? 'LWPOLYLINE' : e.type);
-  function selInfo(){
-    const ents = [...SEL()], m = new Map();
+  function selInfo(list){
+    const ents = list ? [...list] : [...SEL()], m = new Map();
     for(const e of ents){ if(!e) continue; const k = e.grp ? 'G:' + e.grp : e; let o = m.get(k);
       if(!o){ o = { id: e.grp || API.oidOf(e), type: typeOf(e), block: (e.bm && e.bm.name) || (e.grp ? e.blk || null : null), entities: [] }; m.set(k, o); } o.entities.push(e); }
     const objects = [...m.values()];
@@ -336,4 +337,100 @@
   { const p0 = A.paint; if(typeof p0 === 'function') A.paint = function(){ const r = p0.apply(this, arguments); schedule(); return r; }; }
   // mở bản vẽ: tập chọn cũ không còn; nền có thể đổi (không dùng DVDCAD.on để khỏi bật gom sự kiện thường trực)
   A.onLoad = (prev => function(){ if(prev) prev.apply(this, arguments); try{ lastSet = new Set(); schedule(); setTimeout(syncTheme, 0); }catch(_){} })(A.onLoad);
+
+  /* ---------------- G176: mục của add-in trong bảng Properties (Thuộc tính) của DVDCAD ----------------
+     DVDCAD.propSection(id, { title, url | html, order, match(info) → bool, whenEmpty, height, min, max, collapsed }) → tay cầm.
+     Mỗi mục là một <iframe> nằm TRÊN các mục chung (Chung / Hình học…) của bảng Thuộc tính, chỉ hiện khi tập chọn khớp `match`
+     (chưa chọn gì: hiện nếu `whenEmpty`). Khung mục không bao giờ dựng lại / dời chỗ (iframe sống suốt phiên, kể cả khi mục ẩn,
+     thu gọn hay bảng Thuộc tính đóng). Cao theo nội dung: trang trong mục gửi { type: 'dvdcad.propHeight', height } cho cửa sổ cha. */
+  const PS = new Map(), PSK = id => 'dvd:psec:' + id;
+  const psLoad = id => { try{ return JSON.parse(localStorage.getItem(PSK(id)) || 'null'); }catch(_){ return null; } };
+  const psSave = p => { try{ localStorage.setItem(PSK(p.id), JSON.stringify({ collapsed: !!p.collapsed })); }catch(_){} };
+  let psCss = null, psLast = [];
+  function psStyle(){ if(psCss) return; psCss = document.createElement('style'); psCss.id = 'dvdPropSecCss'; psCss.textContent = [
+    '#dvdPropX:empty{display:none}',
+    '#dvdPropX .dvd-psec.off{display:none}',
+    '#dvdPropX .dvd-psec-h{display:flex;align-items:center;gap:4px;padding:7px 12px 3px;color:var(--ink-faint);font-size:10.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;cursor:pointer;user-select:none}',
+    '#dvdPropX .dvd-psec-h::before{content:"\\25BE";display:inline-block;width:12px;font-size:10px}',
+    '#dvdPropX .dvd-psec.shut .dvd-psec-h::before{content:"\\25B8"}',
+    '#dvdPropX .dvd-psec-h .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#dvdPropX .dvd-psec-b{position:relative;border-bottom:1px solid var(--line)}',
+    '#dvdPropX .dvd-psec.shut .dvd-psec-b{display:none}',
+    '#dvdPropX .dvd-psec-b iframe{display:block;width:100%;border:0;background:transparent}'
+  ].join('\n'); document.head.appendChild(psCss); }
+  const psHost = () => document.getElementById('dvdPropX');
+  const psInfo = p => ({ id: p.id, title: p.title, url: p.url, order: p.order, visible: !!p.visible, collapsed: !!p.collapsed, height: Math.round(p.h), whenEmpty: !!p.whenEmpty });
+  function psEmit(p, reason){ emit('propSectionChanged', Object.assign(psInfo(p), { reason })); }
+  function psHeight(p, h){ h = +h || 0; if(!(h > 0)) return; h = Math.round(Math.max(p.min, Math.min(p.max, h))); if(Math.abs(h - p.h) < 1) return;   /* 0 = trang đo lúc mục đang ẩn → bỏ qua */ p.h = h; p.fr.style.height = h + 'px'; }
+  function psCollapse(p, v){ v = !!v; if(p.collapsed === v) return; p.collapsed = v; p.el.classList.toggle('shut', v); psSave(p); psEmit(p, v ? 'collapse' : 'expand'); }
+  function psShow(p, v){ v = !!v; if(p.visible === v) return; p.visible = v; p.el.classList.toggle('off', !v); psEmit(p, v ? 'show' : 'hide'); }
+  // tập chọn đổi (bảng Thuộc tính đang mở) → mỗi mục hiện / ẩn theo match / whenEmpty
+  function psEval(p, ents){ let v = false;
+    if(!ents.length) v = !!p.whenEmpty;
+    else if(typeof p.match === 'function'){ try{ v = !!p.match(selInfo(ents)); }catch(err){ v = false; try{ A.log('propSection ' + p.id + ': match lỗi — ' + (err && err.message || err)); }catch(_){} } }
+    psShow(p, v); }
+  window.DVDPropSecHook = ents => { psLast = (ents || []).slice(); for(const p of PS.values()) psEval(p, psLast); };
+  function psBuild(p){
+    const host = psHost(); if(!host) throw new Error('DVDCAD.propSection: chưa có bảng Thuộc tính');
+    psStyle();
+    const el = document.createElement('section'); el.className = 'dvd-psec off'; el.dataset.sec = p.id; el.setAttribute('aria-label', p.title);
+    const h = document.createElement('div'); h.className = 'dvd-psec-h'; const t = document.createElement('span'); t.className = 't'; h.appendChild(t);
+    const b = document.createElement('div'); b.className = 'dvd-psec-b';
+    const fr = document.createElement('iframe'); fr.setAttribute('allow', 'clipboard-read; clipboard-write'); fr.style.height = Math.round(p.h) + 'px'; b.appendChild(fr);
+    el.appendChild(h); el.appendChild(b);
+    h.addEventListener('click', () => { const q = PS.get(p.id); if(q) psCollapse(q, !q.collapsed); });
+    p.el = el; p.fr = fr; p.tEl = t; psTitle(p, p.title);
+    if(p.collapsed) el.classList.add('shut');
+    // chèn đúng chỗ theo order một lần (dời iframe = nạp lại trang)
+    const next = [...host.children].find(x => { const q = PS.get(x.dataset.sec); return q && q.order > p.order; });
+    host.insertBefore(el, next || null);
+  }
+  function psTitle(p, s){ p.title = String(s == null || s === '' ? p.id : s); p.tEl.textContent = p.title; p.tEl.title = p.title + ' — bấm để thu gọn / mở'; p.fr.title = p.title; }
+  function psNav(p, o){
+    if(o.html != null){ p.url = null; p.fr.removeAttribute('src'); p.fr.srcdoc = String(o.html); return; }
+    if(o.url == null) return; const href = resolveUrl(o.url); if(href === p.url) return; p.fr.removeAttribute('srcdoc'); p.url = href; p.fr.src = href;
+  }
+  function psHandle(p){
+    return { id: p.id, get el(){ return p.el; }, get frame(){ return p.fr; }, get window(){ return p.fr.contentWindow; }, get visible(){ return !!p.visible; }, get collapsed(){ return !!p.collapsed; },
+      collapse(v){ if(PS.get(p.id) === p) psCollapse(p, v !== false); return this; }, setHeight(h){ if(PS.get(p.id) === p) psHeight(p, h); return this; },
+      setTitle(s){ psTitle(p, s); return this; }, navigate(u){ psNav(p, typeof u === 'object' && u ? u : { url: u }); return this; },
+      refresh(){ if(PS.get(p.id) === p) psEval(p, psLast); return this; }, info(){ return psInfo(p); }, remove(){ return API.removePropSection(p.id); } };
+  }
+  API.propSection = (id, o) => {
+    id = String(id == null ? '' : id).trim();
+    if(!/^[\w.-]{1,64}$/.test(id)) throw new Error('DVDCAD.propSection: id chỉ gồm chữ, số, _ . - (≤ 64 ký tự)');
+    let p = PS.get(id);
+    if(o == null){ if(p) return p.hd; throw new Error('DVDCAD.propSection: chưa có mục ' + id); }
+    if(typeof o !== 'object') throw new Error('DVDCAD.propSection: cần { title, url | html, match, … }');
+    if(o.url != null) resolveUrl(o.url);   // kiểm nguồn trước khi dựng
+    let reason = 'update';
+    if(!p){
+      const sv = psLoad(id) || {};
+      p = { id, title: o.title || id, url: null, order: +o.order || 0, match: o.match, whenEmpty: !!o.whenEmpty, min: Math.max(16, +o.min || 40), max: Math.max(60, +o.max || 4000),
+        h: 0, visible: false, collapsed: sv.collapsed != null ? !!sv.collapsed : !!o.collapsed };
+      p.h = Math.max(p.min, Math.min(p.max, +o.height || 160));
+      PS.set(id, p);
+      try{ psBuild(p); }catch(err){ PS.delete(id); throw err; }
+      p.hd = psHandle(p); reason = 'create';
+    } else {
+      if(o.title != null) psTitle(p, o.title);
+      if('match' in o) p.match = o.match;
+      if('whenEmpty' in o) p.whenEmpty = !!o.whenEmpty;
+      if(o.min) p.min = Math.max(16, +o.min); if(o.max) p.max = Math.max(60, +o.max);
+    }
+    psNav(p, o);
+    psEmit(p, reason);
+    try{ if(window.DVDCmd && DVDCmd.refreshPalette) DVDCmd.refreshPalette(); }catch(_){}   // đánh giá lại match ngay (bảng đang mở)
+    if(!psLast.length) psEval(p, psLast);
+    return p.hd;
+  };
+  API.removePropSection = id => { const p = PS.get(String(id)); if(!p) return false; PS.delete(p.id); p.el.remove(); psEmit(p, 'remove'); return true; };
+  API.propSections = () => [...PS.values()].map(psInfo);
+  API.propSectionFrame = id => { const p = PS.get(String(id)); return p ? p.fr.contentWindow : null; };
+  // mở / đóng bảng Thuộc tính của DVDCAD (true / false); bỏ trống: chỉ hỏi — trả trạng thái đang muốn mở
+  API.propertiesPalette = v => { try{ if(v != null) DVDCmd.togglePalette(!!v); return !!DVDCmd.isPaletteOn(); }catch(_){ return false; } };
+  // cao theo nội dung: chỉ nhận từ đúng khung của mục, nguồn cùng DVDCAD hoặc đã khai báo (dockOrigins)
+  window.addEventListener('message', e => { const d = e.data; if(!d || typeof d !== 'object' || d.type !== 'dvdcad.propHeight') return;
+    for(const p of PS.values()) if(p.fr.contentWindow === e.source){ if(e.origin === location.origin || e.origin === 'null' || allowed().includes(e.origin)) psHeight(p, d.height); return; } });
+  try{ syncTheme(); }catch(_){}
 })();

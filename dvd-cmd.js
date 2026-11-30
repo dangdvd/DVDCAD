@@ -216,6 +216,13 @@
   #dvdProps .act{display:flex;gap:6px;padding:8px 12px;flex-wrap:wrap}
   #dvdProps .act button{flex:1;min-width:90px;font:600 12px inherit;font-family:inherit;padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);cursor:pointer}
   #dvdProps .pe{padding:12px;color:var(--ink-dim);line-height:1.5}
+  #dvdProps .bd .grp{cursor:pointer;user-select:none}
+  #dvdProps .bd .grp::before{content:"\\25BE";display:inline-block;width:12px;font-size:10px}
+  #dvdProps .bd .grp.shut::before{content:"\\25B8"}
+  #dvdProps .bd .pgh{display:none !important}
+  #dvdProps[data-theme=light],html.acad #dvdProps[data-theme=light]{--ink:#1d2530;--ink-dim:#5b6675;--ink-faint:#5b6675;--line:#c3cad4;--bg-canvas:#ffffff;--panel-2:#eef1f5;--accent:#1f6feb;background:#f5f7fa;color:#1d2530;border-left-color:#c3cad4}
+  #dvdProps[data-theme=light] .hd,html.acad #dvdProps[data-theme=light] .hd{background:#e6eaf0;color:#1d2530}
+  #dvdProps[data-theme=light] .r .sw{border-color:rgba(0,0,0,.3)}
   body.dvd-cmd-on .toast{bottom:auto;top:calc(env(safe-area-inset-top) + 128px)}
   #dvdHelpList{max-height:56vh;overflow-y:auto;margin-top:6px}
   #dvdHelpList div{display:flex;gap:10px;padding:6px 2px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink-dim)}
@@ -562,13 +569,20 @@
   }
 
   /* ---------------- bảng Thuộc tính ---------------- */
-  let pal, palBody, palWanted = false, palSig = '';
+  // G176: [tiêu đề] [.sum: loại / số đối tượng chọn] [#dvdPropX: mục của add-in — DVDCAD.propSection, không dựng lại] [.bd: Chung / Hình học… (dựng lại)]
+  let pal, palBody, palSum, palX, palWanted = false, palSig = '';
+  const FOLD_K = 'dvd:props-fold';
+  let FOLD = (() => { try{ return JSON.parse(localStorage.getItem(FOLD_K) || '{}') || {}; }catch(_){ return {}; } })();
+  // mục (nhóm .grp) thu gọn / mở: nhớ theo tên mục; dòng sau tiêu đề tới tiêu đề kế ẩn đi
+  function applyFold(){ if(!palBody) return; let shut = false; for(const el of palBody.children){ if(el.classList.contains('grp')){ const k = el.textContent.trim(); el.dataset.k = k; shut = !!FOLD[k]; el.classList.toggle('shut', shut); el.title = shut ? 'Bấm để mở mục' : 'Bấm để thu gọn mục'; continue; } el.classList.toggle('pgh', shut); } }
   const COLORS = [['#ff0000', 'Đỏ (1)'], ['#ffff00', 'Vàng (2)'], ['#00ff00', 'Xanh lá (3)'], ['#00ffff', 'Lục lam (4)'], ['#0000ff', 'Xanh dương (5)'], ['#ff00ff', 'Tím (6)'], ['#ffffff', 'Trắng (7)'], ['#808080', 'Xám (8)'], ['#c0c0c0', 'Xám nhạt (9)'], ['#ff7f00', 'Cam (30)']];
   function buildPalette(){
     pal = document.createElement('div'); pal.id = 'dvdProps';
-    pal.innerHTML = '<div class="hd"><span>Thuộc tính</span><button type="button" title="Đóng">×</button></div><div class="bd"></div>';
+    pal.innerHTML = '<div class="hd"><span>Thuộc tính</span><button type="button" title="Đóng">×</button></div><div class="sum"></div><div id="dvdPropX"></div><div class="bd"></div>';
     pal.querySelector('.hd button').onclick = () => togglePalette(false);
-    palBody = pal.querySelector('.bd');
+    palBody = pal.querySelector('.bd'); palSum = pal.querySelector('.sum'); palX = pal.querySelector('#dvdPropX');
+    palBody.addEventListener('click', ev => { const g = ev.target.closest && ev.target.closest('.grp'); if(!g || g.parentNode !== palBody) return; const k = g.dataset.k || g.textContent.trim();
+      if(FOLD[k]) delete FOLD[k]; else FOLD[k] = 1; try{ localStorage.setItem(FOLD_K, JSON.stringify(FOLD)); }catch(_){} applyFold(); });
     document.querySelector('.stage').appendChild(pal);
     setInterval(() => { if(palWanted) refreshPalette(false); updateBar(); }, 450);
   }
@@ -600,18 +614,19 @@
     const show = palWanted && hasDrawing();
     pal.classList.toggle('show', show); setPropsOn(show);
     if(!show) return;
-    if(pal.contains(document.activeElement) && !force) return;
+    if(pal.contains(document.activeElement) && !(palX && palX.contains(document.activeElement)) && !force) return;   // đang gõ trong bảng (không tính khung mục của add-in — mục đó không dựng lại)
     let s = selection();
     const A = ACAD(); const ln = A && A.LS ? A.LS : null;
     const sig = s.length + '|' + s.slice(0, 50).map(uid).join(',') + '|' + (s.length === 1 ? JSON.stringify(s[0]) : '') + '|' + canEdit() + '|' + (ln ? ln.cur + ln.color + ln.lt + ln.lw + ln.celts + '|' + (typeof LTSCALE !== 'undefined' ? LTSCALE : '') : '');
     if(sig === palSig && !force) return; palSig = sig;
+    if(typeof window.DVDPropSecHook === 'function'){ try{ window.DVDPropSecHook(s); }catch(_){} }   // G176: mục của add-in (DVDCAD.propSection) hiện / ẩn theo tập chọn
     const editable = canEdit();
     const ro = editable ? '' : ' readonly';
     const F = (label, key, val, rdo) => '<div class="r"><label>' + label + '</label><input' + (rdo ? ' readonly' : ro) + ' data-f="' + (key || '') + '" value="' + esc(typeof val === 'number' ? fmt(val) : val) + '"></div>';
     let h = '';
     if(!s.length){
-      h += '<div class="grp">Không chọn — đối tượng mới</div>';
-      if(ln){ h += '<div class="r"><label>Lớp hiện hành</label><select data-g="layer">' + lyOpts(ln.cur) + '</select></div>';
+      palSum.innerHTML = '<div class="grp">Không chọn — đối tượng mới</div>';
+      if(ln){ h += '<div class="grp">Chung</div><div class="r"><label>Lớp hiện hành</label><select data-g="layer">' + lyOpts(ln.cur) + '</select></div>';
               h += '<div class="r"><label>Màu</label><select data-g="col">' + colOpts(ln.color, ln.color === 'BYLAYER') + '</select></div>';
               h += '<div class="r"><label>Kiểu nét</label><select data-g="lt">' + ltOpts(ln.lt) + '</select></div>';
               h += '<div class="r"><label>Tỉ lệ kiểu nét</label><input data-g="celts" value="' + esc(fmt(ln.celts || 1)) + '"></div>';
@@ -619,15 +634,15 @@
               { const A0 = ACAD(); const cv = A0 && A0.SET ? A0.SET.cetp : null; h += '<div class="r"><label>Độ trong suốt</label><select data-g="tp">' + tpOpts(cv == null ? 'BYLAYER' : cv) + '</select></div>'; }
               h += '<div class="r"><label>LTSCALE (toàn cục)</label><input data-g="ltscale" value="' + esc(fmt(typeof LTSCALE !== 'undefined' ? LTSCALE : 1)) + '"></div>'; }
       h += '<div class="grp">Bản vẽ</div>' + F('Tên', '', currentName || '', true) + F('Số đối tượng', '', String(entities.length), true) + F('Đơn vị', '', (typeof UNIT !== 'undefined' && UNIT[insunits]) || '(không rõ)', true);
-      palBody.innerHTML = h + '<div class="pe">Bấm vào một nét (hoặc kéo khung) để xem và sửa thuộc tính.</div>'; bindGlobal(); return;
+      palBody.innerHTML = h + '<div class="pe">Bấm vào một nét (hoặc kéo khung) để xem và sửa thuộc tính.</div>'; applyFold(); bindGlobal(); return;
     }
     // nhóm / khối
     const grpIds = new Set(s.map(e => e.grp).filter(Boolean));
     if(s.length > 1){
       const by = {}; for(const e of s) by[e.type] = (by[e.type] || 0) + 1;
-      h += '<div class="grp">Đang chọn ' + s.length + '</div>';
-      if(grpIds.size === 1 && s.every(e => e.grp)){ const e0 = s[0]; h += F('Khối / nhóm', '', String(e0.blk || '*nhóm').replace(/^\*/, ''), true); const t = s.find(e => e.type === 'TEXT' && e.dimv != null); if(t) h += F('Nội dung kích thước', 'dimtext', t.text || ''); }
-      h += Object.entries(by).map(([t, n]) => F(TYPE_VN[t] || t, '', String(n), true)).join('');
+      let sm = '<div class="grp">Đang chọn ' + s.length + '</div>';
+      if(grpIds.size === 1 && s.every(e => e.grp)){ const e0 = s[0]; sm += F('Khối / nhóm', '', String(e0.blk || '*nhóm').replace(/^\*/, ''), true); const t = s.find(e => e.type === 'TEXT' && e.dimv != null); if(t) h += F('Nội dung kích thước', 'dimtext', t.text || ''); }
+      palSum.innerHTML = sm + Object.entries(by).map(([t, n]) => F(TYPE_VN[t] || t, '', String(n), true)).join('');
       const ly = new Set(s.map(e => e.layer || '0')), cols = new Set(s.map(e => e.bl ? 'BYLAYER' : (e.col || ''))) ;
       h += '<div class="grp">Chung</div>';
       h += '<div class="r"><label>Lớp</label><select data-m="layer"' + (editable ? '' : ' disabled') + '>' + (ly.size > 1 ? '<option selected value="*">*nhiều*</option>' : '') + lyOpts(ly.size === 1 ? [...ly][0] : null) + '</select></div>';
@@ -639,11 +654,11 @@
         const tps = new Set(s.map(e => e.tp != null ? e.tp : 'BYLAYER')); h += '<div class="r"><label>Độ trong suốt</label><select data-m="tp"' + (editable ? '' : ' disabled') + '>' + tpOpts([...tps][0], tps.size > 1) + '</select></div>'; }
       if(grpIds.size) h += '<div class="act"><button data-a="explode">Phá nhóm/khối</button></div>';
       const ex = window.DVDPalExtra ? window.DVDPalExtra(s, editable) : null; if(ex && ex.html) h += ex.html;
-      palBody.innerHTML = h; bindMulti(s); if(ex && ex.bind) ex.bind(palBody); return;
+      palBody.innerHTML = h; applyFold(); bindMulti(s); if(ex && ex.bind) ex.bind(palBody); return;
     }
     const e = s[0];
-    h += '<div class="grp">' + esc(TYPE_VN[e.type] || e.type) + (e.userAdded ? ' · do bạn vẽ' : '') + '</div>';
-    h += '<div class="r"><label>Lớp</label><select data-f="layer"' + (editable ? '' : ' disabled') + '>' + lyOpts(e.layer || '0') + '</select></div>';
+    palSum.innerHTML = '<div class="grp">' + esc(TYPE_VN[e.type] || e.type) + (e.userAdded ? ' · do bạn vẽ' : '') + '</div>';
+    h += '<div class="grp">Chung</div><div class="r"><label>Lớp</label><select data-f="layer"' + (editable ? '' : ' disabled') + '>' + lyOpts(e.layer || '0') + '</select></div>';
     h += '<div class="r"><label>Màu</label><span class="sw" style="background:' + esc(e.col || '#fff') + '"></span><select data-f="col"' + (editable ? '' : ' disabled') + '>' + colOpts(e.col, !!e.bl) + '</select></div>';
     if(!NOLT[e.type]){
       h += '<div class="r"><label>Kiểu nét</label><select data-f="lt"' + (editable ? '' : ' disabled') + '>' + ltOpts(e.lt) + '</select></div>';
@@ -704,7 +719,7 @@
       default: { const bb = entBBox(e); if(bb) h += F('Rộng', '', bb.x1 - bb.x0, true) + F('Cao', '', bb.y1 - bb.y0, true); }
     }
     if(!editable) h += '<div class="pe">Đang xem layout — chuyển về Model để sửa.</div>';
-    palBody.innerHTML = h; bindSingle(e);
+    palBody.innerHTML = h; applyFold(); bindSingle(e);
     const b3 = palBody.querySelector('[data-a="view3d"]'); if(b3) b3.addEventListener('click', () => { const A2 = ACAD(); if(!A2 || !A2.open3D) return; if(e.cam3) A2.open3D({ cam: { pos: [e.x, e.y, e.cam3.z], target: [e.x + e.cam3.dx, e.y + e.cam3.dy, e.cam3.tz] } }); else A2.open3D(); });
   }
   function pickColor(cb, cur){ const AC = ACAD(); if(AC && AC.selectColor && AC.deskUI && AC.deskUI()){ AC.selectColor(cur, c => { if(c && c !== 'BYBLOCK') cb(c); }, { byLayer: true }); return; } const i = document.createElement('input'); i.type = 'color'; i.value = /^#[0-9a-f]{6}$/i.test(cur || '') ? cur : '#ffffff'; i.style.cssText = 'position:fixed;left:-100px;top:0;opacity:0'; document.body.appendChild(i); i.addEventListener('change', () => { cb(i.value); i.remove(); }); i.addEventListener('blur', () => setTimeout(() => i.remove(), 400)); i.click(); }

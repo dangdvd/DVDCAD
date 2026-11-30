@@ -228,6 +228,7 @@ DVDCAD.addCommand('DEMTRON', 'Đếm đường tròn theo bán kính', async C =
 | `download(tenFile, noiDung, mime)` · `copyText(chu)` · `format(so, chuSoLe)` | tiện ích |
 | `onDrawingLoaded(fn)` | chạy khi mở bản vẽ |
 | `dock(id, { side, url, title, width })` · `undock(id)` · `docks()` · `dockFrame(id)` | (v6s) bảng neo chứa trang của add-in cạnh vùng vẽ, sự kiện `selectionChanged` — xem "Bảng neo" dưới |
+| `propSection(id, { title, url, order, match, whenEmpty, height })` · `removePropSection(id)` · `propSections()` · `propSectionFrame(id)` · `propertiesPalette(mở?)` | (v6t) mục của add-in trong bảng **Thuộc tính** (Properties) của DVDCAD, hiện khi tập chọn khớp — xem "Mục trong bảng Thuộc tính" dưới |
 | `engine` | bộ máy DVDCAD đầy đủ (`DVDAcad`), dùng khi cần sâu hơn, có thể đổi giữa các phiên bản |
 
 ### Thẻ ribbon riêng (v6r)
@@ -368,6 +369,34 @@ Tay cầm: `id`, `side`, `el` (khung `<section>`), `frame` (`<iframe>`), `window
 | `themeChanged` | `{ theme: 'dark' \| 'light' }` |
 
 Ghi chú: `selectionChanged` không gửi gì sang iframe — add-in chọn dữ liệu cần gửi (vd lọc `items` theo XDATA của mình). Luôn kiểm `e.source === DVDCAD.dockFrame(id)` và `e.origin` khi nhận thông điệp từ bảng.
+
+### Mục trong bảng Thuộc tính (v6t)
+
+Thuộc tính riêng của đối tượng add-in (vd thông số cấu kiện của một thanh thép) nên nằm **ngay trong bảng Thuộc tính** (Properties, Ctrl+1) của DVDCAD — một bảng như AutoCAD, không thêm bảng thứ hai. Add-in khai báo một **mục**: một `<iframe>` (trang của add-in, cùng quy tắc nguồn với bảng neo) đặt **trên** các mục chung (Chung / Hình học…), chỉ hiện khi tập chọn khớp:
+
+```js
+const sec = DVDCAD.propSection('thepcuatoi', { title: 'Thép của tôi', url: 'https://bang.example.org/thuoc-tinh?muc=1', order: 0, whenEmpty: false, height: 160,
+  match: info => info.entities.some(e => DVDCAD.xdata.get(e, 'MYAPP')) });
+DVDCAD.on('selectionChanged', ev => DVDCAD.propSectionFrame('thepcuatoi').postMessage({ type: 'chon', items: ev.items }, 'https://bang.example.org'));
+// trong trang của mục: báo chiều cao nội dung để mục co theo (DVDCAD nhận từ đúng khung, đúng nguồn)
+parent.postMessage({ type: 'dvdcad.propHeight', height: document.body.scrollHeight }, 'https://cad.example.org');
+```
+
+| API | Kết quả |
+|---|---|
+| `propSection(id, { title, url \| html, order, match, whenEmpty, height, min, max, collapsed })` | Tạo (hoặc cập nhật) mục `id` (chữ, số, `_ . -`, ≤ 64 ký tự), trả **tay cầm**. `match(info)` → `true` / `false`: gọi mỗi khi tập chọn đổi (lúc bảng Thuộc tính đang mở) với `info` như `ev` của `selectionChanged` (`count`, `items`, `objects`, `entities`); lỗi trong `match` = không khớp. `whenEmpty: true` = hiện cả khi chưa chọn gì (chế độ "không chọn": hướng dẫn, đăng nhập…). `order`: thứ tự giữa các mục của add-in (nhỏ trước) — chỉ áp lúc tạo. `height`: cao ban đầu (mặc định 160 px), `min` / `max` (40 / 4000 px). `collapsed`: thu gọn lúc tạo lần đầu. Gọi lại cùng `id`: đổi `title`, `url` (khác thì trang nạp lại), `match`, `whenEmpty` |
+| `propSection(id)` | Tay cầm của mục đã có (chưa có → ném lỗi) |
+| `removePropSection(id)` · `propSections()` · `propSectionFrame(id)` | Gỡ mục (iframe bị huỷ) · `[{ id, title, url, order, visible, collapsed, height, whenEmpty }]` · `contentWindow` của iframe (để `postMessage`) hoặc `null` |
+| `propertiesPalette(true \| false)` | Mở / đóng bảng Thuộc tính (như Ctrl+1 / PROPERTIESCLOSE); bỏ trống: chỉ hỏi. Trả `true` nếu bảng đang (muốn) mở |
+
+Tay cầm: `id`, `el`, `frame`, `window`, `visible`, `collapsed`, `collapse(true | false)`, `setHeight(px)`, `setTitle(chữ)`, `navigate(url | { url } | { html })`, `refresh()` (đánh giá lại `match` với tập chọn hiện tại), `info()`, `remove()`.
+
+- **Khung không bao giờ dựng lại**: các mục chung của bảng được vẽ lại mỗi khi tập chọn đổi, còn iframe của mục add-in sống suốt phiên — kể cả khi mục ẩn (không khớp), thu gọn, hay bảng Thuộc tính đóng (DVDCAD không dời / không nạp lại iframe; trang chỉ nạp lại khi add-in đổi `url`). Vì vậy trang trong mục có thể giữ trạng thái (đang sửa dở) và làm việc ngầm (vd lõi tính của add-in).
+- **Cao theo nội dung**: trang gửi `{ type: 'dvdcad.propHeight', height }` cho cửa sổ cha mỗi khi nội dung đổi cao (DVDCAD chỉ nhận từ đúng `contentWindow` của mục, nguồn cùng DVDCAD hoặc trong `dockOrigins`); hoặc add-in gọi `setHeight`. Trang nên tự cao theo nội dung (không `100vh`) và không có thanh cuộn riêng — bảng Thuộc tính cuộn chung.
+- **Thu gọn / mở**: bấm tiêu đề mục (như mọi mục khác của bảng — các mục chung Chung / Hình học… cũng thu gọn / mở được), trạng thái nhớ trong `localStorage` (`dvd:psec:<id>`; mục chung: `dvd:props-fold`).
+- **Tối / sáng**: bảng Thuộc tính theo giao diện DVDCAD (nền bản vẽ trắng → bảng sáng; `DVDCAD.theme()`); nội dung iframe tự lo — nghe `themeChanged` rồi báo trang.
+- Sự kiện `propSectionChanged` `{ id, title, url, visible, collapsed, height, reason }` — `reason`: `create` · `update` · `show` · `hide` · `collapse` · `expand` · `remove`.
+- Bố cục bảng: tiêu đề "Thuộc tính" → dòng loại / số đối tượng đang chọn → **các mục của add-in** → Chung → Hình học… (như mục của ứng dụng trong Properties của các phần mềm CAD lớn).
 
 ### Kiểm đầu–cuối (`tools/e2e/`)
 

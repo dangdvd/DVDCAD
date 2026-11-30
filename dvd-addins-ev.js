@@ -16,7 +16,7 @@
   A.newOid = newOid;
 
   /* ---------------- người nghe ---------------- */
-  const NAMES = ['appended', 'modified', 'erased', 'commandWillStart', 'commandEnded', 'commandCancelled', 'grip', 'doubleclick', 'undo', 'redo', 'drawingLoaded', 'selectionChanged', 'dockChanged', 'themeChanged', 'beforeSaveNod'];   // selectionChanged / dockChanged / themeChanged: dvd-addins-dock.js (W1); beforeSaveNod: dvd-acad-dxf.js (W2)
+  const NAMES = ['appended', 'modified', 'erased', 'commandWillStart', 'commandEnded', 'commandCancelled', 'grip', 'doubleclick', 'undo', 'redo', 'drawingLoaded', 'selectionChanged', 'dockChanged', 'themeChanged', 'beforeSaveNod', 'propSectionChanged'];   // selectionChanged / dockChanged / themeChanged / propSectionChanged (G176): dvd-addins-dock.js (W1); beforeSaveNod: dvd-acad-dxf.js (W2)
   const L = new Map(NAMES.map(n => [n, []]));
   const norm = n => { const k = NAMES.find(x => x.toLowerCase() === String(n || '').toLowerCase()); if(!k) throw new Error('Sự kiện không có: ' + n + ' (có: ' + NAMES.join(', ') + ')'); return k; };
   const emit = (name, ev) => { const a = L.get(name); if(!a || !a.length) return ev; for(const f of a.slice()){ try{ f(ev); }catch(err){ console.error('DVDCAD.on(' + name + ')', err); try{ A.log('Add-in lỗi trong sự kiện ' + name + ': ' + (err && err.message || err)); }catch(_){} } } return ev; };
