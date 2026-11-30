@@ -682,6 +682,8 @@ const has = m => !CORE.methods.length || CORE.methods.includes(m);
 // XDATA gói v3 { app, type, pairs: [[khoá, mã, giá trị]] } (DrawEnt.XDataJson của lõi) hoặc danh sách [[mã, giá trị]…] → danh sách DVDCAD
 function xdList(x){ if(!x) return null; if(Array.isArray(x)) return x.map(i => [+i[0], i[1]]);
   const L = [[1000, 'TYPE'], [1000, String(x.type == null ? '' : x.type)]]; for(const p of x.pairs || []){ if(!Array.isArray(p) || p.length < 3) continue; L.push([1000, String(p[0])], [+p[1], p[2]]); } return L; }
+// ---- Đợt 176 S: XDATA ứng dụng khác của gói v3 ("xapps": [{ app, values }] — DVDSAN cờ lớp thép sàn, DVDOSAN dữ liệu thêm ô sàn, như bản AutoCAD) → [[ứng dụng, [[1000, chữ]…]]…]
+const xappsOf = e => (Array.isArray(e && e.xapps) ? e.xapps : []).filter(a => a && a.app && String(a.app).toUpperCase() !== String(RAPP).toUpperCase()).map(a => [String(a.app), (a.values || []).map(v => [1000, String(v)])]);
 const rx = e => xdApp(e, RAPP);                       // XDATA DVDRebar của đối tượng (của khối chèn nếu là thành phần)
 const rkv = e => kvOf(rx(e));                         // { TYPE, REBAR, DIA… }
 const rtype = e => String(rkv(e).TYPE || '').toUpperCase();
@@ -733,10 +735,10 @@ function buildV3(d, dx, dy, hm){
   hm = hm || new Map(); for(const e of d.ents) if(e && e.handle){ const k = String(e.handle).toUpperCase(); if(!hm.has(k)) hm.set(k, nextHandle()); }
   const byLh = new Map(), out = [];
   buildV2(d, dx, dy, { flat: false, onEnt: (e, parts) => { if(!parts.length) return; out.push(...parts);
-    const h = e.handle ? hm.get(String(e.handle).toUpperCase()) : null, L = remap(xdList(e.xdata), hm);
+    const h = e.handle ? hm.get(String(e.handle).toUpperCase()) : null, L = remap(xdList(e.xdata), hm), XA = () => xappsOf(e);
     const grp = parts[0].grp && parts.every(p => p.grp === parts[0].grp);
     parts.forEach((p, i) => { const hh = grp || i === 0 ? (h || nextHandle()) : nextHandle();
-      if(p.grp){ p.bhnd = hh; if(L) p.bxd = [[RAPP, L.map(x => x.slice())]]; } else { p.hnd = hh; if(L && i === 0) p.xd = [[RAPP, L.map(x => x.slice())]]; } });
+      if(p.grp){ p.bhnd = hh; if(L) p.bxd = [[RAPP, L.map(x => x.slice())]].concat(XA()); } else { p.hnd = hh; if(L && i === 0) p.xd = [[RAPP, L.map(x => x.slice())]].concat(XA()); } });
     if(e.handle) byLh.set(String(e.handle).toUpperCase(), parts); } });
   return { ents: out, byLh, hm };
 }
@@ -961,7 +963,7 @@ const catOf = k => (CORE.kinds || []).find(x => x.kind === k) || null;
 function uniqueName(kind, prefix){ prefix = prefix || 'CK'; for(let i = 1; i < 10000; i++){ const n = prefix + i; if(!findRec(kind, n)) return n; } return prefix + Date.now().toString(36); }
 const dupMsg = (cat, name) => 'Bản vẽ đã có ' + String(cat || 'cấu kiện').toLowerCase() + ' tên ' + name + ' — đặt tên khác (hoặc DVDSUA để sửa cấu kiện đó).';
 
-async function drawNew(C, kindId, preset){
+async function drawNew(C, kindId, preset, tweak){
   // W2: bảng neo — loại chọn ở bảng Dự án (DK.newKind), hoặc chèn cấu kiện của dự án web (preset = { kind, name, xml }: bỏ hộp thoại thông số)
   if(!kindId && DK.newKind){ kindId = DK.newKind; DK.newKind = null; }
   if(!preset && DK.preset){ preset = DK.preset; DK.preset = null; kindId = preset.kind; }
@@ -976,7 +978,7 @@ async function drawNew(C, kindId, preset){
     if(!k.create || !k.draw){ C.log('DVD Rebar: ' + k.catalog + ' — bản web chưa ' + (!k.create ? 'tạo' : 'vẽ') + ' được loại này.'); return; }
     if(preset && findRec(k.kind, preset.name)){ C.log('DVD Rebar: ' + dupMsg(k.catalog, preset.name)); return; }
     const res = preset ? { xml: preset.xml, name: preset.name }
-      : await paramDialog({ title: k.catalog, member: await call('new', { kind: k.kind, name: uniqueName(k.kind, k.prefix) }), okText: 'Vẽ…', checkName: n => findRec(k.kind, n) ? dupMsg(k.catalog, n) : null });
+      : await paramDialog({ title: k.catalog, member: await newMember(k, tweak), okText: 'Vẽ…', checkName: n => findRec(k.kind, n) ? dupMsg(k.catalog, n) : null });
     if(!res) { C.log('*Huỷ*'); return; }
     const loose = looseMode() && canV3();
     const rr = await call('render', { kind: k.kind, xml: res.xml, v: loose ? 3 : PACKET_V });
@@ -993,6 +995,14 @@ async function drawNew(C, kindId, preset){
     DB.members.push(r); tx.end();
     C.log('DVD Rebar: ' + k.catalog + ' ' + r.name + ' — ' + rr.counts + ' · khối ' + r.block + ' · dữ liệu lưu trong bản vẽ (DVDSUA để sửa).' + (looseMode() && !canV3() ? ' (Lõi DVD Rebar chưa có giao thức proto 2 — chèn thành khối như cũ.)' : ''));
   }catch(err){ report(C, err); }
+}
+// ---- Đợt 176 S: cấu kiện mới của lõi, sửa thông số trước hộp thoại (sàn phẳng: FlatSlab = True qua RPC set như người dùng tích ô)
+async function newMember(k, tweak){
+  let m = await call('new', { kind: k.kind, name: uniqueName(k.kind, k.prefix) });
+  // tweak: [ô, chữ, đường dẫn?] = set; ['+', danh sách] = listAdd
+  for(const [field, text, path] of (tweak || [])){ const r = field === '+' ? await call('listAdd', { kind: k.kind, xml: m.xml, path: '', field: text }) : await call('set', { kind: k.kind, xml: m.xml, path: path || '', field, text });
+    if(!r.fieldError) m = Object.assign({}, m, { xml: r.xml, name: r.name, sheet: r.sheet, error: r.error || null }); }
+  return m;
 }
 // tên khối chưa dùng cho cấu kiện khác (tên khác nhau có thể ra cùng một chuỗi sau khi thay ký tự cấm)
 function uniqueBlock(n, self){ const taken = b => DB.members.some(x => x !== self && String(x.block).toUpperCase() === b.toUpperCase()); if(!taken(n)) return n; for(let i = 2; i < 1000; i++) if(!taken(n + '_' + i)) return n + '_' + i; return n + '_' + Date.now().toString(36); }
@@ -1080,7 +1090,7 @@ function linkGroups(){
     const name = String(o.BEAM || o.COLUMN || o.CAP || o.WALL || o.CORE || o.STAIR || o.NAME || '').trim();
     out.push({ kind, name, group: g.name, handle: g.handle || '', handles: g.handles || [], at: isFinite(+o.X) && isFinite(+o.Y) && o.X != null ? [+o.X, +o.Y] : null, legacy: /^DVDCAD$/i.test(xd[0]) }); }
   return out; }
-// ô sàn khai báo bằng XDATA (TYPE = SLAB trên đường bao) — chưa có trong lõi web
+// ô sàn khai báo bằng XDATA (TYPE = SLAB trên đường bao) — Đợt 176 S: lõi web có sàn (DVDTHEPSAN) nhưng chưa nạp ô sàn của bản vẽ AutoCAD
 function slabDecls(){ const s = new Set(); for(const e of ME()){ const o = kvOf(xdApp(e, 'DVDRebar') || xdApp(e, 'DVDCAD')); if(String(o.TYPE || '') === 'SLAB') s.add(String(o.NAME || o.MEMBER || o.SLAB || '?')); } return s; }
 
 async function cmdImport(C){
@@ -1127,7 +1137,7 @@ async function cmdImport(C){
     tx.end();
     C.log('DVDNAPBANVE: nạp ' + (nNew + nRep) + ' cấu kiện (' + nNew + ' mới' + (nRep ? ', ' + nRep + ' thay' : '') + ')' + (nSkip ? ' · bỏ ' + nSkip + ' trùng tên đã có (' + skipped.join(', ') + ' — chọn "thay" để ghi đè)' : '')
       + ' · ' + nLink + ' cấu kiện liên kết hình AutoCAD gốc (' + nEnt + ' đối tượng). DVDSUA trên hình gốc để sửa / vẽ lại; DVDQUANLY để xem danh sách. U: bỏ lần nạp.');
-    const sd = slabDecls(); if(sd.size) C.log('DVDNAPBANVE: ' + sd.size + ' ô sàn khai báo bằng XDATA (TYPE = SLAB) chưa nạp được — bản web chưa có sàn.');
+    const sd = slabDecls(); if(sd.size) C.log('DVDNAPBANVE: ' + sd.size + ' ô sàn khai báo bằng XDATA (TYPE = SLAB) — nạp ô sàn bản AutoCAD vào sàn web chưa có; vẽ sàn web bằng DVDTHEPSAN (ô, dầm / tường, cột, lỗ, loại ô).');
     if(res.raw.some(r => /^PLANBUILD$/i.test(r.key))) C.log('DVDNAPBANVE: PLANBUILD (thông số dựng mặt bằng kết cấu) giữ nguyên trong bản vẽ — lõi web chưa có.');
   }catch(err){ report(C, err, 'DVDNAPBANVE'); }
 }
@@ -1549,6 +1559,11 @@ DVDCAD.addCommand('DVDVACHLOI', 'DVD Rebar: vẽ vách lõi (thang máy / thang 
 DVDCAD.addCommand('DVDMONGDON', 'DVD Rebar: vẽ móng đơn', C => drawNew(C, 'isolated_footing'));
 DVDCAD.addCommand('DVDMONGBANG', 'DVD Rebar: vẽ móng băng', C => drawNew(C, 'strip_footing'));
 DVDCAD.addCommand('DVDCAUTHANG', 'DVD Rebar: vẽ thép cầu thang', C => drawNew(C, 'stair'));
+// ---- Đợt 176 S: sàn — ô sàn + mô hình sàn (dầm / tường, cột, lỗ mở), loại ô, thép mũ theo cạnh, khai báo B1–T2, mặt cắt A-A; ô / mô hình mang XData như bản AutoCAD
+DVDCAD.addCommand('DVDTHEPSAN', 'DVD Rebar: vẽ thép sàn — ô sàn, dầm / tường, cột, lỗ mở, loại ô, thép mũ theo cạnh, mặt cắt (như Vẽ thép sàn bản AutoCAD)', C => drawNew(C, 'slab'), { aliases: ['DVDSAN'] });
+DVDCAD.addCommand('DVDSANPHANG', 'DVD Rebar: thép sàn phẳng không dầm — lưới trục theo cột, dải trên cột / giữa nhịp (như DVDSANPHANG bản AutoCAD)', C => drawNew(C, 'slab', null, FLAT_TWEAK));
+// DVDSANPHANG: sàn mặc định (S1 6 000 × 4 500, S2 4 000 × 4 500) + cột 400 × 400 tại 6 góc ô — sửa / thêm cột trong hộp thông số
+const FLAT_TWEAK = [['FlatSlab', 'True'], ['Section', 'False']].concat(...[[0, 0], [6100, 0], [10200, 0], [0, 4500], [6100, 4500], [10200, 4500]].map(([x, y], i) => [['+', 'Columns'], ['Name', 'C' + (i + 1), 'Columns[' + i + ']'], ['X', String(x), 'Columns[' + i + ']'], ['Y', String(y), 'Columns[' + i + ']'], ['Bx', '400', 'Columns[' + i + ']'], ['By', '400', 'Columns[' + i + ']']]));
 DVDCAD.addCommand('DVDCAIDAT', 'DVD Rebar: cài đặt của add-in — địa chỉ trang DVD Rebar web, cách chèn cấu kiện, cách tính thép chép', () => settings());
 DVDCAD.addCommand('DVDTAIKHOAN', 'DVD Rebar: tài khoản, bản quyền, trạng thái lõi DVD Rebar web', C => cmdStatus(C));
 DVDCAD.addCommand('DVDHUONGDAN', 'DVD Rebar: hướng dẫn — các lệnh của add-in DVD Rebar trong DVDCAD', () => helpDlg());
@@ -1581,7 +1596,8 @@ function ribbonDef(){
       col(sm('DVDVECOT', 'Vẽ Thép Cột', 'Column Rebar', 'BOX'), sm('DVDLOMOVACH', 'Lỗ Mở Vách', 'Wall Openings', 'REGION')),
       big('DVDVEMONGCOC', 'Móng', 'Footing', 'HATCH', [m('DVDVEMONGCOC', 'Vẽ móng cọc', 'Draw pile cap', 'HATCH'), m('DVDMONGDON', 'Móng đơn', 'Isolated footing', 'RECTANG'), m('DVDMONGBANG', 'Móng băng', 'Strip footing', 'PLINE')]),
       col(sm('DVDVEMONGCOC', 'Móng Cọc', 'Pile Cap', 'HATCH'), sm('DVDMONGDON', 'Móng Đơn', 'Isolated', 'RECTANG'), sm('DVDMONGBANG', 'Móng Băng', 'Strip', 'PLINE')),
-      big('DVDCAUTHANG', 'Cầu\nThang', 'Stair', 'ARRAYRECT', [m('DVDCAUTHANG', 'Vẽ thép cầu thang', 'Draw stair rebar', 'ARRAYRECT')])] },
+      big('DVDCAUTHANG', 'Cầu\nThang', 'Stair', 'ARRAYRECT', [m('DVDCAUTHANG', 'Vẽ thép cầu thang', 'Draw stair rebar', 'ARRAYRECT')]),
+      big('DVDTHEPSAN', 'Sàn', 'Slab', 'REGION', [m('DVDTHEPSAN', 'Vẽ thép sàn', 'Draw slab rebar', 'REGION'), m('DVDSANPHANG', 'Thép sàn phẳng', 'Flat slab rebar', 'HATCH')])] },
     { id: 'dvdr-rebar', vi: 'Thép', en: 'Rebar', items: [
       col(sm('DVDSUATHANH', 'Sửa Thép', 'Edit Rebar', 'STRETCH'), sm('DVDTHONGTINTHEP', 'Thông Tin Thép', 'Rebar Info', 'ID'), sm('DVDCHEPTHEP', 'Chép Thép', 'Copy Rebar', 'COPY'))] },
     { id: 'dvdr-publish', vi: 'Xuất Bản', en: 'Publish', items: [
@@ -1594,7 +1610,7 @@ function ribbonDef(){
 // nút của ribbon bản AutoCAD chưa có ở bản web (tên theo ribbon AutoCAD)
 const NOT_YET = [
   ['Dự Án', 'Trung tâm cấu kiện (bảng neo), Tầng dự án, Lưới trục, Mặt bằng kết cấu, Mẫu cấu kiện; Quét mặt bằng, Lấy dữ liệu dầm / cột / móng, Nhập ETABS / IFC, Vị trí 3D'],
-  ['Cấu Kiện', 'Lanh tô, Mặt cắt, Chép dầm, Dầm cong, Thép dầm trên mặt bằng; Quản lý cột / vách, Rải thép đai, Vách vát, Thép chờ vách, Tường vây; Sàn (mọi lệnh), Gia cường; Móng bè, Lồng thép cọc, Bố trí / tọa độ cọc, Giằng móng, Thép lưới móng, Thép chờ cột; Thang xoắn / công xôn / rẻ quạt / limon; Cấu kiện bất kỳ, Cấu kiện đặc biệt, Bể'],
+  ['Cấu Kiện', 'Lanh tô, Mặt cắt, Chép dầm, Dầm cong, Thép dầm trên mặt bằng; Quản lý cột / vách, Rải thép đai, Vách vát, Thép chờ vách, Tường vây; Sàn: ô dốc / sàn móng, nối thép sàn tự động, mặt bằng bố trí thép theo tầng (khu riêng), Quản lý sàn / Xác định sàn trên bản vẽ, Gia cường lỗ vẽ riêng; Móng bè, Lồng thép cọc, Bố trí / tọa độ cọc, Giằng móng, Thép lưới móng, Thép chờ cột; Thang xoắn / công xôn / rẻ quạt / limon; Cấu kiện bất kỳ, Cấu kiện đặc biệt, Bể'],
   ['Thép', 'Vẽ thép theo hình dạng, Thanh thép vẽ tự do, Neo thép, Chuyển thép CAD; Dời thép, Gán cấu kiện; Tag, Rải thép, Nhóm thép; Cập nhật (tất cả, rải + tag, số hiệu, link thống kê)'],
   ['Cắt Nối', 'Cắt thép, Cắt tự động, Mạch ngừng, Vùng cắt, Chia theo cây, Nối thép, Gộp đoạn'],
   ['Xuất Bản', 'Thống kê theo cấu kiện, Bê tông / cốp pha, Tổng hợp thép, QS, Bảng cấu kiện, So sánh / sửa / chuyển bảng, BVBS; Vẽ cấu kiện chưa vẽ, Đồng bộ bản vẽ; Dàn trang, Xuất Layout, Ghi chú, Danh mục, Đánh số tờ, Sửa đổi, Mã QR, Mặt bằng định vị; Xuất PDF / Excel, Phối thép'],

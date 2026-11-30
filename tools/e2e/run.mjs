@@ -12,6 +12,7 @@
 //   --fake-core [--fixtures <thư mục>]  lõi giả tools/e2e/fakecore (giao thức proto 2, không cần bản quyền); <thư mục>/beam.json, column.json, pile_cap.json = gói hình mẫu
 //   --x3                               bài vòng X3 (thép rời, sửa từng thanh) với lõi thật — lõi giả luôn chạy các bài này
 //   --cad-dir <bản dựng tools/build-cad.ps1>   bài /cad/: DVDCAD trong thư mục con của trang lõi (cùng nguồn, tiêu đề tools/cad-headers.txt)
+//   --s176 <thư mục DvdWebTest s176>   Đợt 176 S: bài sàn với mẫu tường + cột + lỗ (bài sàn DVDTHEPSAN / DVDSANPHANG chạy khi có lõi thật)
 // Tệp DXF / DWG do bài kiểm ghi ra nằm trong <out>/files — dùng để mở bằng AutoCAD (AUDIT) nếu có.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
@@ -556,6 +557,53 @@ if (WURL && (FAKE || process.argv.includes("--x3"))) {
     const p2 = await ev("(async () => { const B = window.__dvdrebarBridge; try { await B.call('hello'); } catch (_) { } return B.core.proto; })()", 120000);
     if (p2 >= 2) await x3Tests({ step, ev, waitFor, click, mouse, B, sleep, saveText, saveB64, getBig });
     else await step("X3", "lõi DVD Rebar có giao thức proto 2", async () => ({ ok: false, detail: "lõi trả proto " + p2 + " — chưa có copyBars / editBar / scheduleBars / describeBar" }));
+}
+
+// ------------------------------------------------------------------ Đợt 176 S: sàn đầy đủ (DVDTHEPSAN / DVDSANPHANG) — lõi thật, chèn rời (gói v3: XDATA SLAB / SLABBEAM / SLABCOL / SLABHOLE + DVDSAN / DVDOSAN)
+//   --s176 <thư mục ra của DvdWebTest s176>: mẫu tường + cột + lỗ (S176_cot_lo.xml); tệp DXF / DWG DVDCAD ghi ra (files/S176_*) cho phần DxfIn của bài AutoCAD "Đợt 176 S"
+if (WURL && !FAKE) {
+    const S176 = arg("--s176");
+    await ev(`window.__s176 = { ty(e) { const x = DVDCAD.xdata(e, 'DVDRebar'); if (!Array.isArray(x)) return ''; for (let i = 0; i + 1 < x.length; i++) if (x[i][1] === 'TYPE') return String(x[i + 1][1]); return ''; },
+      count() { const m = { SLAB: 0, SLABBEAM: 0, SLABCOL: 0, SLABHOLE: 0, REBAR: 0, DVDSAN: 0, DVDOSAN: 0 }; for (const e of modelEntities) { const t = this.ty(e); if (t in m) m[t]++; if (DVDCAD.xdata(e, 'DVDSAN')) m.DVDSAN++; if (DVDCAD.xdata(e, 'DVDOSAN')) m.DVDOSAN++; } return m; } }; 1`);
+    await step("Sàn 176", "DVDTHEPSAN mặc định → hộp thông số (Mô hình sàn, Loại ô sàn, Sàn phẳng) → Vẽ → chèn rời: đường bao SLAB + thép mang cờ DVDSAN; sàn trong dữ liệu bản vẽ", async () => {
+        await ev("(async () => { await __e.fresh(); localStorage.removeItem('dvdrebar:mode'); window.__prompt = ''; DVDCmd.run('DVDTHEPSAN'); return 1; })()");
+        const dlg = await waitFor("(() => { const t = __e.dlgText(); return __e.okBtn('Vẽ') ? t : null; })()", 120000);
+        if (!dlg) return { ok: false, detail: "không thấy hộp thoại: " + await ev("__e.dlgText().slice(0, 300)") + " · lệnh: " + await ev("__e.cmdLog(8)") + " · có DVDTHEPSAN: " + await ev("DVDCmd.commands.some(c => c.k.includes('DVDTHEPSAN'))") };
+        const tabs = await ev("[...document.querySelectorAll('.overlay .tabs button, .overlay h4')].map(b => b.textContent.trim()).join(' · ')");
+        await ev("__e.clickOk('Vẽ', 30000)", 40000);
+        const pr = await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
+        if (!pr) return { ok: false, detail: "không hỏi điểm chèn: " + await ev("__e.cmdLog(6)") };
+        await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+        const c = await ev("__s176.count()"), m = await ev("window.__dvdrebarBridge.db.members.map(x => x.kind + ':' + x.name)");
+        await B.shot(join(SHOTS, "s176_dvdthepsan.png"));
+        return { ok: c.SLAB === 2 && c.REBAR > 10 && c.DVDSAN > 10 && m.some(x => /^slab:/.test(x)) && /Mô hình sàn/.test(tabs) && /Sàn phẳng/.test(tabs), detail: JSON.stringify({ c, m, tabs: tabs.slice(0, 300) }) };
+    });
+    await step("Sàn 176", "DVDSANPHANG → sàn phẳng (FlatSlab bật sẵn) → chèn rời: thép sàn phẳng mang DVDSAN", async () => {
+        await ev("(async () => { await __e.fresh(); window.__prompt = ''; DVDCmd.run('DVDSANPHANG'); return 1; })()");
+        const dlg = await waitFor("(() => __e.okBtn('Vẽ') ? __e.dlgText() : null)()", 120000);
+        if (!dlg) return { ok: false, detail: "không thấy hộp thoại: " + await ev("__e.dlgText().slice(0, 300)") + " · lệnh: " + await ev("__e.cmdLog(8)") + " · có DVDTHEPSAN: " + await ev("DVDCmd.commands.some(c => c.k.includes('DVDTHEPSAN'))") };
+        await ev("__e.clickOk('Vẽ', 30000)", 40000);
+        const pr = await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
+        if (!pr) return { ok: false, detail: "không hỏi điểm chèn: " + await ev("__e.cmdLog(6)") };
+        await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+        const c = await ev("__s176.count()"), fx = await ev("(() => { const r = window.__dvdrebarBridge.db.members.find(x => x.kind === 'slab'); return r ? /<FlatSlab>true<\\/FlatSlab>/.test(r.xml) : null; })()");
+        return { ok: fx === true && c.SLAB >= 1 && c.REBAR > 10 && c.DVDSAN > 10, detail: JSON.stringify({ c, flat: fx, log: await ev("__e.cmdLog(3)") }) };
+    });
+    if (S176 && existsSync(join(S176, "S176_cot_lo.xml"))) await step("Sàn 176", "mẫu tường + cột + lỗ (S176_cot_lo) → SLABBEAM 4, SLABCOL 1, SLABHOLE 3; lưu DXF 2018 + DWG 2018 → mở lại: XDATA ô / mô hình / DVDSAN còn đủ", async () => {
+        const xml = readFileSync(join(S176, "S176_cot_lo.xml"), "utf8");
+        await ev(`(async () => { await __e.fresh(); window.__prompt = ''; window.__dvdrebarBridge.dk.preset = { kind: 'slab', name: 'S176_cot_lo', xml: ${JSON.stringify(xml)} }; DVDCmd.run('DVDTHEPSAN'); return 1; })()`);
+        const pr = await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 120000);
+        if (!pr) return { ok: false, detail: "không hỏi điểm chèn: " + await ev("__e.cmdLog(6)") };
+        await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+        const c0 = await ev("__s176.count()");
+        const r = await ev(`(async () => { const t = __e.dxf(); window.__s1 = t; await __e.openDxf(t, 'S176_cot_lo.dxf'); await __e.w(500); const c1 = __s176.count();
+          const u8 = __e.dwg('R2018'); window.__s2 = __e.b64(u8); await __e.openDwg(u8, 'S176_cot_lo.dwg'); await __e.w(500);
+          return { c1, c2: __s176.count(), apps: ['DVDSAN', 'DVDOSAN'].map(a => t.split('\\r\\n').filter(l => l === a).length) }; })()`, 180000);
+        saveText("S176_cot_lo.dxf", await getBig("window.__s1")); saveB64("S176_cot_lo.dwg", await ev("window.__s2"));
+        const same = k => c0[k] === r.c1[k] && r.c1[k] === r.c2[k];
+        return { ok: c0.SLAB === 1 && c0.SLABBEAM === 4 && c0.SLABCOL === 1 && c0.SLABHOLE === 3 && c0.DVDSAN > 10 && ["SLAB", "SLABBEAM", "SLABCOL", "SLABHOLE", "REBAR", "DVDSAN"].every(same),
+            detail: JSON.stringify({ c0, c1: r.c1, c2: r.c2, apps: r.apps }) + " → files/S176_cot_lo.dxf / .dwg" };
+    });
 }
 
 // ------------------------------------------------------------------ /cad/: DVDCAD đặt trong thư mục con của trang DVD Rebar (cùng nguồn) — bản dựng tools/build-cad.ps1
