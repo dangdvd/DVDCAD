@@ -13,6 +13,7 @@
 //   --x3                               bài vòng X3 (thép rời, sửa từng thanh) với lõi thật — lõi giả luôn chạy các bài này
 //   --cad-dir <bản dựng tools/build-cad.ps1>   bài /cad/: DVDCAD trong thư mục con của trang lõi (cùng nguồn, tiêu đề tools/cad-headers.txt)
 //   --s176 <thư mục DvdWebTest s176>   Đợt 176 S: bài sàn với mẫu tường + cột + lỗ (bài sàn DVDTHEPSAN / DVDSANPHANG chạy khi có lõi thật)
+//   --d177 <thư mục>                   Đợt 177 D: lệnh DVDTANG / DVDLUOITRUC của add-in (tools/e2e/d177.mjs) — đọc D177_acad.dwg, ghi D177_dvdcad1.dwg trong thư mục
 //   --g176 [thư mục ảnh]               Đợt 176 G (cùng --w2): mục DVD Rebar trong bảng Thuộc tính của DVDCAD (tools/e2e/g176.mjs); bài bộ máy "Mục Thuộc tính" luôn chạy
 // Tệp DXF / DWG do bài kiểm ghi ra nằm trong <out>/files — dùng để mở bằng AutoCAD (AUDIT) nếu có.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
@@ -617,6 +618,14 @@ if (WURL && !FAKE && process.argv.includes("--w176c")) {
     const { w176cTests } = await import("./w176c.mjs");
     await ev("localStorage.removeItem('dvdrebar:mode'), 1");
     await w176cTests({ step, ev, waitFor, click, mouse, B, sleep, saveText, saveB64, getBig });
+}
+
+// ---- Đợt 177 D: panel Dự Án (DVDTANG, DVDLUOITRUC) của add-in — lõi thật (--d177 <thư mục D_files: D177_acad.dwg của bài AutoCAD 'Đợt 177 D' / ghi D177_dvdcad1.dwg>, tools/e2e/d177.mjs)
+if (WURL && !FAKE && process.argv.includes("--d177")) {
+    const { d177Tests } = await import("./d177.mjs");
+    await ev(HELP);
+    const dd = arg("--d177");
+    await d177Tests({ step, ev, waitFor, sleep, saveText, getBig, DIR: dd && !dd.startsWith("--") ? resolve(dd) : null });
 }
 
 // ------------------------------------------------------------------ Đợt 176 S: sàn đầy đủ (DVDTHEPSAN / DVDSANPHANG) — lõi thật, chèn rời (gói v3: XDATA SLAB / SLABBEAM / SLABCOL / SLABHOLE + DVDSAN / DVDOSAN)

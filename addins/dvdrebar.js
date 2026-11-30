@@ -689,7 +689,7 @@ const rx = e => xdApp(e, RAPP);                       // XDATA DVDRebar của đ
 const rkv = e => kvOf(rx(e));                         // { TYPE, REBAR, DIA… }
 const rtype = e => String(rkv(e).TYPE || '').toUpperCase();
 // đối tượng thép (thanh, đường rải, tag, nhãn đoạn, hình thể hiện, vùng cắt… — mọi loại XDATA DVDRebar trừ dấu cấu kiện / bản vẽ liên kết *DRAW, SLAB) — gửi lõi làm ngữ cảnh
-const isRebarObj = e => { if(!rx(e)) return false; const t = rtype(e); return !!t && !/DRAW$/.test(t) && t !== 'SLAB'; };
+const isRebarObj = e => { if(!rx(e)) return false; const t = rtype(e); return !!t && !/DRAW$/.test(t) && t !== 'SLAB' && t !== 'DVDGRID'; };   // Đợt 177 D: lưới trục (DVDGRID) không phải đối tượng thép
 /* ---- handle: lõi đánh handle tạm (1000, 1001…) — đổi sang handle chưa dùng trong bản vẽ; DVDCAD đánh lại khi lưu và giữ 1005 trỏ đúng */
 let HSEQ = 0;
 function nextHandle(){ if(!HSEQ){ let m = 0xFFFFF; for(const e of ME()){ for(const h of [e && e.hnd, e && e.bhnd]) if(h){ const v = parseInt(h, 16); if(v > m && v < 0x7FFFFFFF) m = v; } } HSEQ = m + 1; } return (HSEQ++).toString(16).toUpperCase(); }
@@ -1613,6 +1613,159 @@ function onLoadedNod(){
 }
 if(DVDCAD.on){ try{ DVDCAD.on('drawingLoaded', onLoadedNod); }catch(_){} try{ DVDCAD.on('beforeSaveNod', onBeforeSaveNod); }catch(_){ /* DVDCAD cũ chưa có móc: NOD giữ như khi mở */ } }
 
+/* ---- Đợt 177 D (W4 các lô sau, nhánh D): panel Dự Án — DVDTANG (Tầng dự án), DVDLUOITRUC (Lưới trục). Tên lệnh, lời nhắc, từ khoá như bản AutoCAD; logic ở lõi
+   (RPC Web177D.cs → Pure\Core\W177D: Floors177 / Grid177 — cùng hàm DVD Rebar bản AutoCAD gọi). Số liệu ghi NOD "DVDRebar" như DwgStore của AutoCAD: FLOORS (bảng tầng),
+   GRID (lưới trục) — XML XmlSerializer, khúc 1000 ký tự; lưu DXF / DWG giữ nguyên (onBeforeSaveNod giữ khoá ngoài BEAMS…), AutoCAD mở lại đọc được (DVDTANG, DVDLUOITRUC,
+   Trung tâm cấu kiện). Lưới vẽ: mỗi đối tượng mang XDATA DVDRebar TYPE DVDGRID ROLE / NAME như AutoCAD (vẽ lại / Xoa tìm theo đó). Mỗi lệnh một bước UNDO (hình + NOD). */
+const D177 = { last: null };
+const nodNodes177 = () => { try{ return DVDCAD.dictionary ? (DVDCAD.dictionary('DVDRebar') || []) : []; }catch(_){ return []; } };
+const nodXml177 = key => { const n = nodNodes177().find(x => String(x.name).toUpperCase() === key); return n && Array.isArray(n.items) ? n.items.filter(it => it[0] === 1).map(it => String(it[1])).join('') : ''; };
+/** thay / thêm (xml rỗng: bỏ) XRECORD khoá key của NOD DVDRebar; tx (dataTx): U / REDO trả NOD cũ / mới */
+function nodSet177(tx, key, xml){
+  const before = nodNodes177(), chunk = s => { const it = []; for(let i = 0; i < s.length; i += 1000) it.push([1, s.slice(i, i + 1000)]); return it; };
+  const after = before.filter(n => String(n.name).toUpperCase() !== key); if(xml) after.push({ name: key, type: 'XRECORD', items: chunk(String(xml)) });
+  const put = L => { try{ DVDCAD.setDictionary('DVDRebar', L.length ? L : null); }catch(err){ DVDCAD.log('DVD Rebar: không ghi được NOD ' + key + ' — ' + (err.message || err)); } };
+  put(after); if(tx){ tx.onUndo(() => put(before)); tx.onRedo(() => put(after)); } }
+async function need177(C, method, cmd){
+  try{ if(!CORE.ready) await escable(core()); }catch(err){ report(C, err, cmd); return false; }
+  if(!has(method)){ C.log(cmd + ': lõi DVD Rebar web chưa có lệnh này (' + method + ') — cập nhật trang DVD Rebar web.'); return false; } return true; }
+const kwOf177 = r => r ? String(r.kw || '').toUpperCase() : null;
+
+// ---------- DVDTANG: hộp "Tầng dự án" (tầng trên cùng ở đầu bảng) — mỗi thao tác gọi lõi (floorsEdit), Lưu → floorsSave: NOD FLOORS + áp cho cột / vách / lõi
+const memRows177 = kind => DB.members.filter(r => r.kind === kind).map(r => ({ name: r.name, xml: r.xml }));
+async function cmdFloors177(C){
+  try{
+    if(!(await need177(C, 'floorsInit', 'DVDTANG'))) return;
+    const init = await call('floorsInit', { xml: nodXml177('FLOORS'), columns: memRows177('column') });
+    const st = { table: init.table, roof: init.roof, spec: init.spec, ops: [], before: jclone(init.table), reserved: init.reserved || [], cur: init.table.length - 1, checked: new Set(), status: '', apply: { columns: true, walls: true, cores: true }, busy: Promise.resolve() };
+    const res = await floorsDialog177(st);
+    if(!res) return;
+    const x = await call('floorsSave', { table: st.table, before: st.before, ops: st.ops, apply: st.apply, columns: memRows177('column'), walls: memRows177('wall'), cores: memRows177('core_wall') });
+    const tx = dataTx(); let nm = 0;
+    for(const [k, kind] of [['columns', 'column'], ['walls', 'wall'], ['cores', 'core_wall']]) for(const m of x[k] || []){ const r = findRec(kind, m.name); if(r && r.xml !== m.xml){ r.xml = m.xml; nm++; } }
+    nodSet177(tx, 'FLOORS', x.xml); tx.end();
+    D177.last = { cmd: 'DVDTANG', res: x, members: nm };
+    for(const l of x.lines || []) C.log(l);
+    if(nm) C.log('  DVD Rebar: cập nhật số liệu ' + nm + ' cấu kiện của bản vẽ (U: trả lại).');
+  }catch(err){ report(C, err, 'DVDTANG'); } }
+function floorsDialog177(st){
+  return new Promise(resolve => {
+    let root = null, done = false;
+    const finish = v => { if(done) return; done = true; resolve(v); };
+    const rowsHtml = () => { let h = ''; for(let i = st.table.length - 1; i >= 0; i--){ const f = st.table[i];
+      h += '<tr data-i="' + i + '" class="' + (i === st.cur ? 'cur' : '') + '"><td><input type="checkbox" data-chk="' + i + '"' + (st.checked.has(i) ? ' checked' : '') + '></td><td class="n">' + (i + 1) + '</td>'
+        + '<td><input type="text" data-col="Name" data-i="' + i + '" value="' + esc(f.name) + '"></td><td><input type="text" data-col="Level" data-i="' + i + '" value="' + esc(f.levelText || f.level) + '"></td>'
+        + '<td><input type="text" data-col="Height" data-i="' + i + '" value="' + esc(f.height) + '"></td><td><input type="text" data-col="Copy" data-i="' + i + '" value="' + esc(f.copyOf || '') + '"></td></tr>'; }
+      return h; };
+    const paint = () => { if(!root) return; root.querySelector('tbody').innerHTML = rowsHtml(); root.querySelector('.roof').textContent = st.roof || ''; const s = root.querySelector('.st'); s.textContent = st.status || ''; s.style.color = /≥|phải|Không|không|Chưa|cần|Chọn/.test(st.status || '') ? '#ff9a6a' : '#9aa4b2'; };
+    const edit = (op, extra) => { st.busy = st.busy.then(async () => {
+      const r = await call('floorsEdit', Object.assign({ table: st.table, op, reserved: st.reserved }, extra || {}));
+      st.table = r.table; st.roof = r.roof; st.spec = r.spec; st.ops.push(...(r.ops || [])); st.status = r.status || ''; if(r.select >= 0) st.cur = r.select; st.checked.clear(); paint();
+    }).catch(err => { if(err && err.code !== 'cancel'){ st.status = err.message || String(err); paint(); } }); return st.busy; };
+    const css = '<style>.dvdr-fl table{border-collapse:collapse;width:100%;font-size:12px}.dvdr-fl th,.dvdr-fl td{border-bottom:1px solid #3a4658;padding:2px 4px;text-align:left}.dvdr-fl td.n{width:24px;color:#9aa4b2}'
+      + '.dvdr-fl td input[type=text]{width:100%;box-sizing:border-box}.dvdr-fl tr.cur td{background:rgba(47,111,176,.25)}.dvdr-fl .bar{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.dvdr-fl .box{max-height:calc(100vh - 330px);overflow:auto}'
+      + '.dvdr-fl .roof,.dvdr-fl .st{font-size:11px;margin-top:4px;color:#9aa4b2;white-space:normal}.dvdr-fl .ap{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;align-items:center}</style>';
+    const html = css + '<div class="dvdr-fl" translate="no"><div style="color:#9aa4b2;font-size:11px;margin-bottom:6px">Bảng tầng dùng chung cả bản vẽ — bảng cột, vách, lọc tầng của mô hình 3D, Trung tâm cấu kiện. Tầng trên cùng ở đầu bảng.</div>'
+      + '<div class="bar"><button type="button" data-op="addTop" title="Thêm một tầng trên cùng (chép chiều cao tầng trên cùng)">＋ Thêm tầng trên</button><button type="button" data-op="addBottom" title="Thêm một tầng dưới cùng (cao độ = tầng dưới cùng − chiều cao)">＋ Thêm tầng hầm</button>'
+      + '<button type="button" data-op="insert" title="Chèn một tầng ngay trên tầng đang chọn (chép chiều cao); các tầng trên dời lên, dữ liệu từng tầng của cột, vách, lõi đi theo tầng của nó">＋ Chèn tầng</button>'
+      + '<button type="button" data-op="delete" title="Xóa tầng đang chọn (các tầng trên hạ xuống)">✕ Xóa tầng</button><button type="button" data-op="typical" title="Tích các tầng liền nhau rồi bấm: các tầng trên giống tầng thấp nhất đã chọn. Một tầng: bỏ điển hình của tầng đó.">Điển hình</button>'
+      + '<button type="button" data-op="fromColumns" title="Lấy tầng dùng chung của bảng cột">Lấy từ bảng cột</button></div>'
+      + '<div class="bar"><span>Nhập nhanh:</span><input type="text" data-quick style="flex:1;min-width:140px" value="' + esc(st.spec) + '" placeholder="3900 3600x4 3300" title="Chiều cao các tầng từ dưới lên (mm), lặp lại bằng x"><button type="button" data-op="quick">Tạo lại bảng</button></div>'
+      + '<div class="box"><table><thead><tr><th></th><th>#</th><th>Tên tầng</th><th>Cao độ mặt sàn (m)</th><th>Chiều cao tầng (mm)</th><th>Giống tầng (điển hình)</th></tr></thead><tbody></tbody></table></div>'
+      + '<div class="roof"></div><div class="ap">Áp cho: <label><input type="checkbox" data-ap="columns" checked> Bảng cột (tầng dùng chung)</label><label><input type="checkbox" data-ap="walls" checked> Vách lỗ mở</label><label><input type="checkbox" data-ap="cores" checked> Vách lõi</label></div>'
+      + '<div class="st"></div></div>';
+    const d = A.dialog({ title: 'Tầng dự án', html, okText: 'Lưu', help: false, wide: true,
+      ok: () => { st.busy.then(() => { if(d) d.close(); finish(true); }); return false; },
+      cancel: () => finish(null),
+      onOpen: r => { root = r; const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(820px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+        r.addEventListener('change', ev => { const t = ev.target;
+          if(t.dataset.col != null){ edit('cell', { i: +t.dataset.i, col: t.dataset.col, text: t.value }); return; }
+          if(t.dataset.chk != null){ const i = +t.dataset.chk; if(t.checked) st.checked.add(i); else st.checked.delete(i); return; }
+          if(t.dataset.ap){ st.apply[t.dataset.ap] = t.checked; } });
+        r.addEventListener('focusin', ev => { const t = ev.target; if(t.dataset && t.dataset.i != null && +t.dataset.i !== st.cur){ st.cur = +t.dataset.i; for(const tr of r.querySelectorAll('tbody tr')) tr.classList.toggle('cur', +tr.dataset.i === st.cur); } });
+        r.addEventListener('click', ev => { const tr = ev.target.closest && ev.target.closest('tbody tr'); if(tr && !ev.target.closest('input')){ st.cur = +tr.dataset.i; for(const x of r.querySelectorAll('tbody tr')) x.classList.toggle('cur', x === tr); }
+          const b = ev.target.closest && ev.target.closest('button[data-op]'); if(!b || !r.contains(b)) return; const op = b.dataset.op;
+          if(op === 'insert' || op === 'delete') edit(op, { i: st.cur });
+          else if(op === 'typical') edit(op, { rows: st.checked.size ? [...st.checked] : [st.cur] });
+          else if(op === 'quick') edit(op, { spec: r.querySelector('[data-quick]').value });
+          else if(op === 'fromColumns') edit(op, { columns: memRows177('column') });
+          else edit(op); });
+        paint(); } });
+    D177.floorsDlg = { st, edit, root: () => root, ok: () => { st.busy.then(() => { if(d) d.close(); finish(true); }); } };
+  });
+}
+
+// ---------- DVDLUOITRUC: [Ve / Lay / Xoa] như bản AutoCAD
+const gridObjs177 = () => { const seen = new Set(), out = []; for(const e of ME()){ if(!e || rtype(e) !== 'DVDGRID') continue; const k = e.grp || e; if(seen.has(k)) continue; seen.add(k); out.push(e); } return out; };
+async function cmdGrid177(C){
+  try{
+    if(!(await need177(C, 'gridInit', 'DVDLUOITRUC'))) return;
+    const gi = await call('gridInit', { xml: nodXml177('GRID') });
+    const r = await A.getKw('Lưới trục (' + gi.state + ')', { kw: [{ k: 'VE', t: 'Ve' }, { k: 'LAY', t: 'Lay' }, { k: 'XOA', t: 'Xoa' }], def: 'Ve' });
+    if(!r) return; let kw = kwOf177(r); if(!kw) kw = 'VE';
+    if(kw === 'XOA'){
+      const old = gridObjs177(), tx = dataTx();
+      const n = applyRes({ erase: old.map(ensureH) }, 'DVDLUOITRUC: xoá lưới trục').del;
+      nodSet177(tx, 'GRID', gi.emptyXml); tx.end(); D177.last = { cmd: 'DVDLUOITRUC', kw, n };
+      C.log('Đã xóa lưới trục (' + n + ' đối tượng DVD Rebar vẽ).'); return; }
+    if(kw === 'LAY'){
+      const s = await A.getSel('Chọn các đường trục và ký hiệu tên trục (vòng tròn + chữ / block thuộc tính):');
+      const sel = (s && s.sel) || []; const seen = new Set(), ents = [];
+      for(const e of sel){ const k = e.grp || e; if(seen.has(k)) continue; seen.add(k);
+        if(e.grp && e.bm){ const P = partsOf(e), att = P.filter(x => x.att && String(x.text || '').trim()).map(x => ({ text: String(x.text) })), bt = P.find(x => !x.att && x.type === 'TEXT' && String(x.text || '').trim().length && String(x.text).trim().length <= 4);
+          ents.push({ type: 'INSERT', pts: [[e.bm.e, e.bm.f]], attrs: att, blockText: bt ? String(bt.text).trim() : '', bbox: bboxOf(P) }); continue; }
+        if(e.grp) continue;
+        const g = geomOf(e); if(!g) continue;
+        if(e.type === 'TEXT') ents.push({ type: e.mt ? 'MTEXT' : 'TEXT', pts: g.pts, text: e.text, bbox: bboxOf([e]) });
+        else ents.push(g); }
+      if(!ents.length){ C.log('Không tìm thấy đường trục nào (Line / Polyline 2 đỉnh, dài ≥ 1 m).'); return; }
+      let x; try{ x = await call('gridScan', { ents }); }catch(err){ if(err && err.code === 'none'){ C.log(err.message); return; } throw err; }
+      const old = gi.drawn ? gridObjs177() : [], tx = dataTx();
+      if(old.length) applyRes({ erase: old.map(ensureH) }, 'DVDLUOITRUC: lấy lưới trục (xoá lưới cũ)');
+      nodSet177(tx, 'GRID', x.xml); tx.end(); D177.last = { cmd: 'DVDLUOITRUC', kw, res: x };
+      C.log(x.message); for(const n of x.notes || []) C.log('  ' + n); return; }
+    // Ve: hộp thông số có hình xem trước → điểm gốc → vẽ (thay lưới cũ của DVD Rebar)
+    const p = await gridDialog177(gi.params); if(!p) return;
+    let at;
+    if(!gi.empty){ const q = await A.getPoint('Điểm gốc lưới (giao trục ' + gi.first + ') <giữ gốc cũ>'); if(!q) return; at = q.pt ? [q.pt.x, q.pt.y] : gi.origin; }
+    else { const q = await A.getPoint('Điểm gốc lưới (giao trục dọc đầu và trục ngang đầu):'); if(!q || !q.pt) return; at = [q.pt.x, q.pt.y]; }
+    const old = gridObjs177();
+    const x = await call('gridDraw', { params: p, at, replaced: old.length > 0 });
+    const tx = dataTx();
+    const o = applyRes({ add: x.add, standards: x.standards, erase: old.map(ensureH) }, 'DVDLUOITRUC: lưới trục');
+    nodSet177(tx, 'GRID', x.xml); tx.end(); D177.last = { cmd: 'DVDLUOITRUC', kw, res: x, o };
+    C.log(x.message);
+  }catch(err){ report(C, err, 'DVDLUOITRUC'); } }
+/** hộp "Lưới trục" (thông số như GridParams bản AutoCAD) + hình xem trước của lõi; OK chỉ đóng khi lõi không báo lỗi (như Validate của hộp AutoCAD) */
+function gridDialog177(p0){
+  return new Promise(resolve => {
+    const st = { p: Object.assign({}, p0), err: null, seq: 0, t: null }; let root = null, done = false;
+    const finish = v => { if(done) return; done = true; clearTimeout(st.t); resolve(v); };
+    const F = [['1. Trục dọc (tên số)', [['SpacingX', 'Khoảng cách các trục (mm)', 't', 'Khoảng cách giữa các trục liền nhau từ trái sang phải, lặp lại bằng x — ví dụ 6000x3 7200'], ['NamesX', 'Tên trục', 't', 'Tên trục đầu (tự tăng: 1, 2, 3…) hoặc danh sách: 1,2,2\',3,4'], ['UseX', 'Có trục dọc', 'b']]],
+      ['2. Trục ngang (tên chữ)', [['SpacingY', 'Khoảng cách các trục (mm)', 't', 'Khoảng cách giữa các trục liền nhau từ dưới lên, ví dụ 5000x2'], ['NamesY', 'Tên trục', 't', 'Tên trục đầu (tự tăng: A, B, C…) hoặc danh sách: A,B,B\',C'], ['UseY', 'Có trục ngang', 'b']]],
+      ['3. Vẽ', [['Angle', 'Góc xoay (độ)', 't', 'Góc của trục ngang so với trục X của bản vẽ (ngược chiều kim đồng hồ)'], ['Ext', 'Kéo dài ngoài trục biên (mm)', 't'], ['BothEnds', 'Ký hiệu hai đầu', 'b', 'Vòng tròn tên trục ở cả hai đầu (tắt: chỉ đầu dưới / đầu trái)'],
+        ['Dims', 'Kích thước trục', 'b', 'Chuỗi kích thước giữa các trục và kích thước tổng'], ['Bubble', 'Bán kính vòng tròn (mm giấy)', 't']]]];
+    const form = () => F.map(([g, L]) => '<div class="card"><h4><span>' + esc(g) + '</span></h4>' + L.map(([k, lab, ty, tip]) => '<div class="row" title="' + esc(tip || lab) + '"><label>' + esc(lab) + '</label>'
+      + (ty === 'b' ? '<input type="checkbox" data-g="' + k + '"' + (st.p[k] ? ' checked' : '') + '>' : '<input type="text" data-g="' + k + '" value="' + esc(st.p[k]) + '" spellcheck="false">') + '<span></span></div>').join('') + '</div>').join('');
+    const preview = () => { clearTimeout(st.t); st.t = setTimeout(async () => { const seq = ++st.seq; const box = root && root.querySelector('.pvb'); if(!box) return;
+      try{ const r = await call('gridPreview', { params: st.p }); if(seq !== st.seq || !root) return; st.err = r.error || null; root.querySelector('.val').textContent = st.err ? '⚠ ' + st.err : '';
+        if(r.svg) box.innerHTML = r.svg; else box.textContent = st.err || ''; }
+      catch(err){ if(seq === st.seq && box) box.textContent = err.code === 'cancel' ? '' : 'Xem trước lỗi: ' + err.message; } }, 200); };
+    const html = CSS + '<div class="dvdr-pd"><div class="fm" translate="no"><div class="val"></div>' + form() + '</div><div class="pv"><div class="pvb" translate="no">Đang vẽ xem trước…</div><div style="color:#9aa4b2;font-size:11px">Lưới trục định vị: khoảng cách và tên trục dọc / ngang, góc xoay, cách vẽ. Ghi lặp lại bằng x: 6000x3 7200.</div></div></div>';
+    const d = A.dialog({ title: 'Lưới trục', wide: true, html, okText: 'Vẽ', help: false,
+      ok: () => { (async () => { const r = await call('gridPreview', { params: st.p }); if(r.error){ st.err = r.error; if(root) root.querySelector('.val').textContent = '⚠ ' + r.error; return; } if(d) d.close(); finish(Object.assign({}, st.p)); })().catch(err => { if(root) root.querySelector('.val').textContent = '⚠ ' + (err.message || err); }); return false; },
+      cancel: () => finish(null),
+      onOpen: r => { root = r; const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1000px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+        r.addEventListener('change', ev => { const t = ev.target, k = t.dataset && t.dataset.g; if(!k) return; st.p[k] = t.type === 'checkbox' ? t.checked : t.value; preview(); });
+        preview(); } });
+    D177.gridDlg = { st, set: (k, v) => { st.p[k] = v; const el = root && root.querySelector('[data-g="' + k + '"]'); if(el){ if(el.type === 'checkbox') el.checked = !!v; else el.value = v; } preview(); } };
+  });
+}
+DVDCAD.addCommand('DVDTANG', 'DVD Rebar: tầng dự án — bảng tầng dùng chung của bản vẽ (tên, cao độ, chiều cao tầng, tầng điển hình), áp cho bảng cột / vách lỗ mở / vách lõi', C => cmdFloors177(C));
+DVDCAD.addCommand('DVDLUOITRUC', 'DVD Rebar: lưới trục — Ve (khoảng cách 6000x3 7200, tên 1, 2… / A, B…, góc xoay, kích thước) / Lay (lấy lưới có sẵn trong bản vẽ) / Xoa', C => cmdGrid177(C));
+for(const c of ['DVDTANG', 'DVDLUOITRUC']) MYCMDS.add(c);
+window.__dvdrebar177D = D177;
+
 /* ======================================================================= cấu hình */
 function settings(){
   DVDCAD.dialog({ title: 'DVD Rebar — cấu hình',
@@ -1913,7 +2066,8 @@ function ribbonDef(){
   return { en: 'DVD Rebar', vi: 'DVD Rebar', panels: [
     { id: 'dvdr-project', vi: 'Dự Án', en: 'Project', items: [
       big('DVDREBAR', 'Studio', 'Studio', 'PROPERTIES', [m('DVDREBAR', 'DVD Rebar Studio (bảng web, đăng nhập)', 'DVD Rebar Studio (web panel, sign in)', 'PROPERTIES'), m('DVDQUANLY', 'Trung tâm cấu kiện', 'Member center', 'LIST'), m('DVDBANGNEO', 'Bảng neo Dự án / Thống kê + mục DVD Rebar trong Thuộc tính (bật / tắt)', 'Docked panels Project / Schedule + DVD Rebar section in Properties (on / off)', 'PROPERTIES'), null,
-        m('DVDVE', 'Vẽ cấu kiện (chọn loại)', 'Draw member (pick type)', 'ADDINCMD'), m('DVDCHEN', 'Chèn lại hình nhận lần cuối', 'Insert last received drawing', 'INSERT')]),
+        m('DVDVE', 'Vẽ cấu kiện (chọn loại)', 'Draw member (pick type)', 'ADDINCMD'), m('DVDCHEN', 'Chèn lại hình nhận lần cuối', 'Insert last received drawing', 'INSERT'),
+        null, m('DVDTANG', 'Tầng dự án', 'Project floors', 'ELEV'), m('DVDLUOITRUC', 'Lưới trục', 'Grid', 'GRID')]),   // ---- Đợt 177 D
       big('DVDNAPBANVE', 'Lấy Dữ\nLiệu', 'Get\nData', 'IMPORT', [m('DVDNAPBANVE', 'Nạp bản vẽ DVD Rebar AutoCAD', 'Import DVD Rebar AutoCAD drawing', 'IMPORT')])] },
     { id: 'dvdr-members', vi: 'Cấu Kiện', en: 'Members', items: [
       big('DVDVEDAM', 'Dầm', 'Beam', 'RECTANG', [m('DVDVEDAM', 'Vẽ dầm', 'Draw beam', 'RECTANG'), m('DVDLANHTO', 'Lanh tô hàng loạt', 'Lintels', 'MLINE'), null, m('DVDQUANLY', 'Quản lý cấu kiện', 'Member manager', 'LIST')]),
@@ -1946,7 +2100,7 @@ function ribbonDef(){
 }
 // nút của ribbon bản AutoCAD chưa có ở bản web (tên theo ribbon AutoCAD)
 const NOT_YET = [
-  ['Dự Án', 'Trung tâm cấu kiện (bảng neo), Tầng dự án, Lưới trục, Mặt bằng kết cấu, Mẫu cấu kiện; Quét mặt bằng, Lấy dữ liệu dầm / cột / móng, Nhập ETABS / IFC, Vị trí 3D'],
+  ['Dự Án', 'Trung tâm cấu kiện (bảng neo), Mặt bằng kết cấu, Mẫu cấu kiện; Quét mặt bằng, Lấy dữ liệu dầm / cột / móng, Nhập ETABS / IFC, Vị trí 3D'],
   ['Cấu Kiện', 'Mặt cắt, Chép dầm, Dầm cong, Thép dầm trên mặt bằng; Quản lý cột / vách, Rải thép đai, Thép chờ vách; Sàn: ô dốc / sàn móng, nối thép sàn tự động, mặt bằng bố trí thép theo tầng (khu riêng), Quản lý sàn / Xác định sàn trên bản vẽ, Gia cường lỗ vẽ riêng, Gia cường; Bố trí / tọa độ cọc, Thép lưới móng, Thép chờ cột; Cấu kiện bất kỳ, Quản lý cấu kiện đặc biệt'],   // Đợt 176 K: lanh tô, vách vát, tường vây, móng bè, lồng cọc, giằng, thang đặc biệt, cấu kiện đặc biệt, bể đã có
   ['Thép', 'Vẽ thép theo hình dạng, Thanh thép vẽ tự do, Neo thép, Chuyển thép CAD; Dời thép'],
   ['Cắt Nối', 'Cắt thép, Cắt tự động, Mạch ngừng, Vùng cắt, Chia theo cây, Nối thép, Gộp đoạn'],
