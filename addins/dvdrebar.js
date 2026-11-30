@@ -1899,6 +1899,211 @@ DVDCAD.addCommand('DVDTIMTHEP', 'DVD Rebar: tìm thép theo cấu kiện / số 
 DVDCAD.addCommand('DVDLOC', 'DVD Rebar: lọc đối tượng DVD Rebar theo loại (thép, đai, hình thể hiện, tag, đường rải, chữ chiều dài đoạn) — chọn / ẩn / hiện', C => cmdFilter176(C));
 // ---- hết Đợt 176 C
 
+/* ---- Đợt 177 X (W4 lô sau): lệnh panel Cắt Nối của bản AutoCAD — tên lệnh, lời nhắc, từ khoá như bản AutoCAD. Logic ở lõi (RPC của Web177X.cs → Pure\Core\W177X: BarCut177,
+   CutCore177, AutoCut.Compute — cùng hàm DVD Rebar bản AutoCAD gọi); add-in hỏi người dùng, gửi mọi đối tượng thép của bản vẽ làm ngữ cảnh (run176) và áp { add, modify, erase }
+   trong một bước UNDO. Vùng cắt (DVDVUNGCAT) là polyline kín trên lớp vùng cắt của Cài đặt (DVD_VUNGCAT) như AutoCAD; vùng cắt sàn mang XDATA DVDRebar CUTZONE (LAYER, DIR).
+   DVDCATTHEP · DVDCATTUDONG · DVDVUNGCAT · DVDCHIATHEP · DVDNOITHEP · DVDGOPDOAN */
+const C177 = { stock: null, lapF: null, zoneLayer: 'DVD_VUNGCAT' };
+const CMDS177 = ['DVDCATTHEP', 'DVDCATTUDONG', 'DVDVUNGCAT', 'DVDCHIATHEP', 'DVDNOITHEP', 'DVDGOPDOAN'];
+for(const c of CMDS177) MYCMDS.add(c);
+const pts177 = p => [p.x, p.y];
+/** thanh thép chọn sẵn (lúc lệnh bắt đầu) hoặc quét chọn */
+async function bars177(C, msg){
+  const pre = realBars176((EV.pre177 || []).map(e => DVDCAD.live(e)).filter(Boolean)); EV.pre177 = null; if(pre.length) return pre;
+  return realBars176(((await A.getSel(msg, { filter: e => rtype(e) === 'REBAR' })) || {}).sel); }
+/** cấu hình cắt của lõi (lớp vùng cắt, cây thép, hệ số nối) + loại thanh của DVDCATTHEP */
+async function info177(handles){ const r = await call('classifyBars', { items: handles && handles.length ? items176() : [], handles: handles || [] }); if(r && r.zoneLayer) C177.zoneLayer = r.zoneLayer; return r || {}; }
+// ---------- DVDCATTHEP: quét chọn thanh của mọi cấu kiện, tự nhận loại: thép cột / thép chủ đứng → đường cắt 2 điểm (nối vùng nén); thép sàn → đường cắt, nối chồng; dầm / thanh khác → một vị trí
+async function cmdCut177(C){
+  try{
+    if(!(await need176(C, 'cutBars', 'DVDCATTHEP'))) return;
+    const bars = await bars177(C, 'Chọn các thanh thép cần cắt (dầm, cột, sàn, thép vòng):'); if(!bars.length){ C.log('DVDCATTHEP: không có thanh thép nào để cắt.'); return; }
+    const inf = await info177(bars.map(ensureH)), rows = inf.rows || [], by = k => rows.filter(r => r.cls === k).map(r => r.handle);
+    const NAME = { column: 'thép cột / vách', slab: 'thép sàn', beam: 'thép dầm / thanh khác', ring: 'thép vòng' }, order = ['column', 'slab', 'beam', 'ring'].filter(k => by(k).length);
+    const st = by('stirrup').length;
+    if(!order.length){ C.log(st ? 'DVDCATTHEP: chỉ chọn thép đai (' + st + ' thanh) — thép đai không cắt theo vị trí.' : 'DVDCATTHEP: không có thanh thép nào để cắt.'); return; }
+    if(st) C.log('DVDCATTHEP: bỏ qua ' + st + ' thanh đai.');
+    const many = order.length > 1; if(many) C.log('DVDCATTHEP: đã chọn ' + order.map(k => by(k).length + ' ' + NAME[k]).join(', ') + ' — cắt lần lượt từng loại.');
+    for(const k of order){ const hs = by(k).filter(h => byH(h)); if(!hs.length) continue;
+      if(many) C.log('— ' + NAME[k] + ' (' + hs.length + ' thanh):');
+      if(k === 'column'){
+        const p1 = await A.getPoint('Chọn điểm đầu tiên:'); if(!p1 || !p1.pt) return;
+        const p2 = await A.getPoint('Chọn điểm thứ hai:', { base: p1.pt }); if(!p2 || !p2.pt) return;
+        await run176(C, 'DVDCATTHEP', 'cutBars', { handles: hs, mode: 'column', p1: pts177(p1.pt), p2: pts177(p2.pt) }, hs.length + ' ' + NAME[k]); }
+      else if(k === 'slab'){
+        const p1 = await A.getPoint('Chọn điểm đầu tiên'); if(!p1 || !p1.pt) return;
+        const p2 = await A.getPoint('Chọn điểm thứ hai', { base: p1.pt }); if(!p2 || !p2.pt) return;
+        const lf0 = +inf.lapFactor || 40; const r = await A.getNum((inf.barGrade ? 'Chiều dài nối chồng (×d, giữ mặc định: theo mác từng thanh)' : 'Chiều dài nối chồng (×d)') + ' <' + lf0 + '>', { def: lf0 });
+        await run176(C, 'DVDCATTHEP', 'cutBars', { handles: hs, mode: 'line', p1: pts177(p1.pt), p2: pts177(p2.pt), lapFactor: r && r.num > 0 ? r.num : lf0 }, hs.length + ' ' + NAME[k]); }
+      else if(k === 'beam'){
+        const p = await A.getPoint('Chọn vị trí cắt (tâm đoạn nối):'); if(!p || !p.pt) return;
+        await run176(C, 'DVDCATTHEP', 'cutBars', { handles: hs, mode: 'point', at: pts177(p.pt) }, hs.length + ' ' + NAME[k]); }
+      else C.log('DVDCATTHEP: ' + hs.length + ' thép vòng kín — cắt thép vòng (chọn mối nối trên vòng) chưa có trên bản web, dùng bản AutoCAD.'); }
+  }catch(err){ report(C, err, 'DVDCATTHEP'); } }
+// ---------- vùng cắt trên bản vẽ (polyline kín trên lớp vùng cắt; XDATA CUTZONE LAYER / DIR của vùng cắt sàn)
+function zones177(){
+  const L = String(C177.zoneLayer || 'DVD_VUNGCAT').toUpperCase(), out = [];
+  for(const e of ME()){ if(!e || e.grp || e.type !== 'POLYLINE' || !e.closed || String(e.layer || '').toUpperCase() !== L) continue; const g = geomOf(e); if(!g || !g.pts || g.pts.length < 3) continue;
+    const k = rkv(e); out.push({ pts: g.pts, layer: String(k.TYPE || '').toUpperCase() === 'CUTZONE' ? String(k.LAYER || '') : '', dir: String(k.TYPE || '').toUpperCase() === 'CUTZONE' ? String(k.DIR || '') : '', ent: e }); }
+  return out; }
+// ---------- DVDCATTUDONG: cắt tự động theo chiều dài cắt ưu tiên (ước số cây 11.7 m), mối nối trong vùng cắt
+async function cmdAutoCut177(C){
+  try{
+    if(!(await need176(C, 'autoCutBars', 'DVDCATTUDONG'))) return;
+    await info177([]); const zs = zones177();
+    C.log('DVDCATTUDONG: ' + (zs.length ? zs.length + ' vùng cắt trên bản vẽ (lớp ' + C177.zoneLayer + ') — mối nối đặt trong vùng.' : 'chưa có vùng cắt (DVDVUNGCAT) — mối nối đặt theo chiều dài cắt ưu tiên.'));
+    const bars = await bars177(C, 'Chọn các thanh thép cần cắt (dầm, cột, sàn, móng, thép vòng):'); if(!bars.length) return;
+    const res = await run176(C, 'DVDCATTUDONG', 'autoCutBars', { handles: bars.map(ensureH), zones: zs.map(z => ({ pts: z.pts, layer: z.layer, dir: z.dir })) }, bars.length + ' thanh');
+    if(res && res.settings) C.log(res.settings);
+  }catch(err){ report(C, err, 'DVDCATTUDONG'); } }
+// ---------- DVDVUNGCAT: chữ nhật 2 góc / DaGiac; Chon polyline kín; TuDong: vùng cắt sàn theo ô sàn; Xoa
+function zoneEnt177(pts, xd, color){
+  const lay = layerName(C177.zoneLayer || 'DVD_VUNGCAT'); if(!A.layerNames().includes(lay)) A.addLayer(lay);
+  const parts = buildV2({ v: 3, standards: {}, ents: [{ type: 'LWPOLYLINE', layer: lay, color: color || 256, pts: pts.map(p => [p.x, p.y]), bulges: pts.map(() => 0), closed: true }] }, 0, 0, { flat: false });
+  const e = parts[0]; if(!e) return null; e.hnd = nextHandle(); if(xd) e.xd = [[RAPP, xd]]; return e; }
+async function cmdZone177(C){
+  try{
+    await info177([]);
+    const pre = (EV.pre177 || []).map(e => DVDCAD.live(e)).filter(Boolean); EV.pre177 = null;
+    const slabsPre = pre.filter(e => rtype(e) === 'SLAB');
+    if(slabsPre.length){ await slabZones177(C, slabsPre); return; }
+    let r = await A.getPoint('Vẽ vùng cho phép cắt thép (góc thứ nhất)', { kw: [{ k: 'Chon', t: 'Chon' }, { k: 'TuDong', t: 'TuDong' }, { k: 'Xoa', t: 'Xoa' }] });
+    if(r && /^TuDong$/i.test(String(r.kw || ''))){ const s = await A.getSel('Lựa chọn các đối tượng để tạo vùng cắt:', { filter: e => rtype(e) === 'SLAB' }); await slabZones177(C, (s && s.sel) || []); return; }
+    if(r && /^Chon$/i.test(String(r.kw || ''))){
+      const s = await A.getSel('Chọn các polyline kín làm vùng cắt:', { filter: e => e.type === 'POLYLINE' }); const L = ((s && s.sel) || []).filter(e => e.closed && !e.grp);
+      const lay = layerName(C177.zoneLayer); if(!A.layerNames().includes(lay)) A.addLayer(lay);
+      const rep = L.map(e => { const w = jclone(e); delete w.userAdded; w.layer = lay; delete w.col; delete w.aci; w.bl = 1; return [e, w]; });
+      if(rep.length){ mine(rep.map(x => x[1])); A.commit({ rep }, 'DVDVUNGCAT: ' + rep.length + ' polyline kín → vùng cắt'); }
+      C.log('DVDVUNGCAT: đã chuyển ' + rep.length + ' polyline kín thành vùng cắt thép (layer ' + lay + ', không in).'); return; }
+    if(r && /^Xoa$/i.test(String(r.kw || ''))){ const zs = zones177().map(z => z.ent); if(zs.length) A.commit({ del: zs }, 'DVDVUNGCAT: xoá ' + zs.length + ' vùng cắt'); C.log('DVDVUNGCAT: đã xóa ' + zs.length + ' vùng cắt thép.'); return; }
+    let k = 0;
+    while(r && r.pt){
+      const p1 = r.pt; let verts = [p1];
+      const c = await A.getPoint('Góc đối diện', { base: p1, rubber: false, kw: [{ k: 'DaGiac', t: 'DaGiac' }], preview: (g, p) => g.poly([p1, { x: p.x, y: p1.y }, p, { x: p1.x, y: p.y }], true) });
+      if(c && /^DaGiac$/i.test(String(c.kw || ''))){ let last = p1;
+        for(;;){ const q = await A.getPoint('Đỉnh tiếp theo của vùng (đã có ' + verts.length + ' đỉnh, Enter để đóng vùng):', { base: last, rubber: false, preview: (g, p) => g.poly(verts.concat([p]), true) }); if(!q || !q.pt) break;
+          if(Math.hypot(q.pt.x - last.x, q.pt.y - last.y) < 1e-6) continue; verts.push(q.pt); last = q.pt; }
+        if(verts.length < 3){ C.log('Vùng đa giác cần ít nhất 3 đỉnh — bỏ qua.'); verts = null; } }
+      else if(c && c.pt) verts = [p1, { x: c.pt.x, y: p1.y }, c.pt, { x: p1.x, y: c.pt.y }];
+      else verts = null;
+      if(verts){ const e = zoneEnt177(verts); if(e){ mine([e]); A.commit({ add: [e] }, 'DVDVUNGCAT: vùng cắt thép'); k++; } }
+      r = await A.getPoint('Góc thứ nhất vùng cắt (đã vẽ ' + k + ', Enter để kết thúc):');
+    }
+    if(k > 0) C.log('DVDVUNGCAT: đã vẽ ' + k + ' vùng cắt thép. DVDCATTUDONG sẽ chỉ đặt mối nối trong các vùng này.');
+  }catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDVUNGCAT'); } }
+/** vùng cắt sàn cho các ô sàn (XDATA SLAB): lớp trên ("T") nối 1/3 giữa nhịp, lớp dưới ("B") nối tại gối (1/4 nhịp + vượt mép ô) — mỗi phương X / Y một bộ (như CutCommands.SlabZones) */
+async function slabZones177(C, slabs){
+  const inf = await info177([]), over = Math.max(0, +inf.slabZoneOver || 0), add = []; let n = 0;
+  for(const s of slabs){ const g = geomOf(s); if(!g || !g.pts || g.pts.length < 3) continue; n++;
+    const xs = g.pts.map(p => p[0]), ys = g.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), lx = x1 - x0, ly = y1 - y0;
+    const Z = (a0, b0, a1, b1, layer, dir) => { if(a1 - a0 < 1 || b1 - b0 < 1) return; const e = zoneEnt177([{ x: a0, y: b0 }, { x: a1, y: b0 }, { x: a1, y: b1 }, { x: a0, y: b1 }],
+      [[1000, 'TYPE'], [1000, 'CUTZONE'], [1000, 'LAYER'], [1000, layer], [1000, 'DIR'], [1000, dir]], layer === 'T' ? 30 : 150); if(e) add.push(e); };
+    Z(x0 + lx / 3, y0 - over, x1 - lx / 3, y1 + over, 'T', 'X'); Z(x0 - over, y0 + ly / 3, x1 + over, y1 - ly / 3, 'T', 'Y');
+    Z(x0 - over, y0 - over, x0 + lx / 4, y1 + over, 'B', 'X'); Z(x1 - lx / 4, y0 - over, x1 + over, y1 + over, 'B', 'X');
+    Z(x0 - over, y0 - over, x1 + over, y0 + ly / 4, 'B', 'Y'); Z(x0 - over, y1 - ly / 4, x1 + over, y1 + over, 'B', 'Y'); }
+  if(add.length){ mine(add); A.commit({ add }, 'DVDVUNGCAT: vùng cắt sàn ' + n + ' ô'); }
+  C.log(n === 0 ? 'DVDVUNGCAT: không có ô sàn nào được chọn (DVDTHEPSAN).' : 'DVDVUNGCAT: đã tạo ' + add.length + ' vùng cắt cho ' + n + ' ô sàn: lớp trên (cam) nối giữa nhịp, lớp dưới (xanh) nối tại gối, vượt mép ô ' + fmtN(over, 0) + ' mm. DVDCATTUDONG chọn vùng theo lớp / phương của thanh.'); }
+// ---------- DVDCHIATHEP: chia thanh dài hơn cây thép thành các đoạn có nối chồng
+async function cmdSplit177(C){
+  try{
+    if(!(await need176(C, 'splitStock', 'DVDCHIATHEP'))) return;
+    const bars = await bars177(C, 'Chọn các thanh thép cần chia theo cây thép:'); if(!bars.length) return;
+    const inf = await info177([]); const s0 = C177.stock || +inf.stock || 11700, l0 = C177.lapF || +inf.lapFactor || 40;
+    const s = await A.getNum('Chiều dài đoạn cắt tối đa (mm) <' + s0 + '>', { def: s0 }); const stock = s && s.num > 0 ? s.num : s0;
+    const l = await A.getNum((inf.barGrade ? 'Hệ số nối chồng (×d, giữ mặc định: theo mác từng thanh)' : 'Hệ số nối chồng (×d)') + ' <' + l0 + '>', { def: l0 }); const lapF = l && l.num > 0 ? l.num : l0;
+    await run176(C, 'DVDCHIATHEP', 'splitStock', { handles: bars.map(ensureH), stock, lapFactor: lapF }, bars.length + ' thanh, cây ' + stock);
+  }catch(err){ report(C, err, 'DVDCHIATHEP'); } }
+// ---------- DVDNOITHEP: nối hai thanh thẳng hàng thành một
+async function cmdJoin177(C){
+  try{
+    if(!(await need176(C, 'joinBars', 'DVDNOITHEP'))) return;
+    const a = await A.getEnt('Chọn thanh thép thứ nhất:', { filter: e => !!barOf(e) }); if(!a || !a.ent) return;
+    const b = await A.getEnt('Chọn thanh thép thứ hai:', { filter: e => !!barOf(e) }); if(!b || !b.ent) return;
+    const ba = barOf(a.ent), bb = barOf(b.ent); if(ba === bb){ C.log('Hai lần chọn cùng một thanh.'); return; }
+    await run176(C, 'DVDNOITHEP', 'joinBars', { a: ensureH(ba), b: ensureH(bb) }, 'nối 2 thanh');
+  }catch(err){ report(C, err, 'DVDNOITHEP'); } }
+// ---------- DVDGOPDOAN: gộp các đoạn của một thanh đã cắt / nối thành một thanh gốc (3a, 3b…)
+async function cmdMerge177(C){
+  try{
+    if(!(await need176(C, 'mergePieces', 'DVDGOPDOAN'))) return;
+    const pre = barsOf176((EV.pre177 || []).map(e => DVDCAD.live(e)).filter(Boolean)); EV.pre177 = null;
+    const bars = pre.length ? pre : barsOf176(((await A.getSel('Chọn các đoạn của một thanh thép đã cắt / nối (cả đoạn nối cột cũ) để gộp thành 3a, 3b…:', { filter: e => !!barOf(e) })) || {}).sel);
+    if(!bars.length) return;
+    await run176(C, 'DVDGOPDOAN', 'mergePieces', { handles: bars.map(ensureH) }, bars.length + ' đoạn');
+  }catch(err){ report(C, err, 'DVDGOPDOAN'); } }
+// ---------- DVDDOITHEP (chế độ mặc định): dời các thanh chọn cùng tag (+ đường dẫn, vạch) và nhãn chiều dài đoạn ở cùng hình vẽ (như RebarCommands.Companions: tag / nhãn cách thanh
+// ≤ max(500, 15 × tỉ lệ)); TrienKhai / TungThanh / KhungBocTach chưa có trên bản web
+function companions177(bars, tol){
+  const hs = new Set(bars.map(b => ensureH(b))), out = [], seen = new Set();
+  const near = (e, b) => { const g = geomOf(e), V = (geomOf(b) || {}).pts || []; const p = g && g.pts && g.pts[0]; if(!p || V.length < 2) return true; let d = Infinity;
+    for(let i = 1; i < V.length; i++){ const a = V[i - 1], c = V[i], dx = c[0] - a[0], dy = c[1] - a[1], L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0; d = Math.min(d, Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1])); } return d <= tol; };
+  for(const e of rebarObjs()){ const t = rtype(e); if(t !== 'TAG' && t !== 'BARLBL') continue; const h = String(rkv(e).REBAR || '').toUpperCase(); if(!hs.has(h)) continue;
+    const b = byH(h); if(!b || !near(e, b)) continue; for(const p of partsOf(e)) if(!seen.has(p)){ seen.add(p); out.push(p); } }
+  return out; }
+async function cmdMove177(C){
+  try{
+    const pre = barsOf176((EV.pre177 || []).map(e => DVDCAD.live(e)).filter(Boolean)); EV.pre177 = null;
+    let bars = pre;
+    if(!bars.length){ const r = await A.getSel('Chọn thanh thép cần di chuyển', { filter: e => !!barOf(e), kw: [{ k: 'TrienKhai', t: 'TrienKhai' }, { k: 'TungThanh', t: 'TungThanh' }, { k: 'KhungBocTach', t: 'KhungBocTach' }] });
+      if(r && r.kw){ C.log('DVDDOITHEP ' + r.kw + ': chưa có trên bản web (bản triển khai liên kết / khung bóc tách — dùng bản AutoCAD). Chế độ mặc định dời thanh cùng tag, nhãn đoạn.'); return; }
+      bars = barsOf176(r && r.sel); }
+    if(!bars.length){ C.log('Không có thanh thép DVD Rebar nào được chọn.'); return; }
+    const inf = await info177([]).catch(() => ({})); const sc = +(inf && inf.scale) || 25;
+    const ents = []; const seen = new Set(); for(const b of bars) for(const p of partsOf(b)) if(!seen.has(p)){ seen.add(p); ents.push(p); }
+    const comp = companions177(bars, Math.max(500, 15 * sc)).filter(p => !seen.has(p));
+    const bp = await A.getPoint('Chọn điểm gốc:'); if(!bp || !bp.pt) return;
+    const dp = await A.getPoint('Chọn điểm:', { base: bp.pt }); if(!dp || !dp.pt) return;
+    const dx = dp.pt.x - bp.pt.x, dy = dp.pt.y - bp.pt.y; if(!dx && !dy) return;
+    const rep = ents.concat(comp).map(e => { const w = jclone(e); delete w.userAdded; if(typeof window.translateEnt === 'function') window.translateEnt(w, dx, dy); return [e, w]; });
+    mine(rep.map(x => x[1])); A.commit({ rep }, 'DVDDOITHEP: dời ' + bars.length + ' thanh + ' + comp.length + ' tag / nhãn');
+    C176.last = { cmd: 'DVDDOITHEP', bars: bars.length, comp: comp.length };
+    C.log('DVDDOITHEP: đã dời ' + bars.length + ' thanh thép cùng ' + comp.length + ' đối tượng đi kèm (tag, đường dẫn, nhãn chiều dài đoạn).');
+  }catch(err){ report(C, err, 'DVDDOITHEP'); } }
+// ---------- DVDNEOTHEP: thanh → biên (Line / Polyline / cung / đường tròn; biên kín = vùng neo) hoặc HCN → kiểu (TuDong / Thang / Be), lớp bảo vệ, đoạn bẻ → phía bẻ → neo
+const A177 = { mode: 'TuDong', cover: -1, leg: 0 };
+async function cmdAnchor177(C){
+  try{
+    if(!(await need176(C, 'anchorBars', 'DVDNEOTHEP'))) return;
+    const bars = await bars177(C, 'Chọn các thanh thép cần neo vào biên:'); if(!bars.length) return;
+    let bnd = null, rect = null;
+    while(!bnd && !rect){
+      const r = await A.getEnt('Chọn đường biên neo (Line, Polyline, cung, đường tròn; biên kín = vùng neo) hoặc', { kw: [{ k: 'HCN', t: 'HCN' }], filter: e => !barOf(e) && !e.grp && /^(LINE|POLYLINE|CIRCLE|ARC)$/.test(e.type) });
+      if(r && /^HCN$/i.test(String(r.kw || ''))){ const p1 = await A.getPoint('Góc thứ nhất của vùng neo:'); if(!p1 || !p1.pt) return;
+        const p2 = await A.getPoint('Góc đối diện của vùng neo:', { base: p1.pt, rubber: false, preview: (g, p) => g.poly([p1.pt, { x: p.x, y: p1.pt.y }, p, { x: p1.pt.x, y: p.y }], true) }); if(!p2 || !p2.pt) return;
+        if(Math.abs(p1.pt.x - p2.pt.x) < 1 || Math.abs(p1.pt.y - p2.pt.y) < 1){ C.log('Hình chữ nhật suy biến, chọn lại.'); continue; } rect = [pts177(p1.pt), pts177(p2.pt)]; break; }
+      if(!r || !r.ent) return;
+      const g = geomOf(r.ent); if(!g || !g.pts){ C.log('Đối tượng không làm biên neo được (cần Line, Polyline, cung, đường tròn không phải thanh thép), chọn lại.'); continue; }
+      bnd = { type: g.type, pts: g.pts, bulges: g.bulges, closed: !!g.closed, radius: g.radius, a1: g.a1, a2: g.a2 };
+      if(g.type === 'ARC'){ bnd.a1 = (+r.ent.a1 || 0) * Math.PI / 180; bnd.a2 = (+r.ent.a2 || 0) * Math.PI / 180; } }   // góc cung của DVDCAD: độ → radian (lõi)
+    const inf = await info177([]); if(A177.cover < 0) A177.cover = +inf.cover > 0 ? +inf.cover : 25;
+    const closed = rect || (bnd && (bnd.closed || bnd.type === 'CIRCLE'));
+    const NAME = { TuDong: 'tự động (thẳng đủ La, không đủ thì bẻ)', Thang: 'neo thẳng', Be: 'bẻ neo' };
+    for(;;){
+      const r = await A.getKw('Neo thép (' + (closed ? 'vùng neo kín: La tính từ mép vào' : 'biên hở = mép bê tông') + '): kiểu ' + NAME[A177.mode] + ', lớp bảo vệ ' + fmtN(A177.cover, 0) + ' mm' + (A177.leg > 0 ? ', đoạn bẻ ' + fmtN(A177.leg, 0) + ' mm' : '') + ', La theo Cài đặt (TCVN 5574, theo Φ / mác)',
+        { kw: ['OK', 'TuDong', 'Thang', 'Be', 'LopBaoVe', 'DoanBe'].map(k => ({ k, t: k })), def: 'OK' });
+      const k = String((r && r.kw) || 'OK');
+      if(/^OK$/i.test(k)) break;
+      if(/^(TuDong|Thang|Be)$/i.test(k)) A177.mode = ['TuDong', 'Thang', 'Be'].find(x => x.toUpperCase() === k.toUpperCase());
+      else if(/^LopBaoVe$/i.test(k)){ const n = await A.getNum('Lớp bảo vệ từ biên tới đầu thanh (mm) <' + A177.cover + '>', { def: A177.cover }); if(n && n.num >= 0) A177.cover = n.num; }
+      else if(/^DoanBe$/i.test(k)){ const n = await A.getNum("Đoạn bẻ neo (mm, 0 = theo La / 'Móc neo thanh thép (×d)') <" + A177.leg + '>', { def: A177.leg }); if(n && n.num >= 0) A177.leg = n.num; } }
+    let side = null;
+    if(A177.mode !== 'Thang'){ const sp = await A.getPoint('Chọn điểm về phía bẻ thép (Enter: tự động)'); if(sp && sp.pt) side = pts177(sp.pt); }
+    await run176(C, 'DVDNEOTHEP', 'anchorBars', Object.assign({ handles: bars.map(ensureH), mode: { TuDong: 'auto', Thang: 'straight', Be: 'bend' }[A177.mode], cover: A177.cover, leg: A177.leg },
+      rect ? { rect } : { boundary: bnd }, side ? { side } : {}), bars.length + ' thanh');
+  }catch(err){ report(C, err, 'DVDNEOTHEP'); } }
+DVDCAD.addCommand('DVDNEOTHEP', 'DVD Rebar: neo thép vào biên — đầu thanh kéo / cắt tới biên trừ lớp bảo vệ, neo thẳng La hoặc bẻ (TCVN 5574 của Cài đặt); biên kín = vùng neo, HCN', C => cmdAnchor177(C));
+MYCMDS.add('DVDNEOTHEP');
+DVDCAD.addCommand('DVDDOITHEP', 'DVD Rebar: dời thép — dời các thanh chọn cùng tag và nhãn chiều dài đoạn (TrienKhai / TungThanh / KhungBocTach: dùng bản AutoCAD)', C => cmdMove177(C));
+MYCMDS.add('DVDDOITHEP');
+DVDCAD.on && DVDCAD.on('commandWillStart', ev => { if(!ev.nested && /^(DVDCATTHEP|DVDCATTUDONG|DVDCHIATHEP|DVDGOPDOAN|DVDVUNGCAT|DVDDOITHEP)$/.test(String(ev.command || ''))){ try{ EV.pre177 = [...selEnts]; }catch(_){ EV.pre177 = null; } } });
+DVDCAD.addCommand('DVDCATTHEP', 'DVD Rebar: cắt thép theo vị trí — tự nhận loại thanh: thép cột / chủ đứng (đường cắt 2 điểm, nối vùng nén), thép sàn (đường cắt, nối chồng), dầm / thanh khác (một vị trí)', C => cmdCut177(C));
+DVDCAD.addCommand('DVDCATTUDONG', 'DVD Rebar: cắt thép tự động theo chiều dài cắt ưu tiên (ước số cây 11.7 m), mối nối trong vùng cắt', C => cmdAutoCut177(C));
+DVDCAD.addCommand('DVDVUNGCAT', 'DVD Rebar: vùng cho phép cắt, nối thép (cho cắt tự động) — chữ nhật / DaGiac, Chon polyline kín, TuDong theo ô sàn, Xoa', C => cmdZone177(C));
+DVDCAD.addCommand('DVDCHIATHEP', 'DVD Rebar: chia thanh dài hơn cây thép thành các đoạn có nối chồng', C => cmdSplit177(C));
+DVDCAD.addCommand('DVDNOITHEP', 'DVD Rebar: nối hai thanh thép thẳng hàng thành một', C => cmdJoin177(C));
+DVDCAD.addCommand('DVDGOPDOAN', 'DVD Rebar: gộp các đoạn của một thanh đã cắt thành một thanh gốc (số hiệu 3a, 3b…)', C => cmdMerge177(C));
+// ---- hết Đợt 177 X
+
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo
    ngôn ngữ giao diện DVDCAD. Thẻ đứng ngay sau Trang chủ; lệnh không lặp ở Add-ins › Lệnh add-in (DVDCAD.ribbonTab). */
@@ -1933,8 +2138,12 @@ function ribbonDef(){
     { id: 'dvdr-rebar', vi: 'Thép', en: 'Rebar', items: [
       big('DVDTAG', 'Tag', 'Tag', 'MLEADER', [m('DVDTAG', 'Tag số hiệu thép (nhiều thanh / TungThanh)', 'Rebar mark tag (many bars / one by one)', 'MLEADER'), m('DVDSOHIEU', 'Cập nhật số hiệu', 'Renumber marks', 'TCOUNT')]),   // ---- Đợt 176 C
       col(sm('DVDSUATHANH', 'Sửa Thép', 'Edit Rebar', 'STRETCH'), sm('DVDTHONGTINTHEP', 'Thông Tin Thép', 'Rebar Info', 'ID'), sm('DVDCHEPTHEP', 'Chép Thép', 'Copy Rebar', 'COPY')),
+      col(sm('DVDDOITHEP', 'Dời Thép', 'Move Rebar', 'MOVE'), sm('DVDNEOTHEP', 'Neo Thép', 'Anchor Rebar', 'EXTEND')),   // ---- Đợt 177 X (Neo thép vào biên: mục của Vẽ Thép ▾ bản AutoCAD)
       col(sm('DVDRAITHEP', 'Rải Thép', 'Array Bar', 'ARRAYPATH'), sm('DVDGANCK', 'Gán Cấu Kiện', 'Assign Member', 'ATTSYNC'), sm('DVDNHOMTHEP', 'Nhóm Thép', 'Group Bars', 'GROUP', [m('DVDNHOMTHEP', 'Nhóm thép', 'Group bars', 'GROUP'), m('DVDHUYNHOM', 'Hủy nhóm', 'Ungroup bars', 'UNGROUP')])),
       big('DVDCAPNHATTATCA', 'Cập\nNhật', 'Update', 'REGENALL', [m('DVDCAPNHATTATCA', 'Cập nhật tất cả (thép, số hiệu thiếu, bảng thống kê)', 'Update all (rebar, missing marks, schedules)', 'REGENALL'), m('DVDCAPNHAT', 'Cập nhật đường rải, hình thể hiện, tag', 'Update distributions, details, tags', 'REGEN'), m('DVDSOHIEU', 'Cập nhật số hiệu', 'Renumber marks', 'TCOUNT'), m('DVDLINKTK', 'Link thống kê', 'Relink schedules', 'UPDATEFIELD')])] },
+    { id: 'dvdr-cut', vi: 'Cắt Nối', en: 'Cut / Splice', items: [   // ---- Đợt 177 X: như BuildCut của ribbon AutoCAD (nút chính Cắt Thép ▾)
+      big('DVDCATTHEP', 'Cắt\nThép', 'Cut\nRebar', 'BREAK', [m('DVDCATTHEP', 'Cắt theo vị trí', 'Cut at position', 'BREAK'), m('DVDCATTUDONG', 'Cắt tự động', 'Auto cut', 'DIVIDE'), m('DVDVUNGCAT', 'Vùng cắt', 'Cut zones', 'RECTANG'),
+        m('DVDCHIATHEP', 'Chia theo cây', 'Split by stock length', 'MEASURE'), null, m('DVDNOITHEP', 'Nối thép', 'Join bars', 'JOIN'), m('DVDGOPDOAN', 'Gộp đoạn đã cắt', 'Merge cut pieces', 'JOIN')])] },
     { id: 'dvdr-check', vi: 'Kiểm Tra', en: 'Check', items: [   // ---- Đợt 176 C
       col(sm('DVDTIMTHEP', 'Tìm Thép', 'Find Rebar', 'FIND'), sm('DVDLOC', 'Lọc', 'Filter', 'FILTER'))] },
     { id: 'dvdr-publish', vi: 'Xuất Bản', en: 'Publish', items: [
@@ -1948,8 +2157,8 @@ function ribbonDef(){
 const NOT_YET = [
   ['Dự Án', 'Trung tâm cấu kiện (bảng neo), Tầng dự án, Lưới trục, Mặt bằng kết cấu, Mẫu cấu kiện; Quét mặt bằng, Lấy dữ liệu dầm / cột / móng, Nhập ETABS / IFC, Vị trí 3D'],
   ['Cấu Kiện', 'Mặt cắt, Chép dầm, Dầm cong, Thép dầm trên mặt bằng; Quản lý cột / vách, Rải thép đai, Thép chờ vách; Sàn: ô dốc / sàn móng, nối thép sàn tự động, mặt bằng bố trí thép theo tầng (khu riêng), Quản lý sàn / Xác định sàn trên bản vẽ, Gia cường lỗ vẽ riêng, Gia cường; Bố trí / tọa độ cọc, Thép lưới móng, Thép chờ cột; Cấu kiện bất kỳ, Quản lý cấu kiện đặc biệt'],   // Đợt 176 K: lanh tô, vách vát, tường vây, móng bè, lồng cọc, giằng, thang đặc biệt, cấu kiện đặc biệt, bể đã có
-  ['Thép', 'Vẽ thép theo hình dạng, Thanh thép vẽ tự do, Neo thép, Chuyển thép CAD; Dời thép'],
-  ['Cắt Nối', 'Cắt thép, Cắt tự động, Mạch ngừng, Vùng cắt, Chia theo cây, Nối thép, Gộp đoạn'],
+  ['Thép', 'Vẽ thép theo hình dạng, Thanh thép vẽ tự do, Chuyển thép CAD; Dời thép › TrienKhai / TungThanh / KhungBocTach'],   // ---- Đợt 177 X: DVDDOITHEP (dời thanh + tag + nhãn), DVDNEOTHEP đã có
+  ['Cắt Nối', 'Mạch ngừng, đợt đổ; cắt thép vòng kín; cắt so le / rải thêm đai trong đoạn nối thép cột'],   // ---- Đợt 177 X: Cắt thép, Cắt tự động, Vùng cắt, Chia theo cây, Nối thép, Gộp đoạn đã có
   ['Xuất Bản', 'Thống kê theo cấu kiện, Bê tông / cốp pha, Tổng hợp thép, QS, Bảng cấu kiện, So sánh / sửa / chuyển bảng, BVBS; Vẽ cấu kiện chưa vẽ, Đồng bộ bản vẽ; Dàn trang, Xuất Layout, Ghi chú, Danh mục, Đánh số tờ, Sửa đổi, Mã QR, Mặt bằng định vị; Xuất PDF / Excel, Phối thép'],
   ['Kiểm Tra · AI', 'Kiểm tra bản vẽ, Va chạm thép, Dọn dữ liệu; Mô hình 3D, Sửa thép trên 3D, Xuất ETABS / IFC; Trợ lý AI, MCP'],
   ['Tìm Lệnh · Hệ Thống', 'Tìm lệnh, Lệnh gần đây; Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Thư viện thép, Mẫu Excel, Template, Lớp; Có gì mới, Bản mới, Dự án mẫu']];
