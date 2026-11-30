@@ -355,3 +355,23 @@ Người dùng chọn **một bảng** (như AutoCAD): bảng neo phải "Thuộ
 - Bảng Thuộc tính **mở mặc định** ở trang chủ DVD Rebar: lần đầu sau bản này (`localStorage` `dvdrebar:g176props` chưa có) add-in mở bảng một lần (người dùng trước đó đã đóng bảng Thuộc tính DVD Rebar cũ); sau đó theo lựa chọn của người dùng (Ctrl+1 / nút trên thanh trạng thái).
 - Bảng neo trái "Dự án DVD Rebar" và dưới "Thống kê thép" giữ nguyên; thanh trạng thái còn hai nút; `DVDBANGNEO` / DVDCAIDAT bật / tắt cả hai bảng + mục; bố cục cũ của bảng phải (`dvd:dock:dvdrebar-thuoctinh`) được xoá.
 - Mục thu gọn / mở bằng bấm tiêu đề "DVD REBAR" (nhớ: `dvd:psec:dvdrebar`); các mục chung của bảng (Chung / Hình học…) cũng thu gọn / mở được. Giao diện sáng / tối: bảng Thuộc tính theo DVDCAD, trang trong mục nhận `theme` như các bảng neo.
+
+## Đợt 177 P (W4 các lô sau) — lệnh panel Xuất Bản như bản AutoCAD
+
+Tên lệnh, lời nhắc, từ khoá như DVD Rebar bản AutoCAD. Phần tính / vẽ bảng / tệp ở lõi DVD Rebar web (`Pure\Core\W177P\Publish177P`, `Notes177P` — bản AutoCAD gọi cùng hàm: bảng theo cấu kiện, bảng tổng hợp, bảng bê tông cốp pha, tệp Excel / CSV, số liệu dòng của bảng, ghi chú chung); add-in hỏi người dùng, gửi thép của bản vẽ (`items`, như `scheduleBars`) + cấu kiện kiểu khối / nạp từ AutoCAD (`entries`, như `schedule`) hoặc số liệu các bảng đã chèn (`rows`). Gói hình / tệp cần bản quyền.
+
+| Lệnh | Việc | RPC |
+|---|---|---|
+| `DVDTKCK` | Thép chọn / `TatCa` → xem trước (cấu kiện, SL, KL 1 CK, tổng) → góc trên trái: bảng **BẢNG TỔNG HỢP THÉP THEO CẤU KIỆN** (khối `DVDR_TK_n`, XDATA `[pubtable, tên, 1, member]`) | `pubTable { items, entries, kind: "member" }` |
+| `DVDTONGHOP` | Chọn bảng thống kê đã vẽ (cộng dồn; bảng tổng hợp trong vùng chọn bỏ để không cộng hai lần; bảng DVDTHONGKE chưa lưu số liệu → thép hiện tại) / `TuThep` (thép chọn / `TatCa`) → `Ngang` / `Doc` → bảng TỔNG HỢP CỐT THÉP (+ ống nối ren). `TheoTang` / `TheoDot` chỉ ở bản AutoCAD | `pubTable { rows \| items, kind: "summary", horizontal }` |
+| `DVDLINKTK` · `DVDCAPNHATTATCA` | Dựng lại thêm các bảng theo cấu kiện / tổng hợp tại chỗ (bảng từ thép: thép hiện tại cùng phạm vi; bảng từ bảng: số liệu mới của bảng nguồn) | như trên |
+| `DVDXUATEXCEL` | Thép chọn / `TatCa` / `TuBang` (hoặc chọn thẳng bảng) → `Xlsx` / `Csv`: tệp như bản AutoCAD (Thong_ke có L1…Ln + công thức + TỔNG HỢP bên phải, To_hop_thep, Kho_thep, Theo_cau_kien, Ong_noi_ren, đai mũ theo vùng; ô "Dạng" không có ảnh trên web) → tải về `<bản vẽ>_ThongKeThep.xlsx` / `_BangThongKe.xlsx` | `pubExport { items \| rows, format }` |
+| `DVDBVBS` | Thép chọn / `TatCa` → `<bản vẽ>_BVBS.abs` (BF2D / BF3D, đầu ren) | `pubBvbs { items, entries, project, plan }` |
+| `DVDPHOITHEP` | Thép chọn / bảng / Enter = cả bản vẽ → cây thép, cây khác, hao hụt lưỡi cắt → bảng hướng dẫn cắt (số cây, cách cắt, hao hụt theo Φ) → **Xuất Excel** (`To_hop_thep`, `Kho_thep`). Kho thép vụn: chỉ bản AutoCAD | `pubOptimize { …, stock, stocks, kerf, xlsx }` |
+| `DVDVESHOP` | Hộp chọn cấu kiện (chọn sẵn chưa vẽ / lỗi thời): chưa vẽ → chèn rời hàng ngang ở vùng trống bên phải bản vẽ (hoặc từ góc chọn), đã vẽ → vẽ lại tại chỗ (giữ sửa tay như DVDSUA) | `render v3`, `redrawKeep` (có sẵn) |
+| `DVDDONGBO` | Bản vẽ **lỗi thời** (dữ liệu cấu kiện đổi sau lần vẽ — dấu `loose.xh` gắn mỗi lần chèn / vẽ lại rời), **chưa vẽ**, **mồ côi** (nhóm `DVDR_…` của cấu kiện đã xoá) → vẽ lại / vẽ mới / gỡ hàng loạt | như trên |
+| `DVDGHICHU` | Hộp thông số (ký hiệu thép, bê tông, lớp bảo vệ, lớp bảo vệ móng, cốt thép theo Φ của thép đã vẽ, neo / nối, bản vẽ tham chiếu, dòng thêm, tỉ lệ, bề rộng, cỡ chữ) → góc trên trái: MText "GHI CHÚ:" (XDATA `TYPE GHICHU`). Ô ghi chú của khung tên dải đứng: chỉ bản AutoCAD | `pubNotes { params, drawn }` |
+
+Số liệu dòng của bảng chèn (dạng chuỗi `Publish177P.Serialize` — như Xrecord `DVDRebar_ROWS` của bảng bản AutoCAD) lưu cùng bản vẽ ở `DVDCAD_DATA › dx › dvdrebar177p`; lưu–mở DXF / DWG giữ đủ. Thẻ ribbon **Xuất Bản**: Thống Kê ▾ (Thống kê thép, Theo cấu kiện, Tổng hợp, BVBS, Link thống kê), Vẽ Shop Hàng Loạt ▾ (Vẽ cấu kiện chưa vẽ, Vẽ lại tại chỗ, Đồng bộ, Chèn rời), Dàn Trang ▾ (Ghi chú chung), cột Xuất Excel · Phối Thép. `DVDCHUACOWEB` bỏ các lệnh trên.
+
+Kiểm: `node tools/e2e/run.mjs … --p177` (`tools/e2e/p177.mjs`, lõi thật + máy chủ bản quyền thử); DVD Rebar bản AutoCAD: part tự kiểm **"Đợt 177 P"** (thân cũ = thân mới gọi lõi: bảng từng thực thể, Excel mọi sheet + ảnh, CSV từng byte, số liệu dòng, ghi chú chung; lõi trên bộ ghi = AutoCAD).
