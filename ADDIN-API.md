@@ -273,6 +273,7 @@ Dành cho add-in cần biết người dùng sửa gì trên bản vẽ (vd liê
 | `doubleclick` | `{ entity, object, xdata, preventDefault() }` — nhấp đúp một đối tượng khi không chạy lệnh; `ev.preventDefault()` bỏ hành vi mặc định (sửa chữ, bảng thuộc tính, sửa khối) để add-in mở hộp thoại riêng |
 | `undo` / `redo` | `{ appended, erased, modified }` — đối tượng thêm lại / gỡ đi / đổi qua lại của bước vừa hoàn tác / làm lại |
 | `drawingLoaded` | `{ name }` |
+| `beforeSaveNod` | (v6s) `{ groupHandle(tên), handleOf(e), groups: [{ name, handle }] }` — **đồng bộ, giữa lúc ghi** DXF / DWG cả bản vẽ: đối tượng và nhóm đã có handle của tệp đang ghi (DVDCAD đánh lại handle mỗi lần lưu; DWG giữ đúng các handle này), từ điển gốc (NOD) chưa ghi. Add-in đặt lại mục NOD của nó (`DVDCAD.setDictionary`) khi dữ liệu trong đó trỏ handle — vd XML cấu kiện ghi handle nhóm liên kết. `DVDCAD.groups()` lúc này còn handle cũ (tệp vừa mở / lần lưu trước) → đổi cũ → mới theo tên nhóm. Không gọi lệnh / `await` trong hàm nghe |
 
 - `objects` gom thành **đối tượng logic**: khối chèn / kích thước (mọi thành phần cùng `e.grp`) là một đối tượng `{ id, type: 'INSERT' | 'DIMENSION' | loại, block, entities }`. `DVDCAD.objectOf(e)` → đối tượng logic chứa `e`.
 - Mỗi đối tượng có mã bền `e._oid` (giữ qua sửa, UNDO; không ghi ra tệp). Bản sao nhận mã mới. `DVDCAD.oidOf(e)`, `DVDCAD.byOid(id)`; `DVDCAD.live(e)` → bản đang sống của một đối tượng đã bị lệnh sửa thay (cùng `_oid`). `xdata.set` / `group.add` tự nhận đối tượng cũ theo cách này.

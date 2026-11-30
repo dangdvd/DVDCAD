@@ -634,9 +634,12 @@ if (CADDIR) {
             const red = await waitFor("location.pathname === '/cad/' && !!(window.DVDAcad && window.DVDCAD && window.DVDCAD.docks) && document.readyState === 'complete' ? 1 : 0", 90000);
             if (!red) return { ok: false, detail: "không chuyển sang /cad/: " + await ev("location.href") };
             const ready = await waitFor("(() => { const B = window.__dvdrebarBridge; return B && B.core.ready && B.core.dock && B.dk.peers['dvdrebar-duan'] && B.dk.peers['dvdrebar-duan'].ready ? 1 : 0; })()", 150000);
+            // lần đầu mở /cad/ service worker của DVDCAD cài xong có thể tải lại trang: đọc lại tới khi trang ổn định (hàm trợ giúp cài lại sau mỗi lần nạp)
+            const r = await waitFor(`(() => { const B = window.__dvdrebarBridge; if (!window.DVDCAD || !B || !B.core.ready || !(B.dk.peers['dvdrebar-duan'] || {}).ready) return null; ${W2H};
+              const tt = __w2.txt('dvdrebar-thuoctinh'), da = __w2.txt('dvdrebar-duan'); if (!/Thuộc tính/i.test(tt) || !/Bản vẽ/i.test(da)) return null;
+              return { docks: DVDCAD.docks().map(d => d.id + ':' + d.side + ':' + (d.open ? 'mở' : 'đóng')), core: B.core.url, tt: tt.slice(0, 160), da: da.slice(0, 160), home: DVD_HOST.home, sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent) }; })()`, 120000) || {};
             await w2();
-            const r = await ev(`({ docks: DVDCAD.docks().map(d => d.id + ':' + d.side + ':' + (d.open ? 'mở' : 'đóng')), core: __dvdrebarBridge.core.url, tt: __w2.txt('dvdrebar-thuoctinh').slice(0, 160), da: __w2.txt('dvdrebar-duan').slice(0, 160), home: DVD_HOST.home, sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent) })`);
-            const ok = !!old && !!ready && ["dvdrebar-duan:left:mở", "dvdrebar-thuoctinh:right:mở", "dvdrebar-thongke:bottom:đóng"].every(x => r.docks.includes(x)) && /nhung=bang/.test(r.core) && /Thuộc tính/.test(r.tt) && /Bản vẽ/.test(r.da) && r.home === "/du-an" && r.sb.length === 3;
+            const ok = !!old && !!ready && !!r.docks && ["dvdrebar-duan:left:mở", "dvdrebar-thuoctinh:right:mở", "dvdrebar-thongke:bottom:đóng"].every(x => r.docks.includes(x)) && /nhung=bang/.test(r.core) && /Thuộc tính/i.test(r.tt) && /Bản vẽ/i.test(r.da) && r.home === "/du-an" && r.sb.length === 3;
             return { ok, detail: (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
         });
         await step("W2", "bảng Dự án › ＋ Vẽ mới › Dầm → hộp thông số → điểm chèn → D1 trên bản vẽ + trong bảng Dự án", async () => {
@@ -710,6 +713,44 @@ if (CADDIR) {
             await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
             const back = await waitFor("__w2.mem().includes('D1') ? 1 : 0", 20000);
             return { ok: !!st && saved > 0 && del && !!gone && !!back, detail: `ghi: ${st} · kho ${saved} B · xoá ${del}/${!!gone} · chèn lại từ dự án web: ${!!back}` };
+        });
+        await step("W2", "lưu DXF 2018 + DWG 2018 ở /cad → NOD DVDRebar (BEAMS) có D1, LinkGroup = handle mới của nhóm DVDR_beam_D1; mở lại DXF / DWG vẫn khớp", async () => {
+            await w2();
+            const ready = await waitFor("(() => { const N = __dvdrebarBridge.nod; return N && N.nodes && N.nodes.some(n => n.name === 'BEAMS') ? 1 : 0; })()", 60000);
+            if (!ready) return { ok: false, detail: "chưa dựng được mẫu NOD (storeNodes): " + await ev("JSON.stringify({ err: __dvdrebarBridge.nod.err, n: __dvdrebarBridge.nod.nodes })") };
+            const r = await ev(`(async () => {
+              const chk = () => { const d = DVDCAD.dictionary('DVDRebar') || []; const b = d.find(n => n.name === 'BEAMS'); const txt = b ? b.items.map(i => i[1]).join('') : '';
+                const lg = (txt.match(/<LinkGroup>([^<]*)<\\/LinkGroup>/) || [])[1] || null; const g = DVDCAD.groups().find(x => /^DVDR_beam_D1$/i.test(x.name));
+                return { keys: d.map(n => n.name), d1: /D1/.test(txt), ph: /DVDRG/.test(txt), lg, gh: g ? g.handle : null, len: txt.length }; };
+              const t = __e.dxf(); const a = chk();
+              // tệp mong đợi cho part "Đợt 175 W" của DVD Rebar AutoCAD (DVDSELFTEST, DVDRebar_W0DXF) — như DvdWebTest dxf: thực thể / XData của bản vẽ vừa lưu, nhóm, thống kê theo Φ
+              const B = __dvdrebarBridge, sd = await B.schedData(), objs = new Map(); for (const e of modelEntities) { const k = e.grp || e; if (!objs.has(k)) objs.set(k, e); }
+              let xd = 0; for (const e of objs.values()) if (DVDCAD.xdata.get(e, 'DVDRebar')) xd++;
+              const r1 = B.db.members.find(m => m.name === 'D1'), g1 = r1 && r1.loose && DVDCAD.groups().find(x => x.name === r1.loose.group);
+              const bx = ((DVDCAD.dictionary('DVDRebar') || []).find(n => n.name === 'BEAMS') || { items: [] }).items.map(i => i[1]).join('');
+              const dias = sd.s ? sd.s.byDia : []; const T = String.fromCharCode(9), NL = String.fromCharCode(10);
+              window.__w2x = { xml: bx, w0: ['file' + T + 'W0_cad_w2', 'xdata' + T + xd, 'ents' + T + objs.size, 'nod' + T + 'BEAMS' + T + '1',
+                'member' + T + 'beam' + T + 'D1' + T + (g1 ? g1.name : '') + T + (g1 ? new Set(DVDCAD.group.members(g1.name).map(e => e.grp || e)).size : 0) + T + (r1.loose.at || [0, 0])[0] + T + (r1.loose.at || [0, 0])[1] + T + 'BEAMDRAW']
+                .concat(dias.map(d => 'dia' + T + d.dia + T + d.bars + T + (+d.kg).toFixed(2)), ['kg' + T + dias.reduce((s, d) => s + (+d.kg), 0).toFixed(2)]).join(NL) + NL };
+              const u8 = __e.dwg('R2018'); const a2 = chk(); window.__w2s = { t, b: __e.b64(u8) };
+              await __e.openDxf(t, 'w2.dxf'); await __e.w(400); const b = chk(); const mb = __w2.mem();
+              await __e.openDwg(__e.unb64(window.__w2s.b), 'w2.dwg'); await __e.w(400); const c = chk(); const mc = __w2.mem();
+              return { a, a2, b, c, mb, mc }; })()`, 240000);
+            saveText("w2_cad.dxf", await getBig("window.__w2s.t")); saveB64("w2_cad.dwg", await getBig("window.__w2s.b"));
+            { const w0 = join(FILES, "w0"); mkdirSync(w0, { recursive: true }); writeFileSync(join(w0, "W0_cad_w2.dxf"), await getBig("window.__w2s.t")); writeFileSync(join(w0, "W0_cad_w2.dxf.w0.txt"), await ev("window.__w2x.w0"));
+              writeFileSync(join(w0, "W0_cad_w2.dxf.BEAMS.xml"), await getBig("window.__w2x.xml")); }   // AutoCAD: d126\selftest.ps1 -Parts "Đợt 175 W" với DVDRebar_W0DXF=<out>\files\w0
+            const good = x => x && x.d1 && !x.ph && !!x.lg && x.lg === x.gh;
+            return { ok: good(r.a) && good(r.a2) && good(r.b) && good(r.c) && r.mb.includes("D1") && r.mc.includes("D1"), detail: JSON.stringify(r) };
+        });
+        await step("W2", "mở DXF chỉ có NOD DVDRebar (không có dữ liệu riêng của add-in) → tự hỏi nạp (DVDNAPBANVE) → Nạp → D1 trong bảng Dự án", async () => {
+            await w2();
+            await ev("(async () => { const t = window.__w2s.t.replace(/\\x22dvdrebar\\x22\\s*:/g, '\\x22dvdrebaX\\x22:'); window.__w2nod = { n: (window.__w2s.t.match(/\\x22dvdrebar\\x22\\s*:/g) || []).length }; DVDAcad.cancel(true); await __e.openDxf(t, 'w2nod.dxf'); return 1; })()", 120000);
+            const dlg = await waitFor("/DVDNAPBANVE/.test(__e.dlgText()) && __e.okBtn('Nạp') ? 1 : 0", 60000);
+            if (!dlg) return { ok: false, detail: "không tự hỏi nạp: " + await ev("JSON.stringify({ mem: __w2.mem(), nod: (DVDCAD.dictionary('DVDRebar') || []).map(n => n.name), dlg: __e.dlgText().slice(0, 200) })") };
+            await ev("__e.clickOk('Nạp')"); await ev("__e.idle(60000)", 70000);
+            const da = await waitFor("[...__w2.da().querySelectorAll('#dwg .it')].some(x => /D1/.test(x.innerText)) ? 1 : 0", 30000);
+            const r = await ev("({ mem: __w2.mem(), src: __dvdrebarBridge.db.members.map(m => m.name + (m.src ? ':gốc' : '')) })");
+            return { ok: !!da && r.mem.includes("D1"), detail: JSON.stringify(r) };
         });
         await step("W2", "giao diện tối / sáng của DVDCAD áp cho trang trong bảng neo (Thuộc tính, Dự án)", async () => {
             await w2();

@@ -671,6 +671,11 @@
     const rootE = [['ACAD_GROUP', hGroupD], ['ACAD_LAYOUT', hLayoutD], ['ACAD_MLINESTYLE', hMlsD], ['ACAD_PLOTSETTINGS', hPsetD], ['ACAD_PLOTSTYLENAME', hPsnD]]; if(hWv) rootE.push(['ACAD_WIPEOUT_VARS', hWv]); if(hXr) rootE.push(['DVDCAD_DATA', hXr]);
     const hImgD = imgDefs.size ? H() : null, hImgV = hImgD ? H() : null; if(hImgD) rootE.push(['ACAD_IMAGE_DICT', hImgD], ['ACAD_IMAGE_VARS', hImgV]);
     if(N7) rootE.push(['ACAD_COLOR', N7.color], ['ACAD_MATERIAL', N7.mat], ['ACAD_MLEADERSTYLE', N7.mlds], ['ACAD_SCALELIST', N7.scl], ['ACAD_TABLESTYLE', N7.tbs], ['ACAD_VISUALSTYLE', N7.vis]);
+    // v6s (W2): móc đồng bộ trước khi ghi NOD — đối tượng / nhóm đã có handle của tệp đang ghi (DWG giữ các handle này): add-in đặt lại mục NOD của nó
+    // (DVDCAD.setDictionary) với handle mới, vd dữ liệu cấu kiện trỏ nhóm liên kết. Chỉ khi lưu cả bản vẽ. Xem ADDIN-API.md › Sự kiện (beforeSaveNod).
+    if(full && A._addinEmit && A._addinHas && A._addinHas('beforeSaveNod')){
+      A._addinEmit('beforeSaveNod', { groupHandle: n => { const x = grpH.get(String(n == null ? '' : n).toUpperCase()); return x ? x.h : null; },
+        handleOf: e => (e && hOut.get(e)) || null, groups: GRP.map(x => ({ name: x.g.name, handle: x.h })) }); }
     // từ điển / XRECORD của ứng dụng khác đọc từ tệp (A._nod) — chỉ khi lưu cả bản vẽ
     const nodOut = full ? (A._nod || []).map(function mk(n){ return { n, h: H(), kids: n.type === 'DICTIONARY' ? (n.entries || []).map(mk) : null }; }) : [];
     { const have = new Set(rootE.map(x => x[0].toUpperCase())); for(const x of nodOut) if(!have.has(String(x.n.name).toUpperCase())){ have.add(String(x.n.name).toUpperCase()); rootE.push([rawStr(x.n.name), x.h]); x.top = true; } }

@@ -192,7 +192,7 @@ function dbApply(v){ dbReset(); if(!v || typeof v !== 'object') return; DB.sched
     DB.members.push(m); } }
 function dbSaveLocal(){ const v = dbGet(); if(!put(KEY.doc + docName(), v ? JSON.stringify(v) : null) && v) DVDCAD.log('DVD Rebar: không lưu được bản sao dữ liệu cấu kiện vào trình duyệt (vẫn lưu khi Save bản vẽ).'); }
 function dbLocal(){ try{ const t = get(KEY.doc + docName(), null); if(t) dbApply(JSON.parse(t)); }catch(_){} }
-function dbChanged(){ dbSaveLocal(); try{ bbDirty = true; }catch(_){} try{ if(typeof setDirty === 'function') setDirty(true); }catch(_){} try{ if(DK.on) onDrawingChanged(); }catch(_){} }   // W2: bảng neo Dự án / Thống kê theo dữ liệu cấu kiện
+function dbChanged(){ dbSaveLocal(); try{ bbDirty = true; }catch(_){} try{ if(typeof setDirty === 'function') setDirty(true); }catch(_){} try{ if(DK.on) onDrawingChanged(); }catch(_){} try{ nodSoon(); }catch(_){} }   // W2: bảng neo Dự án / Thống kê + mẫu NOD DVDRebar theo dữ liệu cấu kiện
 A.docExt = A.docExt || {};
 A.docExt.dvdrebar = { get: dbGet, reset: dbReset, apply: v => { dbApply(v); dbSaveLocal(); }, local: dbLocal };
 // mở bản vẽ: đọc dx.dvdrebar từ DVDCAD_DATA của tệp (window._dvdXData — DXF và DWG) trước các mô-đun khác; bản vẽ mới / khác tên: bản sao trong trình duyệt
@@ -1320,14 +1320,18 @@ async function pushProject(){
     const p = await call('projectList'); bangPost(DK.ids.duan, Object.assign({ op: 'project' }, p)); }
   catch(err){ if(err && err.code !== 'cancel') status(DK.ids.duan, 'Dự án web: ' + (err.message || err), true); }
 }
+// thống kê thép của bản vẽ như DVDTHONGKE (không hộp thoại): { s, byBars } hoặc { empty }
+async function schedData(){
+  const bars = barItems(), byBars = bars.length && (await coreV2()) && has('scheduleBars');
+  const list = present(), use = list.filter(x => (!byBars || !x.l) && (x.n - (x.l ? 1 : 0) > 0 || x.s > 0 || (x.r.src && !x.r.src.replaced)));
+  if(!use.length && !byBars) return { empty: 'Bản vẽ chưa có thép / cấu kiện DVD Rebar.' };
+  const items = use.map(x => ({ kind: x.r.kind, name: x.r.name, xml: x.r.xml })), title = 'BẢNG THỐNG KÊ THÉP';
+  return { s: byBars ? await barsSchedule(bars, items, title, {}) : await call('schedule', { items, title }), byBars }; }
 async function pushSchedule(){
   if(!DK.peers[DK.ids.tk] || !DK.peers[DK.ids.tk].ready) return;
   try{
-    const bars = barItems(), byBars = bars.length && (await coreV2()) && has('scheduleBars');
-    const list = present(), use = list.filter(x => (!byBars || !x.l) && (x.n - (x.l ? 1 : 0) > 0 || x.s > 0 || (x.r.src && !x.r.src.replaced)));
-    if(!use.length && !byBars){ bangPost(DK.ids.tk, { op: 'schedule', empty: 'Bản vẽ chưa có thép / cấu kiện DVD Rebar.' }); return; }
-    const items = use.map(x => ({ kind: x.r.kind, name: x.r.name, xml: x.r.xml })), title = 'BẢNG THỐNG KÊ THÉP';
-    const s = byBars ? await barsSchedule(bars, items, title, {}) : await call('schedule', { items, title });
+    const sd = await schedData(); if(sd.empty){ bangPost(DK.ids.tk, { op: 'schedule', empty: sd.empty }); return; }
+    const s = sd.s, byBars = sd.byBars;
     bangPost(DK.ids.tk, { op: 'schedule', members: s.members, totalText: s.totalText, groups: s.groups, byDia: s.byDia, failed: s.failed, notes: s.notes, denied: s.denied || null });
     status(DK.ids.tk, 'Tính lúc ' + new Date().toLocaleTimeString('vi-VN') + (byBars ? ' · theo thanh trên bản vẽ' : ''));
   }catch(err){ if(err && err.code !== 'cancel') status(DK.ids.tk, 'Thống kê: ' + (err.message || err), true); }
@@ -1425,6 +1429,67 @@ async function cmdPanelEditBar(C){
   }catch(err){ bangPost(DK.ids.tt, { op: 'error', message: err.message || String(err) }); report(C, err, 'DVDSUATHANH'); }
 }
 
+/* ======================================================================= W2 / W0 phần /cad: NOD "DVDRebar" như bản AutoCAD (DwgStore)
+   Lưu DXF / DWG: từ điển gốc › DVDRebar có XRECORD từng loại (BEAMS, COLUMNS, PILECAPS, FOOTINGS…) = XML danh sách cấu kiện do lõi dựng (RPC storeNodes), mô hình
+   ghi LinkGroup = handle (trong tệp) của nhóm liên kết hình cấu kiện (nhóm DVDR_… của thép rời; nhóm AutoCAD gốc của cấu kiện đã nạp) → AutoCAD có DVD Rebar mở
+   bản vẽ thấy cấu kiện (DVDQUANLY, thống kê), sửa → vẽ lại tại chỗ. DVDCAD đánh lại handle mỗi lần lưu: mẫu NOD dựng trước (bất đồng bộ, khi dữ liệu đổi) mang mã
+   giữ chỗ cho nhóm chưa có handle; móc đồng bộ beforeSaveNod (nhóm đã có handle mới) thay mã giữ chỗ + đổi mọi LinkGroup cũ → mới theo tên nhóm. Khoá NOD khác
+   của bản vẽ AutoCAD (FLOORS, GRID…) giữ nguyên; cấu kiện có trong NOD của tệp mà chưa nạp vẫn được gửi lại (không mất). */
+const NODT = { nodes: null, keys: [], gn: [], seq: 0, t: 0, err: null, file: null, fileSeq: -1 };
+const GPH = i => '{{DVDRG:' + i + '}}';
+function nodSoon(ms){ clearTimeout(NODT.t); NODT.t = setTimeout(() => { nodRefresh().catch(() => {}); }, ms == null ? 300 : ms); }
+async function nodRefresh(){
+  const fileNod = (DVDCAD.namedObjects ? DVDCAD.namedObjects() : []).filter(n => /^DVDRebar$/i.test(n.name));
+  if(!DB.members.length && !NODT.keys.length) return;   // chưa có cấu kiện của add-in: NOD của tệp giữ nguyên (móc vẫn đổi LinkGroup theo handle mới)
+  if(!CORE.ready){ try{ await core(); }catch(_){ return; } }
+  if(!has('storeNodes')) return;
+  const seq = ++NODT.seq;
+  // cấu kiện trong NOD của tệp (bản AutoCAD) chưa nạp vào bản vẽ: đọc một lần mỗi lần mở (importDwg) để gửi lại cùng danh sách
+  if(fileNod.length && NODT.fileSeq !== NODT.loadSeq && has('importDwg')){ try{ const r = await call('importDwg', { nod: fileNod }); NODT.file = (r.members || []).map(m => ({ kind: m.kind, name: m.name, xml: m.xml })); NODT.fileSeq = NODT.loadSeq; }catch(_){ NODT.file = null; } }
+  const gn = [], ph = name => { let i = gn.indexOf(name); if(i < 0){ i = gn.length; gn.push(name); } return GPH(i); };
+  const members = DB.members.map(r => { const o = { kind: r.kind, name: r.name, xml: r.xml };
+    if(r.loose && r.loose.group){ o.group = ph(r.loose.group); if(Array.isArray(r.loose.at)) o.at = r.loose.at; }   // thép rời: nhóm DVDR_… + điểm đặt gói
+    return o; });   // cấu kiện nạp từ AutoCAD (r.src): mô hình đã có LinkGroup / LinkX / LinkY của tệp — giữ (móc đổi handle)
+  const inDb = new Set(DB.members.map(r => mkey(r.kind, r.name)));
+  for(const m of NODT.file || []) if(!inDb.has(mkey(m.kind, m.name))) members.push(m);
+  let res; try{ res = await call('storeNodes', { members }, 60000); }catch(err){ if(seq === NODT.seq) NODT.err = err.message || String(err); return; }
+  if(seq !== NODT.seq) return;
+  NODT.nodes = (res.nodes || []).map(n => ({ name: String(n.name), text: (n.items || []).filter(it => it[0] === 1).map(it => String(it[1])).join('') }));
+  NODT.gn = gn; NODT.err = null; NODT.skipped = res.skipped || [];
+}
+function onBeforeSaveNod(ev){
+  try{
+    const cur = DVDCAD.dictionary ? DVDCAD.dictionary('DVDRebar') : null;
+    if(!NODT.nodes && !cur) return;
+    // handle cũ (tệp vừa mở / lần lưu trước) → mới, theo tên nhóm
+    const oldByName = new Map((DVDCAD.groups ? DVDCAD.groups() : []).filter(g => g.handle).map(g => [String(g.name).toUpperCase(), String(g.handle).toUpperCase()]));
+    const o2n = new Map(); for(const g of ev.groups || []){ const o = oldByName.get(String(g.name).toUpperCase()); if(o) o2n.set(o, String(g.handle)); }
+    const fix = s => String(s).replace(/\{\{DVDRG:(\d+)\}\}/g, (m, i) => { const n = NODT.gn[+i]; return (n && ev.groupHandle(n)) || ''; })
+      .replace(/(<LinkGroup>)([0-9A-Fa-f]{1,16})(<\/LinkGroup>)/g, (m, a, h, b) => a + (o2n.get(h.toUpperCase()) || h) + b);
+    const chunk = s => { const it = []; for(let i = 0; i < s.length; i += 1000) it.push([1, s.slice(i, i + 1000)]); if(!it.length) it.push([1, '']); return it; };   // 1000 ký tự / khúc như DwgStore
+    const fresh = (NODT.nodes || []).map(n => ({ name: n.name, type: 'XRECORD', items: chunk(fix(n.text)) }));
+    const mine = new Set(fresh.map(n => n.name.toUpperCase()).concat(NODT.nodes ? NODT.keys.map(k => String(k).toUpperCase()) : []));
+    const keep = (cur || []).filter(n => !mine.has(String(n.name).toUpperCase())).map(n => n.type === 'XRECORD' && Array.isArray(n.items) && n.items.length && n.items.every(it => it[0] === 1)
+      ? { name: n.name, type: 'XRECORD', flag: n.flag, items: chunk(fix(n.items.map(it => String(it[1])).join(''))) } : n);
+    const all = keep.concat(fresh);
+    DVDCAD.setDictionary('DVDRebar', all.length ? all : null);
+    if(NODT.nodes) NODT.keys = fresh.map(n => n.name);
+    NODT.lastSave = { keys: all.map(n => n.name), fresh: fresh.length, remap: o2n.size };
+  }catch(err){ console.warn('DVD Rebar NOD', err); try{ DVDCAD.log('DVD Rebar: không ghi được dữ liệu cấu kiện cho AutoCAD (NOD) — ' + (err.message || err)); }catch(_){} }
+}
+// mở bản vẽ: mẫu NOD cũ bỏ; có NOD DVDRebar (bản vẽ của DVD Rebar AutoCAD) mà bản vẽ chưa có dữ liệu của add-in → hỏi nạp (DVDNAPBANVE) khi bảng neo bật
+function onLoadedNod(){
+  NODT.nodes = null; NODT.keys = []; NODT.gn = []; NODT.file = null; NODT.loadSeq = (NODT.loadSeq | 0) + 1; NODT.seq++;
+  setTimeout(() => {
+    try{
+      const nod = DVDCAD.dictionary ? DVDCAD.dictionary('DVDRebar') : null;
+      if(DB.members.length) nodSoon(50);
+      else if(nod && nod.length && docksOn() && !(A.busy && A.busy())) runCmd('DVDNAPBANVE');
+    }catch(_){}
+  }, 900);
+}
+if(DVDCAD.on){ try{ DVDCAD.on('drawingLoaded', onLoadedNod); }catch(_){} try{ DVDCAD.on('beforeSaveNod', onBeforeSaveNod); }catch(_){ /* DVDCAD cũ chưa có móc: NOD giữ như khi mở */ } }
+
 /* ======================================================================= cấu hình */
 function settings(){
   DVDCAD.dialog({ title: 'DVD Rebar — cấu hình',
@@ -1497,7 +1562,7 @@ function ribbonDef(){
   const { big, sm, col, m } = RB;
   return { en: 'DVD Rebar', vi: 'DVD Rebar', panels: [
     { id: 'dvdr-project', vi: 'Dự Án', en: 'Project', items: [
-      big('DVDREBAR', 'Studio', 'Studio', 'PROPERTIES', [m('DVDREBAR', 'DVD Rebar Studio (bảng web, đăng nhập)', 'DVD Rebar Studio (web panel, sign in)', 'PROPERTIES'), m('DVDQUANLY', 'Trung tâm cấu kiện', 'Member center', 'LIST'), null,
+      big('DVDREBAR', 'Studio', 'Studio', 'PROPERTIES', [m('DVDREBAR', 'DVD Rebar Studio (bảng web, đăng nhập)', 'DVD Rebar Studio (web panel, sign in)', 'PROPERTIES'), m('DVDQUANLY', 'Trung tâm cấu kiện', 'Member center', 'LIST'), m('DVDBANGNEO', 'Bảng neo Dự án / Thuộc tính / Thống kê (bật / tắt)', 'Docked panels: Project / Properties / Schedule (on / off)', 'PROPERTIES'), null,
         m('DVDVE', 'Vẽ cấu kiện (chọn loại)', 'Draw member (pick type)', 'ADDINCMD'), m('DVDCHEN', 'Chèn lại hình nhận lần cuối', 'Insert last received drawing', 'INSERT')]),
       big('DVDNAPBANVE', 'Lấy Dữ\nLiệu', 'Get\nData', 'IMPORT', [m('DVDNAPBANVE', 'Nạp bản vẽ DVD Rebar AutoCAD', 'Import DVD Rebar AutoCAD drawing', 'IMPORT')])] },
     { id: 'dvdr-members', vi: 'Cấu Kiện', en: 'Members', items: [
@@ -1551,5 +1616,5 @@ ribbon();
 startWatch();
 // W2: trang chủ DVD Rebar (DVD_HOST.config.dvdrebar.docks) / DVDBANGNEO: dựng bảng neo + nạp lõi ngay (bảng Thuộc tính)
 if(docksOn()){ try{ ensureDocks(); core().catch(() => {}); }catch(err){ console.warn('dvdrebar docks', err); } }
-window.__dvdrebarBridge = { dispose(){ window.removeEventListener('message', onMessage); stopWatch(); closePanel(); dropCore(); docksDetach(); }, dk: DK, pushSelection, pushSchedule, pushMembers, state: S, core: CORE, db: DB, call, recOfEnt, insertsOf, hitOf, srcEnts, present,
+window.__dvdrebarBridge = { dispose(){ window.removeEventListener('message', onMessage); stopWatch(); closePanel(); dropCore(); docksDetach(); clearTimeout(NODT.t); try{ DVDCAD.off('drawingLoaded', onLoadedNod); DVDCAD.off('beforeSaveNod', onBeforeSaveNod); }catch(_){} }, nod: NODT, nodRefresh, schedData, dk: DK, pushSelection, pushSchedule, pushMembers, state: S, core: CORE, db: DB, call, recOfEnt, insertsOf, hitOf, srcEnts, present,
   insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd, buildV3, rebarObjs, barOf, byH, hOf, geomOf, ev: EV, idle: () => EV.q, looseEnts };
