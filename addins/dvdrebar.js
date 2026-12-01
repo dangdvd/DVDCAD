@@ -2890,6 +2890,349 @@ ribbonDef = function(){ const d = ribbonDef176(); const { big, sm, col, m } = RB
   return d; };
 window.__dvdrebarM177 = { state: M177, find: cmdFindCmd177, prune: pruneNotYet177, origin: originOf177 };
 // ---- hết Đợt 177 M
+/* ---- Đợt 178 L (W4 lô tiếp): trình bày / xuất bản còn lại của bản AutoCAD — tên lệnh, lời nhắc, từ khoá như bản AutoCAD. Phần tính ở lõi (RPC Web178L.cs →
+   Pure\Core\W178L: SheetFrames / SheetNotes / SheetNumbering / SheetNames / AutoLayout, cùng hàm bản AutoCAD gọi). DVDKHUNGTEN · DVDDANTRANG · DVDXUATLAYOUT · DVDXUATPDF ·
+   DVDDANHMUCBV · DVDSOTO · DVDGHICHU › KhungTen (ô GHI CHÚ của khung tên dải đứng).
+   Khung tên = khối DVD_KHUNG2_<khổ> / DVD_KHUNGD_[SN_]<khổ> có thuộc tính (định nghĩa khối dựng từ hình lõi, như block AutoCAD — lưu DXF / DWG AutoCAD đọc được, nhận là
+   khung DVD Rebar), chèn trên lớp khung tên của Cài đặt. Layout: API DVDCAD.layouts (v6u); PDF: DVDCAD.pdfWindows (v6u, PDF vector theo cửa sổ Model). */
+const L178 = { last: null, frameDefs: {}, fparams: null, plan: null, list: null, numbers: null };
+const CMDS178L = ['DVDKHUNGTEN', 'DVDDANTRANG', 'DVDXUATLAYOUT', 'DVDXUATPDF', 'DVDDANHMUCBV', 'DVDSOTO'];
+for(const c of CMDS178L) MYCMDS.add(c);
+const FRAME_RX178 = /^DVD_KHUNG(2_|D_|_)/i;
+const JUSTS178 = { BottomLeft: ['left', 'bottom'], BottomCenter: ['center', 'bottom'], BottomRight: ['right', 'bottom'], MiddleLeft: ['left', 'middle'], MiddleCenter: ['center', 'middle'],
+  MiddleRight: ['right', 'middle'], TopLeft: ['left', 'top'], TopCenter: ['center', 'top'], TopRight: ['right', 'top'], BaseLeft: ['left', 'alphabetic'] };
+const bb178 = e => { try{ return entBBox(e); }catch(_){ return null; } };
+const bbAll178 = L => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for(const e of L){ const b = bb178(e); if(!b || !isFinite(b.x0)) continue; x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); } return isFinite(x0) ? { x0, y0, x1, y1 } : null; };
+const stdStyle178 = () => (A.TS && A.TS.list && A.TS.list.DVD_TEXT ? 'DVD_TEXT' : null);
+/** chữ một dòng từ hình lõi (đã đổi sang toạ độ bản vẽ: x, y, h); thuộc tính khi q.tag */
+function text178(q, x, y, h, layer, extra){
+  const [ha, va] = JUSTS178[q.just] || ['left', 'bottom'];
+  const o = { type: 'TEXT', x, y, h, text: String(q.s == null ? '' : q.s), rot: 0, ha, va }; A.newProps(o); const st = stdStyle178(); if(st && A.tsApply) A.tsApply(o, st);
+  if(q.wf > 0 && Math.abs(q.wf - 1) > 1e-9) o.xs = q.wf; else delete o.xs;
+  o.layer = layer || '0'; return Object.assign(o, extra || {}); }
+/** thu hẹp chữ cho vừa bề rộng maxW (như SheetFrames.FitText: hệ số rộng ≥ 0,5 rồi giảm cao chữ) */
+function fit178(o, maxW){ if(!(maxW > 0) || !String(o.text || '').trim()) return o; const b = bb178(o); if(!b) return o; const w = b.x1 - b.x0; if(!(w > maxW) || !(w > 0)) return o;
+  const wf0 = o.xs || 1, wf = wf0 * maxW / w * 0.98; if(wf >= 0.5) o.xs = wf; else { o.h *= wf / 0.5; o.xs = 0.5; } return o; }
+/** hình lõi (mm giấy / toạ độ bảng) → đối tượng DVDCAD: dời (ox, oy), nhân k; byBlock: trong định nghĩa khối (lớp 0, màu theo khối) */
+function prims178(prims, ox, oy, k, layer, byBlock){
+  const out = []; const X = v => ox + v * k, Y = v => oy + v * k;
+  const fix = o => { if(byBlock){ o.layer = '0'; delete o.col; delete o.bl; } else { o.layer = layer || '0'; if(A.layerHex) o.col = A.layerHex(o.layer); o.bl = 1; } return o; };
+  for(const q of prims || []){
+    if(q.k === 'Rect'){ const v = [[q.x0, q.y0], [q.x1, q.y0], [q.x1, q.y1], [q.x0, q.y1]].map(([a, b]) => ({ x: X(a), y: Y(b) })); let o;
+      if(q.w > 0 && A.widthPoly){ o = A.widthPoly(v.map(p => ({ x: p.x, y: p.y, bulge: 0, sw: q.w * k, ew: q.w * k })), true); A.newProps(o); } else { o = { type: 'POLYLINE', vertices: v, closed: true }; A.newProps(o); }
+      delete o.lt; fix(o); if(q.mark){ const L = [[1000, 'TYPE'], [1000, q.mark]]; for(const [kk, vv] of Object.entries(q.markValues || {})) L.push([1000, kk], [1071, vv | 0]); o.xd = [[RAPP, L]]; } out.push(o); }
+    else if(q.k === 'Line'){ const o = { type: 'LINE', x1: X(q.x0), y1: Y(q.y0), x2: X(q.x1), y2: Y(q.y1) }; A.newProps(o); delete o.lt; out.push(fix(o)); }
+    else if(q.k === 'Text' || q.k === 'Att'){ const o = text178(q, X(q.x0), Y(q.y0), q.h * k, null, q.k === 'Att' && byBlock ? { att: q.tag, attp: q.prompt || q.tag } : null); fix(o);
+      if(q.k === 'Att' && !byBlock) o._tag = q.tag; if(!byBlock && q.maxW > 0) fit178(o, q.maxW * k); out.push(o); } }
+  return out; }
+/** khung tên (lõi sheetFrame, nhớ theo khổ / kiểu / mẫu trình bày) + định nghĩa khối DVDCAD (tạo khi bản vẽ chưa có — khối của tệp AutoCAD giữ nguyên) */
+async function frameDef178(paper, style){
+  const key = paper + '|' + (style || '');
+  let fr = L178.frameDefs[key]; if(!fr || !fr.prims){ fr = await call('sheetFrame', { paper, style }); if(fr.denied) throw new CoreError('denied', fr.denied); L178.frameDefs[key] = fr; L178.frameDefs[fr.name] = fr; }
+  return fr; }
+function ensureFrameBlock178(fr, tx){
+  const defs = window._dvdBlocks || (window._dvdBlocks = {}); if(defs[fr.name] || (A.blockLib && A.blockLib()[fr.name])) return false;
+  if(tx) tx.block(fr.name);
+  defs[fr.name] = { name: fr.name, base: { x: 0, y: 0 }, entities: prims178(fr.prims, 0, 0, 1, '0', true), desc: fr.comments, _dvdrFrame: 1 }; return true; }
+/** một khung tên (thực thể chèn): mọi thành phần cùng grp, bm = ma trận chèn; thuộc tính theo values (chữ dài thu cho vừa ô của khung dải đứng) */
+function frameInsert178(fr, x, y, sc, values, layer){
+  const gid = A.newGroupId('B'), bm = { name: fr.name, src: 'file', lay: layer, a: sc, b: 0, c: 0, d: sc, e: x, f: y };
+  const parts = prims178(fr.prims, x, y, sc, layer, false), sw = fr.stripWidths || {};
+  for(const o of parts){ if(o._tag){ const t = o._tag; delete o._tag; o.att = t; const q = (fr.prims || []).find(p => p.k === 'Att' && p.tag === t); o.attp = (q && q.prompt) || t; if(values && values[t] != null) o.text = String(values[t]); if(sw[t] > 0) fit178(o, sw[t] * sc); }
+    o.grp = gid; o.blk = fr.name; o.bm = bm; o.bip = { x, y }; }
+  return parts; }
+// khung tên trên bản vẽ (Model): khối DVD Rebar hoặc khối trên lớp khung tên — { grp, bm, name, parts, att: { THẺ: phần }, box, scale }
+function frames178(layerFrame){ const m = new Map();
+  for(const e of ME()){ if(!e || !e.grp || !e.bm) continue; const nm = baseBlock(e.bm.name); if(!FRAME_RX178.test(nm) && !(layerFrame && e.bm.lay === layerFrame)) continue;
+    let f = m.get(e.grp); if(!f){ f = { grp: e.grp, bm: e.bm, name: nm, parts: [], att: {} }; m.set(e.grp, f); } f.parts.push(e); if(e.att) f.att[String(e.att).toUpperCase()] = e; }
+  const out = []; for(const f of m.values()){ if(!FRAME_RX178.test(f.name) && !Object.keys(f.att).some(t => t === 'SOBV' || t === 'TOSO')) continue; f.box = bbAll178(f.parts); f.scale = Math.hypot(f.bm.a, f.bm.b) || 1; if(f.box) out.push(f); }
+  return out; }
+const attText178 = (f, t) => (f.att[t] ? String(f.att[t].text || '').trim() : '');
+async function layerFrame178(){ try{ const fr = await call('sheetFrames', {}); return { layer: fr.frame && fr.frame.layer, params: fr.params, fields: fr.fields }; }catch(_){ return { layer: null }; } }
+// chọn khung tên (TatCa: mọi khung) — prompt như bản AutoCAD
+async function pickFrames178(C, prompt, layer){
+  const all = frames178(layer); if(!all.length) return { all, sel: [] };
+  const r = await A.getSel(prompt, { filter: e => !!(e && e.grp && all.some(f => f.grp === e.grp)), kw: [{ k: 'TatCa', t: 'TatCa' }] });
+  if(!r) return null; if(r.kw) return String(r.kw).toUpperCase() === 'TATCA' ? { all, sel: all } : null;
+  const g = new Set((r.sel || []).map(e => e.grp)); return { all, sel: all.filter(f => g.has(f.grp)) }; }
+
+// ---------- hộp thông số chung (trường { key, label, kind: num | int | str | bool | paper | style | choice, choices })
+function form178(title, fields, vals, extraHtml, okText){
+  return new Promise(res => { let root = null;
+    const row = f => { const v = vals[f.key]; let inp;
+      if(f.kind === 'bool') inp = '<input type="checkbox" data-n="' + f.key + '"' + (v ? ' checked' : '') + ' style="justify-self:start">';
+      else if(f.choices) inp = '<select data-n="' + f.key + '">' + f.choices.map(c => { const [cv, cl] = Array.isArray(c) ? c : [c, c]; return '<option value="' + esc(cv) + '"' + (String(cv) === String(v) ? ' selected' : '') + '>' + esc(cl) + '</option>'; }).join('') + '</select>';
+      else inp = '<input data-n="' + f.key + '" value="' + esc(v == null ? '' : v) + '">';
+      return '<label>' + esc(f.label) + '</label>' + inp; };
+    A.dialog({ title, wide: true, okText: okText || 'OK', cancelText: 'Đóng', help: false, onOpen: r => { root = r; },
+      html: '<div translate="no" style="display:grid;grid-template-columns:auto 1fr;gap:5px 10px;align-items:center;max-width:640px">' + fields.map(row).join('') + '</div>' + (extraHtml || ''),
+      ok: () => { const o = Object.assign({}, vals); for(const f of fields){ const el = root && root.querySelector('[data-n="' + f.key + '"]'); if(!el) continue;
+        o[f.key] = f.kind === 'bool' ? !!el.checked : (f.kind === 'num' || f.kind === 'int') ? (+String(el.value).replace(',', '.') || 0) : el.value; }
+        res({ vals: o, root }); }, cancel: () => res(null) }); }); }
+
+// ---------- DVDKHUNGTEN: dàn các khung tên trống (A0–A4) theo lưới
+async function cmdFrames178(C){
+  try{
+    if(!(await need176(C, 'sheetFrames', 'DVDKHUNGTEN'))) return;
+    const d0 = await call('sheetFrames', { params: L178.fparams || null });
+    const f = (d0.fields || []).map(x => Object.assign({}, x, x.kind === 'paper' || x.kind === 'style' ? { choices: x.choices } : {}));
+    const r = await form178('DVD Rebar — dàn khung tên trống (DVDKHUNGTEN)', f, d0.params, '<p style="color:#9aa4b2;margin:8px 0 0">Khung bản vẽ trong Model theo khổ giấy và tỉ lệ (lề TCVN 7285 / ISO 5457); khung tên ngang 180×45 hoặc dải đứng nhiều bên (Cài đặt › Chung › \'Kiểu khung tên\').</p>', 'Dàn');
+    if(!r) return;
+    const d = await call('sheetFrames', { params: r.vals }); if(d.denied){ report(C, new CoreError('denied', d.denied), 'DVDKHUNGTEN'); return; }
+    L178.fparams = d.params;
+    const p = await A.getPoint('Chọn góc trên trái khung đầu tiên:'); if(!p || !p.pt) return;
+    const fr = await frameDef178(d.params.paper, d.params.frameStyle), layer = layerName(d.frame.layer || 'DVD_KHUNG');
+    if(!A.layerNames().includes(layer)) A.addLayer(layer);
+    const tx = dataTx([fr.name]); const made = ensureFrameBlock178(fr, tx); const ents = [];
+    for(const s of d.slots) ents.push(...frameInsert178(fr, p.pt.x + s.dx, p.pt.y + s.dy, s.scale, s.values, layer));
+    A.commit({ add: ents }, 'DVDKHUNGTEN: ' + d.slots.length + ' khung ' + d.params.paper); tx.end();
+    const other = Object.keys(window._dvdBlocks || {}).find(n => fr.vertical && /^DVD_KHUNGD_/i.test(n) && n.toUpperCase() !== fr.name.toUpperCase() && n.toUpperCase().endsWith('_' + d.params.paper));
+    L178.last = { cmd: 'DVDKHUNGTEN', frames: d.slots.length, block: fr.name, made };
+    C.log('DVDKHUNGTEN: Đã dàn ' + d.slots.length + ' khung ' + d.params.paper + ' tỉ lệ 1:' + (d.slots[0] ? d.slots[0].scale : d.params.scale) + ' (' + fr.name + '). Nhấp đúp vào khung để sửa nội dung khung tên.');
+    if(other) C.log('DVDKHUNGTEN: Lưu ý: bản vẽ đã có khung dải đứng ' + other + ' của mẫu trình bày khác; khung vừa dàn theo mẫu trình bày hiện hành. Khung cũ giữ nguyên.');
+  }catch(err){ report(C, err, 'DVDKHUNGTEN'); } }
+
+// ---------- DVDDANTRANG: quét bản vẽ (cấu kiện, bảng, cụm đối tượng) → xếp vào khung tên theo tỉ lệ → dời / chép vào khung, điền khung tên
+const KIND178 = { beam: 'DẦM', column: 'CỘT', wall: 'VÁCH', slab: 'SÀN', pilecap: 'MÓNG', isolated: 'MÓNG', strip: 'MÓNG', stair: 'CẦU THANG' };
+function drawings178(sel){
+  const all = sel || ME(); const used = new Set(); const out = []; const objOf = new Map();
+  const frameGrp = new Set(frames178(null).map(f => f.grp));
+  const byGrp = new Map(); for(const e of ME()) if(e && e.grp){ let a = byGrp.get(e.grp); if(!a){ a = []; byGrp.set(e.grp, a); } a.push(e); }
+  const logical = []; { const seen = new Set(); for(const e of all){ if(!e || e.vpf) continue; if(e.grp){ if(frameGrp.has(e.grp) || seen.has(e.grp)) continue; seen.add(e.grp); logical.push({ ents: byGrp.get(e.grp) || [e], grp: e.grp, bm: e.bm || null }); } else logical.push({ ents: [e] }); } }
+  for(const o of logical) for(const e of o.ents) objOf.set(e, o);
+  const take = (name, ents, extra) => { const L = ents.filter(e => !used.has(e)); if(!L.length) return; const b = bbAll178(L); if(!b) return; for(const e of L) used.add(e); out.push(Object.assign({ name, ents: L, box: b, titled: true }, extra || {})); };
+  // cấu kiện DVD Rebar: khối DVDR_<tên> (mỗi bản chèn một bản vẽ) hoặc nhóm rời DVDR_…
+  for(const r of DB.members){ const ttl = ((KIND178[String(r.kind).toLowerCase()] || String(r.catalog || r.kind || '').toUpperCase()) + ' ' + r.name).trim();
+    for(const [gid, mem] of insertsOf(r.block)) if(mem.some(e => !sel || sel.includes(e))) take(ttl, ME().filter(x => x.grp === gid), { member: r, mode: 'block' });
+    if(r.loose && r.loose.group){ const L = looseEnts(r); if(L.some(e => !sel || sel.includes(e))) take(ttl, L, { member: r, mode: 'loose' }); } }
+  // bảng thống kê đã chèn (DVDR_TK_n)
+  for(const o of logical) if(o.bm && /^DVDR_TK_/i.test(baseBlock(o.bm.name))) take('BẢNG THỐNG KÊ ' + baseBlock(o.bm.name).slice(8), o.ents, { kind: 'Khác' });
+  // còn lại: gom cụm theo khoảng cách (tối thiểu 20 mm giấy) — chữ tiêu đề lớn nhất làm tên
+  const rest = logical.filter(o => o.ents.some(e => !used.has(e))).map(o => ({ o, b: bbAll178(o.ents) })).filter(x => x.b);
+  const gap = Math.max(+(L178.plan && L178.plan.gap) || 200, 20 * (L178.scale || 50));   // như AutoLayout.ScanGap: tối thiểu 20 mm giấy
+  const par = rest.map((_, i) => i); const fd = i => { while(par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; };
+  for(let i = 0; i < rest.length; i++) for(let j = i + 1; j < rest.length; j++){ const a = rest[i].b, b = rest[j].b; if(a.x0 - gap <= b.x1 && b.x0 - gap <= a.x1 && a.y0 - gap <= b.y1 && b.y0 - gap <= a.y1) par[fd(i)] = fd(j); }
+  const groups = new Map(); rest.forEach((x, i) => { const k = fd(i); if(!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
+  let n = 0; const TRX = /^(MẶT|DẦM|CỘT|MÓNG|SÀN|CẦU THANG|BẢNG|CHI TIẾT|BÓC TÁCH|TƯỜNG|VÁCH|ĐÀI|GIẰNG|THỐNG KÊ|LỖ MỞ|KHUNG)/i;
+  for(const g of groups.values()){ const ents = g.flatMap(x => x.o.ents); let best = null, bh = 0, titled = false;
+    for(const e of ents){ if(e.type !== 'TEXT' || e.att) continue; let s = String(e.text || '').trim(); const k = s.indexOf(' \\ '); if(k > 0) s = s.slice(0, k).trim(); const t = TRX.test(s), sc = (e.h || 0) * (t ? 3 : 1); if(sc > bh && s.length >= 3 && s.length <= 80){ bh = sc; best = s; titled = t; } }
+    take(best || ('Bản vẽ ' + (++n)), ents, { titled: !!best }); }
+  return out; }
+async function cmdLayout178(C){
+  try{
+    if(!(await need176(C, 'sheetPlan', 'DVDDANTRANG'))) return;
+    const r0 = await A.getSel('Chọn các bản vẽ cần dàn trang', { kw: [{ k: 'TatCa', t: 'TatCa' }] }); if(!r0) return;
+    const sel = r0.kw ? null : (r0.sel || []); if(sel && !sel.length) return;
+    const meta = await call('sheetFrames', {});
+    const v0 = Object.assign({ paper: 'A1', style: meta.params.frameStyle, scale: 50, optimal: false, placement: 'copy', gap: 200, prefix: 'KC-', project: 'CÔNG TRÌNH' }, L178.plan || {});
+    L178.scale = v0.scale; let dr = drawings178(sel);
+    if(!dr.length){ C.log('DVDDANTRANG: không có bản vẽ nào trong vùng chọn.'); return; }
+    const F = [{ key: 'paper', label: 'Khổ giấy khung tên', choices: ['A0', 'A1', 'A2', 'A3', 'A4'] }, { key: 'style', label: 'Kiểu khung tên', choices: meta.fields.find(x => x.key === 'frameStyle').choices },
+      { key: 'scale', label: 'Tỉ lệ khung (1/x)', kind: 'num' }, { key: 'optimal', label: 'Cách xếp', choices: [['false', 'Liên tục (mỗi cấu kiện từ khung mới, giữ thứ tự)'], ['true', 'Tối ưu (ít khung nhất)']] },
+      { key: 'placement', label: 'Đặt bản vẽ', choices: [['copy', 'Sao chép vào khung (bản gốc giữ nguyên, bản sao là hình vẽ thuần)'], ['move', 'Dời bản gốc vào khung']] },
+      { key: 'gap', label: 'Khoảng hở giữa hai bản vẽ (đơn vị bản vẽ)', kind: 'num' }, { key: 'prefix', label: 'Tiền tố số bản vẽ', kind: 'str' }, { key: 'project', label: 'Công trình', kind: 'str' }];
+    const list = '<div style="margin-top:8px;max-height:200px;overflow:auto;border:1px solid #3a4658;padding:4px 6px">' + dr.map((d, i) => '<label style="display:block"><input type="checkbox" data-d="' + i + '" checked> ' + esc(d.name) + ' <span style="color:#9aa4b2">(' + Math.round(d.box.x1 - d.box.x0) + ' × ' + Math.round(d.box.y1 - d.box.y0) + ')</span></label>').join('') + '</div>'
+      + '<p style="color:#9aa4b2;margin:6px 0 0">' + dr.length + ' bản vẽ. Đặt bản sao phóng theo tỉ lệ riêng (khung nhìn, XCLIP): chỉ có ở bản AutoCAD.</p>';
+    const vals0 = Object.assign({}, v0, { optimal: String(!!v0.optimal) });
+    const r = await form178('DVD Rebar — dàn trang Model (DVDDANTRANG)', F, vals0, list, 'Dàn'); if(!r) return;
+    const keep = [...r.root.querySelectorAll('[data-d]')].filter(c => c.checked).map(c => +c.getAttribute('data-d'));
+    dr = keep.map(i => dr[i]).filter(Boolean); if(!dr.length) return;
+    const o = r.vals; o.optimal = o.optimal === 'true'; L178.plan = o; L178.scale = o.scale;
+    const opts = { optimal: o.optimal, scale: o.scale, gap: o.gap, placement: o.placement };
+    // xếp thử (vị trí theo góc trên trái 0, 0) để báo số khung trước khi hỏi điểm — như bản AutoCAD
+    const q = { drawings: dr.map(d => ({ name: d.name, box: [d.box.x0, d.box.y0, d.box.x1, d.box.y1], titled: d.titled, kind: d.kind })), paper: o.paper, style: o.style, options: opts, prefix: o.prefix, project: o.project };
+    const t0 = await call('sheetPlan', Object.assign({ topLeft: [0, 0] }, q)); if(t0.denied){ report(C, new CoreError('denied', t0.denied), 'DVDDANTRANG'); return; }
+    if(t0.message) C.log('DVDDANTRANG: ' + t0.message);
+    const p = t0.frames.length ? await A.getPoint('Chọn góc trên trái khung đầu tiên (' + t0.frames.length + ' khung ' + t0.template.block + '):') : { pt: { x: 0, y: 0 } };
+    if(!p || !p.pt) return;
+    const plan = await call('sheetPlan', Object.assign({ topLeft: [p.pt.x, p.pt.y] }, q));
+    const fr = await frameDef178(o.paper, o.style), layer = layerName(meta.frame.layer || 'DVD_KHUNG'); if(!A.layerNames().includes(layer)) A.addLayer(layer);
+    const tx = dataTx([fr.name]); ensureFrameBlock178(fr, tx);
+    const add = [], rep = [], warn = [], moved = new Map();
+    for(const f of plan.frames){
+      add.push(...frameInsert178(fr, f.ins[0], f.ins[1], f.scale, f.values, layer));
+      for(const it of f.items){ const d = dr[it.index]; if(!d) continue;
+        if(it.window){ warn.push(it.name); continue; }   // phần cắt quá khổ (khung nhìn XCLIP): bản AutoCAD
+        const dx = it.box[0] - it.from[0], dy = it.box[3] - it.from[3];
+        if(o.placement === 'move'){ for(const e of d.ents){ const w = jclone(e); delete w.userAdded; if(typeof window.translateEnt === 'function') window.translateEnt(w, dx, dy); rep.push([e, w]); } moved.set(d, [dx, dy]); }
+        else { const gmap = new Map(); for(const e of d.ents){ const w = jclone(e); for(const k of ['userAdded', 'hnd', 'bhnd', '_oid', 'agrp', 'bxd', 'att', 'attp', 'nb']) delete w[k];
+            if(Array.isArray(w.xd)) { w.xd = w.xd.filter(x => { const a = String(x[0]).toUpperCase(); return a !== RAPP.toUpperCase() && a !== APP.toUpperCase(); }); if(!w.xd.length) delete w.xd; }
+            if(w.grp){ if(w.bm){ delete w.grp; delete w.bm; delete w.bip; delete w.blk; } else { if(!gmap.has(e.grp)) gmap.set(e.grp, A.newGroupId('D')); w.grp = gmap.get(e.grp); } }
+            if(typeof window.translateEnt === 'function') window.translateEnt(w, dx, dy); add.push(w); } } } }
+    // dời bản gốc: cấu kiện rời — điểm đặt gói + XDATA nhóm theo độ dời (vẽ lại tại chỗ đúng chỗ mới)
+    for(const [d, [dx, dy]] of moved){ const r1 = d.member; if(!r1 || d.mode !== 'loose' || !r1.loose) continue; const at0 = (r1.loose.at || [0, 0]).slice();
+      r1.loose.at = [at0[0] + dx, at0[1] + dy]; const g = gList().find(x => x.name === r1.loose.group); if(g && Array.isArray(g.xd)){ const xd0 = g.xd; g.xd = xd0.map(([a, L]) => [a, String(a).toUpperCase() === RAPP.toUpperCase() ? shiftGroupXd(L, dx, dy) : L]); tx.onUndo(() => { g.xd = xd0; }); const xd1 = g.xd; tx.onRedo(() => { g.xd = xd1; }); } }
+    mine(add); mine(rep.map(x => x[1]));
+    A.commit({ add, rep }, 'DVDDANTRANG: ' + plan.frames.length + ' khung'); tx.end();
+    const n = plan.frames.reduce((s, f) => s + f.items.length, 0) - warn.length;
+    L178.last = { cmd: 'DVDDANTRANG', frames: plan.frames.length, placed: n, drawings: dr.length, block: fr.name, placement: o.placement, split: warn.length };
+    C.log('DVDDANTRANG: Đã dàn ' + n + ' bản vẽ vào ' + plan.frames.length + ' khung (' + (o.optimal ? 'tối ưu' : 'liên tục') + ', tỉ lệ 1/' + o.scale + ', ' + (o.placement === 'move' ? 'dời bản gốc' : 'giữ bản gốc') + ').');
+    if(warn.length) C.log('DVDDANTRANG: ' + warn.length + ' phần cắt của hình quá khổ chưa đặt (khung nhìn XCLIP: bản AutoCAD) — tăng khổ giấy / tỉ lệ: ' + warn.slice(0, 8).join(', ') + (warn.length > 8 ? '…' : ''));
+  }catch(err){ report(C, err, 'DVDDANTRANG'); } }
+
+// ---------- khung tên trong Model → danh sách gửi lõi (sheetExport: thứ tự hàng / cột, số mặc định, tên Layout / tệp)
+async function sheets178(C, cmd, prompt){
+  const meta = await layerFrame178(), layer = meta.layer;
+  const pk = await pickFrames178(C, prompt + (layer ? ' (lớp ' + layer + ')' : ''), layer); if(!pk) return null;
+  if(!pk.sel.length){ C.log(cmd + ': Không có khung tên nào' + (layer ? ' trên lớp ' + layer : '') + ' trong Model (dàn khung bằng DVDDANTRANG / DVDKHUNGTEN, hoặc đặt khung của bạn lên lớp này).'); return null; }
+  const ex = await call('sheetExport', { sheets: pk.sel.map((f, i) => ({ id: String(i), box: [f.box.x0, f.box.y0, f.box.x1, f.box.y1], scale: f.scale, number: attText178(f, 'SOBV'), title: attText178(f, 'TENBV') })) });
+  if(ex.denied){ report(C, new CoreError('denied', ex.denied), cmd); return null; }
+  return ex.sheets.map(s => Object.assign({}, s, { f: pk.sel[+s.id] })); }
+const paperKey178 = (W, H) => { const P = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], A0: [841, 1189] }; for(const k in P){ const [a, b] = P[k]; if(Math.abs(Math.min(W, H) - a) < 1 && Math.abs(Math.max(W, H) - b) < 1) return k; } return 'custom'; };
+
+// ---------- DVDXUATLAYOUT: mỗi khung tên trong Model thành một Layout tên theo số bản vẽ (khổ theo khung, một khung nhìn đúng khung, tỉ lệ khung)
+async function cmdXLayout178(C){
+  try{
+    if(!(await need176(C, 'sheetExport', 'DVDXUATLAYOUT'))) return;
+    if(!DVDCAD.layouts){ C.log('DVDXUATLAYOUT: DVDCAD bản này chưa có API layout (v6u) — cập nhật DVDCAD.'); return; }
+    const S1 = await sheets178(C, 'DVDXUATLAYOUT', 'Chọn các khung tên cần tạo Layout'); if(!S1) return;
+    const have = new Set(DVDCAD.layouts.list().map(x => x.name.toUpperCase())), existing = S1.filter(s => have.has(s.layout.toUpperCase())).map(s => s.layout);
+    let replace = false;
+    if(existing.length){ const k = await C.getKeyword(existing.length + ' Layout đã có (' + existing.slice(0, 6).join(', ') + (existing.length > 6 ? '…' : '') + ') [ThayThe/BoQua]', ['ThayThe', 'BoQua'], 'BoQua'); if(k == null) return; replace = k === 'ThayThe'; }
+    const mono = (await C.getKeyword('Kiểu in của Layout [DenTrang/Mau]', ['DenTrang', 'Mau'], 'DenTrang')) !== 'Mau';
+    const defs = S1.map(s => { const [W, H] = s.paper, b = s.box; return { name: s.layout, paper: paperKey178(W, H), size: [W, H], tb: false, frame: false, vps: [{ x: 0, y: 0, w: W, h: H, n: s.scale, cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 }] }; });
+    const res = DVDCAD.layouts.put(defs, { replace });
+    if(A.PS && mono) try{ A.PS.style = A.PS.style && A.PS.style !== 'color' ? A.PS.style : 'mono'; }catch(_){}
+    L178.last = { cmd: 'DVDXUATLAYOUT', made: res.made, replaced: res.replaced, skipped: res.skipped, defs };
+    const done = res.made.concat(res.replaced);
+    C.log('DVDXUATLAYOUT: Đã tạo ' + done.length + ' Layout (' + done.slice(0, 12).join(', ') + (done.length > 12 ? '…' : '') + ') — khổ giấy theo khung, in 1:1' + (mono ? ', đen trắng' : ', theo màu') + '; mỗi Layout một khung nhìn đúng khung tên (không in).'
+      + (res.replaced.length ? ' Thay ' + res.replaced.length + ' Layout cũ.' : '') + (res.skipped.length ? ' Bỏ qua ' + res.skipped.length + ' Layout đã có: ' + res.skipped.slice(0, 6).join(', ') + '.' : ''));
+  }catch(err){ report(C, err, 'DVDXUATLAYOUT'); } }
+
+// ---------- DVDXUATPDF: mỗi khung tên một trang PDF đúng khổ, đúng tỉ lệ khung (PDF vector của DVDCAD); một tệp nhiều trang hoặc mỗi khung một tệp
+async function cmdPdf178(C){
+  try{
+    if(!(await need176(C, 'sheetExport', 'DVDXUATPDF'))) return;
+    if(!DVDCAD.pdfWindows){ C.log('DVDXUATPDF: DVDCAD bản này chưa có PDF theo cửa sổ (v6u) — cập nhật DVDCAD.'); return; }
+    const S1 = await sheets178(C, 'DVDXUATPDF', 'Chọn các khung tên cần xuất PDF'); if(!S1) return;
+    let single = true; if(S1.length > 1){ const k = await C.getKeyword(S1.length + ' khung — tệp PDF [MotTep/MoiKhung]', ['MotTep', 'MoiKhung'], 'MotTep'); if(k == null) return; single = k !== 'MoiKhung'; }
+    const k2 = await C.getKeyword('Kiểu in [DenTrang/Mau]', ['DenTrang', 'Mau'], 'DenTrang'); if(k2 == null) return; const mono = k2 !== 'Mau';
+    const pages = S1.map(s => ({ x0: s.box[0], y0: s.box[1], x1: s.box[2], y1: s.box[3], W: s.paper[0], H: s.paper[1], scale: s.scale }));
+    const dn = (docName() || 'BanVe').replace(/\.[^.]+$/, '');
+    const out = await DVDCAD.pdfWindows(pages, { title: dn, mono, files: !single });
+    const files = single ? [{ name: dn + '.pdf', blob: out }] : out.map((b, i) => ({ name: S1[i].file, blob: b }));
+    for(const f of files) DVDCAD.download(f.name, f.blob, 'application/pdf');
+    L178.last = { cmd: 'DVDXUATPDF', pages: pages.length, files: files.map(f => ({ name: f.name, size: f.blob.size })), mono, numbers: S1.map(s => s.number) };
+    C.log('DVDXUATPDF: Đã xuất ' + pages.length + ' trang (' + S1.map(s => s.number).slice(0, 12).join(', ') + (S1.length > 12 ? '…' : '') + ') bằng PDF vector DVDCAD' + (mono ? ', đen trắng' : ', theo màu') + ' ra ' + (files.length === 1 ? files[0].name : files.length + ' tệp') + '.');
+  }catch(err){ report(C, err, 'DVDXUATPDF'); } }
+
+// ---------- DVDDANHMUCBV: bảng DANH MỤC BẢN VẼ từ các khung tên (Model; Layout của DVDCAD chỉ chứa khung nhìn), sắp theo tờ số; tùy chọn tệp CSV
+async function cmdList178(C){
+  try{
+    if(!(await need176(C, 'sheetList', 'DVDDANHMUCBV'))) return;
+    const fs = frames178(null).filter(f => FRAME_RX178.test(f.name));
+    if(!fs.length){ C.log('DVDDANHMUCBV: Không có khung tên DVD Rebar nào trong Model / Layout (dàn khung bằng DVDKHUNGTEN / DVDDANTRANG).'); return; }
+    const sheets = fs.map((f, i) => ({ id: String(i), number: attText178(f, 'SOBV'), title: attText178(f, 'TENBV'), sheet: attText178(f, 'TOSO'), total: attText178(f, 'TONGTO'), rev: attText178(f, 'LANSUA'), date: attText178(f, 'NGAY'), space: 'Model', block: f.name }));
+    const v0 = Object.assign({ scale: 1, textHeight: 2.5, csv: false }, L178.list || {});
+    const r = await form178('DVD Rebar — danh mục bản vẽ (DVDDANHMUCBV)', [{ key: 'scale', label: 'Tỉ lệ (1/x — Model: tỉ lệ bản vẽ)', kind: 'num' }, { key: 'textHeight', label: 'Chiều cao chữ (mm giấy)', kind: 'num' }, { key: 'csv', label: 'Ghi tệp CSV', kind: 'bool' }],
+      v0, '<p style="color:#9aa4b2;margin:8px 0 0">' + fs.length + ' tờ bản vẽ (khung tên trong Model), sắp theo tờ số.</p>', 'Vẽ'); if(!r) return;
+    L178.list = r.vals;
+    const p = await A.getPoint('Chọn góc trên trái bảng danh mục bản vẽ:'); if(!p || !p.pt) return;
+    const d = await call('sheetList', { sheets, topLeft: [p.pt.x, p.pt.y], scale: r.vals.scale > 0 ? r.vals.scale : 1, textHeight: r.vals.textHeight > 0 ? r.vals.textHeight : 2.5 });
+    if(d.denied){ report(C, new CoreError('denied', d.denied), 'DVDDANHMUCBV'); return; }
+    const layer = layerName(d.layer || '0'); if(!A.layerNames().includes(layer)) A.addLayer(layer);
+    const ents = prims178(d.prims, 0, 0, 1, layer, false);
+    const tx = dataTx([]); mine(ents); A.commit({ add: ents }, 'DVDDANHMUCBV: ' + d.sheets.length + ' tờ'); tx.end();
+    let msg = 'DVDDANHMUCBV: Đã vẽ danh mục ' + d.sheets.length + ' tờ bản vẽ.';
+    if(r.vals.csv && d.csv){ const nm = (docName() || 'BanVe').replace(/\.[^.]+$/, '') + '_DanhMucBanVe.csv'; DVDCAD.download(nm, '﻿' + d.csv, 'text/csv;charset=utf-8'); msg += ' Tệp CSV: ' + nm; }
+    L178.last = { cmd: 'DVDDANHMUCBV', sheets: d.sheets.map(s => s.number), ents: ents.length, csv: !!(r.vals.csv && d.csv) };
+    C.log(msg); if(d.noNumber) C.log('DVDDANHMUCBV: Lưu ý: ' + d.noNumber + ' khung chưa có số hiệu / tờ số — xếp cuối danh mục.');
+  }catch(err){ report(C, err, 'DVDDANHMUCBV'); } }
+
+// ---------- DVDSOTO: đánh lại số hiệu bản vẽ / tờ số của các khung tên (tiền tố, số đầu, bước, số chữ số), bỏ đánh số từng tờ; Layout tên theo số cũ đổi theo số mới
+async function cmdNumbers178(C){
+  try{
+    if(!(await need176(C, 'sheetNumbers', 'DVDSOTO'))) return;
+    const pk = await pickFrames178(C, 'Chọn các khung tên cần đánh số tờ', null); if(!pk) return;
+    if(!pk.sel.length){ C.log('DVDSOTO: Không có khung tên nào trong Model / Layout (khung DVD Rebar của DVDKHUNGTEN / DVDDANTRANG, hoặc block có thuộc tính SOBV / TOSO).'); return; }
+    const rows = pk.sel.map((f, i) => ({ id: String(i), space: 'Model', spaceOrder: 0, block: f.name, box: [f.box.x0, f.box.y0, f.box.x1, f.box.y1], number: attText178(f, 'SOBV'), title: attText178(f, 'TENBV'), sheet: attText178(f, 'TOSO'), total: attText178(f, 'TONGTO'), rev: attText178(f, 'LANSUA'), date: attText178(f, 'NGAY') }));
+    const g = await call('sheetNumbers', { rows });
+    const o0 = Object.assign({}, g.guess, L178.numbers && L178.numbers.doc === docName() ? L178.numbers.o : {});
+    const F = [{ key: 'prefix', label: 'Tiền tố số hiệu', kind: 'str' }, { key: 'start', label: 'Số đầu', kind: 'int' }, { key: 'step', label: 'Bước', kind: 'int' }, { key: 'digits', label: 'Số chữ số', kind: 'int' },
+      { key: 'sheetStart', label: 'Tờ số của tờ đầu', kind: 'int' }, { key: 'total', label: 'Tổng số tờ (0 = tự động)', kind: 'int' }, { key: 'writeSheet', label: 'Ghi tờ số / tổng số tờ', kind: 'bool' }, { key: 'renameLayouts', label: 'Đổi tên Layout theo số mới', kind: 'bool' },
+      { key: 'newTitle', label: 'Tên bản vẽ (sửa hàng loạt — trống: giữ)', kind: 'str' }, { key: 'newRev', label: 'Lần sửa (trống: giữ)', kind: 'str' }, { key: 'newDate', label: 'Ngày (trống: giữ)', kind: 'str' }];
+    const grid = '<div style="margin-top:8px;max-height:220px;overflow:auto;border:1px solid #3a4658;padding:4px 6px"><table style="border-collapse:collapse;width:100%"><thead><tr><th></th><th style="text-align:left">Khung</th><th style="text-align:left">Số gõ tay</th></tr></thead><tbody>'
+      + g.rows.map(x => '<tr><td><input type="checkbox" data-i="' + esc(x.id) + '" checked></td><td>' + esc(x.label) + '</td><td><input data-m="' + esc(x.id) + '" style="width:110px"></td></tr>').join('') + '</tbody></table></div>';
+    const r = await form178('DVD Rebar — đánh số tờ (DVDSOTO)', F, Object.assign({ newTitle: '', newRev: '', newDate: '' }, o0), grid, 'Ghi'); if(!r) return;
+    const inc = new Set([...r.root.querySelectorAll('[data-i]')].filter(c => c.checked).map(c => c.getAttribute('data-i')));
+    const man = {}; for(const el of r.root.querySelectorAll('[data-m]')){ const v = String(el.value || '').trim(); if(v) man[el.getAttribute('data-m')] = v; }
+    const o = r.vals; L178.numbers = { doc: docName(), o: { prefix: o.prefix, start: o.start, step: o.step, digits: o.digits, sheetStart: o.sheetStart, total: o.total, writeSheet: o.writeSheet, renameLayouts: o.renameLayouts } };
+    const rows2 = rows.map(x => Object.assign({}, x, { include: inc.has(x.id), manual: man[x.id] || null, newTitle: o.newTitle || null, newRev: o.newRev || null, newDate: o.newDate || null }));
+    const lays = DVDCAD.layouts ? DVDCAD.layouts.list().map(x => x.name) : [];
+    const c = await call('sheetNumbers', { rows: rows2, options: L178.numbers.o, layouts: lays });
+    const rep = [], missing = [], changed = []; let values = 0, framesN = 0; const fitW = {};
+    for(const x of c.rows){ const f = pk.sel[+x.id]; if(!f) continue; const want = {};
+      if(x.include && x.newNumber != null) want.SOBV = x.newNumber; if(x.include && x.newSheet != null) want.TOSO = x.newSheet; if(x.include && x.newTotal != null) want.TONGTO = x.newTotal;
+      if(x.newTitle != null) want.TENBV = x.newTitle; if(x.newRev != null) want.LANSUA = x.newRev; if(x.newDate != null) want.NGAY = x.newDate;
+      const miss = Object.keys(want).filter(t => !f.att[t]); if(miss.length) missing.push(x.label + ': ' + miss.join(', '));
+      let ch = false;
+      for(const [t, v] of Object.entries(want)){ const e = f.att[t]; if(!e || String(e.text || '').trim() === v) continue; const w = jclone(e); delete w.userAdded; w.text = v;
+        if(/^DVD_KHUNGD_/i.test(f.name)){ if(!fitW[f.name]){ const pp = /_(A[0-4])$/i.exec(f.name); const fr = pp ? await frameDef178(pp[1].toUpperCase(), 'Dải đứng nhiều bên').catch(() => null) : null; fitW[f.name] = (fr && fr.stripWidths) || {}; }
+          const sw = fitW[f.name][t]; if(sw > 0){ const q = (L178.frameDefs[f.name] && L178.frameDefs[f.name].prims || []).find(p0 => p0.k === 'Att' && p0.tag === t); if(q){ w.h = q.h * f.scale; w.xs = q.wf; } fit178(w, sw * f.scale); } }
+        rep.push([e, w]); values++; ch = true; }
+      if(ch){ framesN++; if(want.SOBV != null && (x.number || '') !== want.SOBV) changed.push([x.number || '', want.SOBV]); } }
+    if(rep.length){ mine(rep.map(z => z[1])); A.commit({ rep }, 'DVDSOTO: ' + framesN + ' khung tên'); }
+    let renamed = 0; const notes = c.notes || [];
+    if(o.renameLayouts && c.renames && c.renames.length && DVDCAD.layouts){ const tmp = []; c.renames.forEach((z, i) => { const t = 'DVDSOTO_' + Date.now().toString(36) + '_' + i; if(DVDCAD.layouts.rename(z.from, t)) tmp.push([t, z]); else notes.push('Layout "' + z.from + '" không đổi tên được'); });
+      for(const [t, z] of tmp){ if(DVDCAD.layouts.rename(t, z.to)) renamed++; else { notes.push('Layout "' + z.from + '" không đổi thành "' + z.to + '" được'); DVDCAD.layouts.rename(t, z.from); } } }
+    const incl = c.rows.filter(x => x.include);
+    L178.last = { cmd: 'DVDSOTO', values, frames: framesN, renamed, rows: c.rows, duplicates: c.duplicates };
+    C.log('DVDSOTO: Đã ghi ' + values + ' giá trị trên ' + framesN + ' khung tên: ' + changed.length + ' tờ đổi số hiệu' + (incl.length ? ' (' + incl[0].newNumber + (incl.length > 1 ? ' … ' + incl[incl.length - 1].newNumber : '') + ')' : '')
+      + (renamed ? ', ' + renamed + ' Layout đổi tên theo số mới' : '') + '. DVDDANHMUCBV / DVDXUATPDF / DVDXUATLAYOUT dùng số mới.');
+    if(missing.length) C.log('DVDSOTO: Khung thiếu thuộc tính: ' + missing.slice(0, 6).join('; ') + (missing.length > 6 ? '…' : '') + '.');
+    if(c.duplicates && c.duplicates.length) C.log('DVDSOTO: Lưu ý: số hiệu trùng ' + c.duplicates.slice(0, 8).join(', ') + ' — DVDXUATLAYOUT thêm " (2)" vào tên Layout trùng.');
+    for(const n of notes.slice(0, 8)) C.log('DVDSOTO: Lưu ý: ' + n + '.');
+  }catch(err){ report(C, err, 'DVDSOTO'); } }
+
+// ---------- DVDGHICHU › KhungTen: ghi chú chung vào ô GHI CHÚ của khung tên dải đứng (MText rộng bằng ô, chữ thu nhỏ tới 1,2 mm cho vừa; ghi chú cũ của khung bị thay)
+async function notesInFrame178(C){
+  const fsAll = frames178(null).filter(f => /^DVD_KHUNGD_/i.test(f.name));
+  const r = await A.getEnt('Chọn khung tên dải đứng để ghi vào ô ghi chú:', { filter: e => !!(e && e.grp && e.bm) }); if(!r || !r.ent) return;
+  const f = fsAll.find(x => x.grp === r.ent.grp);
+  if(!f){ C.log('DVDGHICHU: Khung \'' + (r.ent.bm ? baseBlock(r.ent.bm.name) : '?') + '\' không có ô ghi chú — chọn khung tên dải đứng (Cài đặt › Chung › \'Kiểu khung tên\' = Dải đứng nhiều bên, DVDKHUNGTEN / DVDDANTRANG), hoặc chọn \'Đặt tự do\'.'); return; }
+  const pp = /_(A[0-4])$/i.exec(f.name); const fr = await call('sheetFrame', { paper: pp ? pp[1].toUpperCase() : 'A3', style: 'Dải đứng nhiều bên', bilingual: /_SN_/i.test(f.name) });
+  const a = fr.notesArea; if(!a){ C.log('DVDGHICHU: khung không có ô ghi chú.'); return; }
+  const P = Object.assign({}, (window.__dvdrebarP177 && window.__dvdrebarP177.P.notes) || {});
+  const drawn = typeof drawnGrades177 === 'function' ? drawnGrades177() : [];
+  const res = await call('pubNotes', { params: Object.keys(P).length ? P : null, drawn, title: false }); if(res.denied){ report(C, new CoreError('denied', res.denied), 'DVDGHICHU'); return; }
+  const k = f.scale, m = f.bm, tl = { x: m.e + a[0] * k, y: m.f + a[3] * k }, w = (a[2] - a[0]) * k, hMax = (a[3] - a[1]) * k;
+  const fh = ensureH(f.parts[0]);
+  const old = ME().filter(e => e && e.type === 'TEXT' && e.mt && (() => { const kv = kvOf(xdApp(e, RAPP)); return String(kv.TYPE || '').toUpperCase() === 'GHICHU' && String(kv.KHUNG || '').toUpperCase() === String(fh).toUpperCase(); })());
+  const lay = res.layer && A.LS && A.LS.layers && A.LS.layers[res.layer] ? res.layer : null;
+  const maxH = Math.max(1.2, (res.params && res.params.textHeight) || 2.5); let h = maxH;
+  const mk = hh => { const e = A.newProps({ type: 'TEXT', mt: 1, x: tl.x, y: tl.y, h: hh * k, rot: 0, ha: 'left', va: 'top', text: res.contents, mw: w }); if(lay) e.layer = lay; e.xd = [[RAPP, [[1000, 'TYPE'], [1000, 'GHICHU'], [1000, 'KHUNG'], [1005, fh]]]]; return e; };
+  let e = mk(h), hb = (bb178(e) || { y0: 0, y1: 0 }); while(h > 1.2 + 1e-9 && hb.y1 - hb.y0 > hMax){ h = Math.max(1.2, Math.round((h - 0.1) * 100) / 100); e = mk(h); hb = bb178(e) || hb; }
+  const fits = hb.y1 - hb.y0 <= hMax + 1e-6;
+  const tx = dataTx([]); mine([e]); A.commit({ add: [e], del: old }, 'DVDGHICHU: ghi chú chung vào ô ghi chú của khung tên'); tx.end();
+  L178.last = { cmd: 'DVDGHICHU', inFrame: true, frame: f.name, h, fits, replaced: old.length };
+  C.log(fits ? 'DVDGHICHU: Đã ghi ghi chú chung vào ô ghi chú của khung tên.' : 'DVDGHICHU: Đã ghi ghi chú chung vào ô ghi chú — nội dung dài hơn ô (chữ đã nhỏ nhất 1,2 mm): bớt dòng ở hộp Ghi chú chung hoặc đặt tự do.'); }
+{ const _n177 = cmdNotes177; cmdNotes177 = async function(C){   // DVDGHICHU (Đợt 177 P) + ô ghi chú khung tên dải đứng (như NotesParams.InFrame của bản AutoCAD)
+    try{ if(frames178(null).some(f => /^DVD_KHUNGD_/i.test(f.name)) && has('sheetFrame')){ const k = await C.getKeyword('Đặt ghi chú chung [TuDo/KhungTen]', ['TuDo', 'KhungTen'], 'KhungTen'); if(k == null) return; if(k === 'KhungTen') return await notesInFrame178(C); } }
+    catch(err){ report(C, err, 'DVDGHICHU'); return; }
+    return _n177.apply(this, arguments); }; }
+
+DVDCAD.addCommand('DVDKHUNGTEN', 'DVD Rebar: dàn các khung tên trống (A0–A4) theo lưới — khung ngang 180×45 hoặc dải đứng nhiều bên theo Cài đặt', C => cmdFrames178(C));
+DVDCAD.addCommand('DVDDANTRANG', 'DVD Rebar: dàn trang Model — quét các bản vẽ (cấu kiện, bảng, cụm hình), xếp vào khung tên theo tỉ lệ (liên tục / tối ưu), chép / dời vào khung, điền khung tên', C => cmdLayout178(C), { aliases: ['DT'] });
+DVDCAD.addCommand('DVDXUATLAYOUT', 'DVD Rebar: xuất Layout hàng loạt — mỗi khung tên trong Model thành một Layout tên theo số bản vẽ (khổ theo khung, một khung nhìn đúng khung với tỉ lệ khung)', C => cmdXLayout178(C));
+DVDCAD.addCommand('DVDXUATPDF', 'DVD Rebar: xuất các khung tên trong Model ra PDF — mỗi khung một trang đúng khổ, đúng tỉ lệ; một tệp nhiều trang hoặc mỗi khung một tệp tên theo số bản vẽ', C => cmdPdf178(C));
+DVDCAD.addCommand('DVDDANHMUCBV', 'DVD Rebar: danh mục bản vẽ — bảng DANH MỤC BẢN VẼ từ các khung tên (số hiệu, tên, tờ số / tổng số tờ, lần sửa, ngày), sắp theo tờ số; tùy chọn tệp CSV', C => cmdList178(C));
+DVDCAD.addCommand('DVDSOTO', 'DVD Rebar: đánh số tờ — đánh lại số hiệu bản vẽ / tờ số của các khung tên (tiền tố, số đầu, bước, số chữ số), sửa hàng loạt tên / lần sửa / ngày, đổi tên Layout theo số mới', C => cmdNumbers178(C));
+// ribbon: Xuất Bản › Dàn Trang ▾ (như ribbon bản AutoCAD: Dàn trang Model, Xuất Layout hàng loạt | Ghi chú chung, Danh mục bản vẽ, Đánh số tờ) + nút nhỏ Xuất PDF; bỏ khỏi NOT_YET
+const NOTYET_DONE178L = ['Dàn trang', 'Xuất Layout', 'Danh mục', 'Đánh số tờ', 'Xuất PDF'];
+function pruneNotYet178L(){ try{ for(let i = NOT_YET.length - 1; i >= 0; i--){ const row = NOT_YET[i]; if(row[0] !== 'Xuất Bản') continue; const parts = row[1].split('; ').map(s => s.split(', ').filter(t => !NOTYET_DONE178L.includes(t.trim())).join(', ')).filter(s => s.trim()); row[1] = parts.join('; '); if(!row[1].trim()) NOT_YET.splice(i, 1); } }catch(_){} }
+const ribbonDef177M = ribbonDef;
+ribbonDef = function(){ const d = ribbonDef177M(); const { big, sm, m } = RB; pruneNotYet178L();
+  try{
+    const pub = d.panels.find(p => p.id === 'dvdr-publish'); if(pub){
+      const i = pub.items.findIndex(x => x.t === 'big' && x.cmd === 'DVDGHICHU');
+      const dt = big('DVDDANTRANG', 'Dàn\nTrang', 'Sheet\nSetup', 'LAYOUTS', [m('DVDDANTRANG', 'Dàn trang Model', 'Lay out Model', 'LAYOUTS'), m('DVDXUATLAYOUT', 'Xuất Layout hàng loạt', 'Export layouts', 'LAYOUT'), m('DVDKHUNGTEN', 'Khung tên trống', 'Empty title blocks', 'RECTANG'), null,
+        m('DVDGHICHU', 'Ghi chú chung', 'General notes', 'NOTE'), m('DVDDANHMUCBV', 'Danh mục bản vẽ', 'Drawing list', 'TABLE'), m('DVDSOTO', 'Đánh số tờ', 'Sheet numbers', 'TCOUNT')]);
+      if(i >= 0) pub.items[i] = dt; else pub.items.push(dt);
+      const c = pub.items.find(x => x.t === 'col' && x.items.some(s => s.cmd === 'DVDXUATEXCEL')); if(c && c.items.length < 3) c.items.unshift(sm('DVDXUATPDF', 'Xuất PDF', 'Export PDF', 'PLOT')); }
+  }catch(err){ console.warn('dvdrebar ribbon 178L', err); }
+  return d; };
+window.__dvdrebarL178 = { L: L178, frames: frames178, drawings: drawings178, prims: prims178, frameInsert: frameInsert178, prune: pruneNotYet178L };
+// ---- hết Đợt 178 L
 
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo

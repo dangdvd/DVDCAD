@@ -435,3 +435,19 @@ bỏ khỏi `DVDCHUACOWEB`).
 - `window.__dvdrebarM177 = { state, find, prune, origin }`: `state.last` (kết quả lệnh cuối, cho e2e), `state.quiet` (e2e: không mở hộp thoại báo cáo).
 - Kiểm: `tools/e2e/run.mjs --m177` (`tools/e2e/m177.mjs`, lõi thật). Chưa có ở web (còn trong `DVDCHUACOWEB`): Dầm cong, Thép lưới móng, Cấu kiện bất kỳ, Sửa thép trên 3D,
   Xuất ETABS, Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Mẫu Excel, Template, Lớp; Trợ lý AI / MCP (cần quyết định khoá API trên web).
+
+## Đợt 178 L (W4 lô tiếp) — tờ bản vẽ: khung tên, dàn trang, Layout, PDF, danh mục, số tờ (01/12)
+
+Lệnh cùng tên / lời nhắc / từ khoá bản AutoCAD; phần tính ở lõi `Pure\Core\W178L` (RPC `Web178L.cs`: `sheetFrame`, `sheetFrames`, `sheetPlan`, `sheetList`, `sheetNumbers`, `sheetExport`) — bản AutoCAD gọi cùng hàm (part "Đợt 178 L": thân cũ = thân mới).
+
+| Lệnh | Bản web |
+|---|---|
+| `DVDKHUNGTEN` | Hộp thông số (khổ, tỉ lệ, kiểu khung tên ngang 180×45 / dải đứng, số khung, các bên) → góc trên trái → khối `DVD_KHUNG2_<khổ>` / `DVD_KHUNGD_[SN_]<khổ>` có thuộc tính (định nghĩa khối dựng từ hình lõi, như block AutoCAD) trên lớp khung tên; chữ dài thu hẹp vừa ô dải đứng; một U. |
+| `DVDDANTRANG` (`DT`) | Chọn / `TatCa` → bản vẽ = cấu kiện DVD Rebar (khối / nhóm rời), bảng `DVDR_TK_n`, cụm đối tượng (tiêu đề lớn nhất làm tên) → hộp (khổ, kiểu khung, tỉ lệ, Liên tục / Tối ưu, Sao chép / Dời bản gốc, tiền tố, công trình, danh sách bản vẽ) → góc trên trái → lõi xếp kệ (`AutoLayout.Plan` + `Place`) → khung + bản sao (hình vẽ thuần, bỏ XDATA DVDRebar) hoặc dời bản gốc (cấu kiện rời: điểm đặt gói + XDATA nhóm dời theo — vẽ lại tại chỗ đúng chỗ mới); TENBV / SOBV / TYLE… theo `AutoLayout.SheetValues`; một U. Chưa có: Đặt bản sao phóng theo tỉ lệ riêng (khung nhìn XCLIP), phần cắt hình quá khổ (báo, không đặt). |
+| `DVDXUATLAYOUT` | Khung tên trên lớp khung tên (`TatCa`) → mỗi khung một Layout tên theo số bản vẽ (trùng: " (2)"), khổ theo khung, một khung nhìn tỉ lệ khung nhìn đúng khung (API `DVDCAD.layouts`); Layout đã có: `ThayThe` / `BoQua`; `DenTrang` / `Mau`. |
+| `DVDXUATPDF` | `MotTep` (một tệp nhiều trang) / `MoiKhung` (tệp tên theo số bản vẽ), `DenTrang` / `Mau` → PDF vector của DVDCAD theo cửa sổ khung (`DVDCAD.pdfWindows`), đúng khổ, đúng tỉ lệ khung. |
+| `DVDDANHMUCBV` | Khung tên DVD Rebar trong Model → hộp (tỉ lệ, cao chữ, CSV) → góc trên trái → bảng DANH MỤC BẢN VẼ (khung bao XDATA `DANHMUCBV` SOTO, chữ thu vừa ô) sắp theo tờ số; tệp `<bản vẽ>_DanhMucBanVe.csv` (UTF-8 BOM) như bản AutoCAD. |
+| `DVDSOTO` | Chọn / `TatCa` → hộp quy tắc (đoán từ số hiện có: tiền tố, số chữ số) + lưới khung (bỏ đánh số, số gõ tay) + sửa hàng loạt tên / lần sửa / ngày → ghi SOBV / TOSO / TONGTO… (một U), Layout tên theo số cũ đổi tên theo số mới. |
+| `DVDGHICHU` | Bản vẽ có khung dải đứng: `TuDo` / `KhungTen` — `KhungTen`: chọn khung → MText rộng bằng ô GHI CHÚ, chữ thu nhỏ tới 1,2 mm cho vừa, XDATA `GHICHU` + `KHUNG` (handle khung); chạy lại thay ghi chú cũ của khung. |
+
+Ribbon: Xuất Bản › **Dàn Trang ▾** (Dàn trang Model · Xuất Layout hàng loạt · Khung tên trống | Ghi chú chung · Danh mục bản vẽ · Đánh số tờ) + nút nhỏ **Xuất PDF**. Kiểm: `tools/e2e/l178.mjs` (`run.mjs --l178`).

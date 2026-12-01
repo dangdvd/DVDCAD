@@ -316,6 +316,31 @@
   A.isFileLayout = L => !!(L && !L.user && !L.isModel && L.paper);
   function curUser(){ try{ const L = dwgLayouts[currentLayout]; return L && L.user ? L : null; }catch(_){ return null; } }
   A.curUserLayout = curUser;
+  /* v6u (G178): layout giấy cho add-in — DVDCAD.layouts (dvd-addins.js). list: mọi layout giấy; put: tạo / thay layout sửa được theo định nghĩa như lệnh LAYOUT
+     { name, paper ('A0'…'A4' | 'custom'), size: [W, H] mm, tb, frame, tbv, vps: [{ x, y, w, h (mm giấy), n (1:n), cx, cy (tâm vùng nhìn, đơn vị bản vẽ) }] } — trùng tên:
+     { replace } thay (layout của tệp: thay đúng chỗ tab), không thì bỏ qua; remove / rename như menu tab layout. Không vào UNDO (như LAYOUT / xoá layout). */
+  const vpOf = v => { const o = { x: +v.x, y: +v.y, w: +v.w, h: +v.h, n: +v.n, cx: +v.cx, cy: +v.cy }; if(v.tw) o.tw = +v.tw; return o; };
+  A.layoutsList = () => dwgLayouts.filter(L => L && !L.isModel).map(L => { const D = L.user ? L.def : null; return { name: L.name, user: !!L.user, paper: D ? D.paper : null, size: D ? D.size.slice() : null, vps: D ? (D.vps || []).map(vpOf) : [], current: dwgLayouts[currentLayout] === L }; });
+  A.layoutsPut = (defs, o) => { o = o || {}; const L = ulays(), res = { made: [], replaced: [], skipped: [] };
+    for(const d of [].concat(defs || [])){ if(!d || !d.name) continue; const nm = String(d.name).trim(); if(!nm || /^model$/i.test(nm)) { res.skipped.push(nm); continue; }
+      const fileL = dwgLayouts.find(x => !x.user && !x.isModel && x.name === nm), i = L.findIndex(x => x.name === nm && !x.gone);
+      if((i >= 0 || fileL) && !o.replace){ res.skipped.push(nm); continue; }
+      const P = PAPERS[d.paper]; const size = Array.isArray(d.size) && d.size.length === 2 ? [+d.size[0], +d.size[1]] : P ? (d.land === false ? [P[0], P[1]] : [P[1], P[0]]) : [420, 297];
+      const D = { name: nm, paper: P ? d.paper : 'custom', land: size[0] >= size[1], size, tb: !!d.tb, frame: !!d.frame, tbv: d.tbv || {}, vps: (d.vps || []).map(vpOf), ps: Array.isArray(d.ps) ? d.ps : [] };
+      if(fileL || (i >= 0 && L[i].from != null)) D.from = nm;
+      const g = L.findIndex(x => x.gone && (x.from === nm || x.name === nm)); if(g >= 0) L.splice(g, 1);
+      const j = L.findIndex(x => x.name === nm && !x.gone);
+      if(j >= 0){ L[j] = D; res.replaced.push(nm); } else { L.push(D); (fileL ? res.replaced : res.made).push(nm); } }
+    usave(L); installLayouts(); const cu = curUser(); if(cu){ entities = buildPaperEntities(cu); bbDirty = true; try{ invalidateSnap(); }catch(_){} try{ draw(); A.paint(); }catch(_){} }
+    return res; };
+  A.layoutsRemove = nm => { const L = ulays(), fileL = dwgLayouts.find(x => !x.user && !x.isModel && x.name === nm), i = L.findIndex(x => x.name === nm && !x.gone); if(i < 0 && !fileL) return false;
+    const cur = dwgLayouts[currentLayout]; if(cur && cur.name === nm){ const mi = dwgLayouts.findIndex(z => z.isModel); if(mi >= 0) switchLayout(mi); }
+    const LL = L.filter(x => x.name !== nm); if(fileL || (i >= 0 && L[i].from != null)) LL.push({ name: nm, from: (i >= 0 && L[i].from != null) ? L[i].from : nm, gone: true }); usave(LL); installLayouts(); return true; };
+  A.layoutsRename = (a, b) => { b = String(b || '').trim(); if(!b || /^model$/i.test(b) || dwgLayouts.some(x => !x.isModel && x.name === b)) return false;
+    let L = ulays(); let D = L.find(x => x.name === a && !x.gone);
+    if(!D){ const fl = dwgLayouts.find(x => !x.user && !x.isModel && x.name === a); D = fl ? fileDef(fl) : null; if(!D) return false; L = L.filter(x => !(x.from === D.from)); L.push(D); PSLIVE.set(bkey() + '::' + b, D.ps); }
+    D.name = b; usave(L); installLayouts(); try{ if(A.renderLT) A.renderLT(); }catch(_){} return true; };
+  A.layoutsSwitch = nm => { const i = nm == null || /^model$/i.test(nm) ? dwgLayouts.findIndex(z => z.isModel) : dwgLayouts.findIndex(z => !z.isModel && z.name === nm); if(i < 0) return false; if(i !== currentLayout) switchLayout(i); return true; };
   function refreshLayout(nameKeep){
     installLayouts(); const i = dwgLayouts.findIndex(L => L.user && L.name === nameKeep);
     if(i >= 0){ if(i === currentLayout){ entities = buildPaperEntities(dwgLayouts[i]); bbDirty = true; try{ invalidateSnap(); }catch(_){} draw(); A.paint(); } else switchLayout(i); }

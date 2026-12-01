@@ -229,6 +229,8 @@ DVDCAD.addCommand('DEMTRON', 'Đếm đường tròn theo bán kính', async C =
 | `onDrawingLoaded(fn)` | chạy khi mở bản vẽ |
 | `dock(id, { side, url, title, width })` · `undock(id)` · `docks()` · `dockFrame(id)` | (v6s) bảng neo chứa trang của add-in cạnh vùng vẽ, sự kiện `selectionChanged` — xem "Bảng neo" dưới |
 | `propSection(id, { title, url, order, match, whenEmpty, height })` · `removePropSection(id)` · `propSections()` · `propSectionFrame(id)` · `propertiesPalette(mở?)` | (v6t) mục của add-in trong bảng **Thuộc tính** (Properties) của DVDCAD, hiện khi tập chọn khớp — xem "Mục trong bảng Thuộc tính" dưới |
+| `layouts.list()` · `layouts.put(def hoặc [def], { replace })` · `layouts.remove(tên)` · `layouts.rename(cũ, mới)` · `layouts.switchTo(tên hoặc null)` | (v6u) layout giấy sửa được như lệnh LAYOUT: `def = { name, paper: 'A0'…'A4' hoặc 'custom', size: [W, H] mm, vps: [{ x, y, w, h (mm giấy), n (tỉ lệ 1:n), cx, cy (tâm vùng nhìn trên Model) }] }` → `{ made, replaced, skipped }`; trùng tên: `replace` thay (layout của tệp: đúng chỗ tab), không thì bỏ qua. Ghi ra DXF / DWG như layout tự tạo; không vào UNDO (như LAYOUT) |
+| `pdfWindows([{ x0, y0, x1, y1, W, H, scale }], { title, mono, files })` | (v6u) PDF vector từ cửa sổ của Model: mỗi trang khổ W × H mm, tỉ lệ 1:scale (vd mỗi khung tên một trang); `mono` (mặc định) in đen trắng; `files: true` → mỗi trang một Blob. Thiết lập in của PLOT không đổi |
 | `engine` | bộ máy DVDCAD đầy đủ (`DVDAcad`), dùng khi cần sâu hơn, có thể đổi giữa các phiên bản |
 
 ### Thẻ ribbon riêng (v6r)

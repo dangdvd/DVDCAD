@@ -104,6 +104,11 @@
     download: (name, text, mime) => { const b = new Blob([text], { type: mime || 'text/plain;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); },
     format: (v, d) => (+v).toLocaleString('vi-VN', { maximumFractionDigits: d == null ? 3 : d }),
     onDrawingLoaded: fn => { A.onLoad = (prev => function(){ if(prev) prev.apply(this, arguments); try{ fn(API); }catch(err){ console.warn(err); } })(A.onLoad); },
+    /** v6u (G178): layout giấy — list() [{ name, user, paper, size, vps, current }]; put(def | [def], { replace }) tạo / thay layout sửa được { name, paper, size: [W, H] mm,
+        vps: [{ x, y, w, h (mm giấy), n (tỉ lệ 1:n), cx, cy (tâm vùng nhìn trên Model) }] } → { made, replaced, skipped }; remove(tên); rename(cũ, mới); switchTo(tên | null = Model) */
+    layouts: { list: () => (A.layoutsList ? A.layoutsList() : []), put: (defs, o) => A.layoutsPut(defs, o), remove: n => A.layoutsRemove(n), rename: (a, b) => A.layoutsRename(a, b), switchTo: n => A.layoutsSwitch(n) },
+    /** v6u (G178): PDF vector từ cửa sổ của Model — pages [{ x0, y0, x1, y1, W, H (mm giấy), scale }], { title, mono, files } → Blob (nhiều trang) | [Blob] */
+    pdfWindows: (pages, o) => A.pdfWindows(pages, o),
     engine: A
   };
   window.DVDCAD = API;
