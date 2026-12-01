@@ -2890,6 +2890,208 @@ ribbonDef = function(){ const d = ribbonDef176(); const { big, sm, col, m } = RB
   return d; };
 window.__dvdrebarM177 = { state: M177, find: cmdFindCmd177, prune: pruneNotYet177, origin: originOf177 };
 // ---- hết Đợt 177 M
+/* ---- Đợt 178 E (W4 lô tiếp, nhánh E): panel Dự Án — DVDVEMB (Mặt bằng kết cấu: Ve / CapNhat / TatCa), DVDMAUCK (Thư viện mẫu cấu kiện). Tên lệnh, lời nhắc, từ khoá
+   như bản AutoCAD; logic ở lõi (RPC Web178E.cs → Pure\Core\W178E: bộ đọc / bộ vẽ mặt bằng, thông số, Group, mẫu có sẵn — cùng hàm DVD Rebar bản AutoCAD gọi).
+   Mặt bằng: số liệu = cấu kiện của bản vẽ (cột / đài theo vị trí đã lưu, lõi theo PlanX / PlanY, dầm theo đường trên mặt bằng) + NOD FLOORS / GRID / LINTELS130 /
+   PILECOORDS; mỗi mặt bằng một nhóm "DVDMB_…" (không chọn theo nhóm) mang XDATA DVDRebar TYPE STRUCTPLAN như AutoCAD (tầng, độ dời, thông số, PLANID) + mốc dời
+   W178X / W178Y (khung lúc vẽ — CapNhat vẽ lại đúng chỗ mới khi đã MOVE; mặt bằng AutoCAD vẽ: mốc A1H… như LinkGroups). Mỗi lệnh một bước UNDO.
+   Mẫu cấu kiện: mẫu có sẵn của lõi + "mẫu của bạn" lưu trong trình duyệt (localStorage, XML như %APPDATA%\DVDRebar\presets của AutoCAD), gói .dvdmau như AutoCAD. */
+const E178 = { last: null, lastRes: null, dlg: null, tpl: null };
+const PLAN_LS178E = 'dvdrebar:mauck';
+const planGroups178E = () => { try{ return (DVDCAD.group ? DVDCAD.group.list() : []).filter(g => /^DVDMB_/i.test(String(g.name)) && (g.count || 0) > 0); }catch(_){ return []; } };
+const planXd178E = name => { try{ const g = DVDCAD.group.get(name); const a = g && (g.xd || []).find(x => String(x[0]).toUpperCase() === RAPP.toUpperCase()); return a ? a[1] : null; }catch(_){ return null; } };
+const xdKv178E = L => { const o = {}; for(let i = 0; L && i + 1 < L.length; i += 2) o[String(L[i][1])] = L[i + 1][1]; return o; };
+/** số liệu gửi lõi: cấu kiện của bản vẽ + khoá NOD dùng chung (FLOORS, GRID, lanh tô, toạ độ cọc) */
+function planInput178E(){
+  const nod = {}; for(const k of ['FLOORS', 'GRID', 'LINTELS130', 'PILECOORDS']){ const x = nodXml177(k); if(x) nod[k] = x; }
+  // đường vị trí 3D (XDATA DVDRebar TYPE POS3D — DVDVITRI3D của AutoCAD): cột / vách / móng / đài / lõi chưa có vị trí đã lưu đặt theo đường
+  const marks = []; try{ for(const e of (DVDCAD.xdata.find ? DVDCAD.xdata.find(RAPP) : [])){ const L = DVDCAD.xdata.get(e, RAPP) || []; if(String(xdKv178E(L).TYPE || '').toUpperCase() !== 'POS3D') continue; const g = geomOf(e); if(g && g.pts && g.pts.length >= 2) marks.push({ xdata: L, pts: g.pts, closed: !!g.closed }); } }catch(_){}
+  return { members: DB.members.filter(r => r && r.xml).map(r => ({ kind: r.kind, name: r.name, xml: r.xml })), nod, marks }; }
+/** gộp mọi bước UNDO từ sau top0 thành một bước */
+function mergeUndo178E(top0){
+  try{ const steps = []; while(editUndoStack.length && editUndoStack[editUndoStack.length - 1] !== top0) steps.unshift(editUndoStack.pop());
+    if(steps.length > 1) editUndoStack.push({ op: 'multi', steps }); else if(steps.length) editUndoStack.push(steps[0]); try{ updateUndoRedoBtns(); }catch(_){} }catch(_){} }
+/** độ dời của mặt bằng từ lúc vẽ: mốc W178X / W178Y (DVDCAD vẽ) hoặc A1H… (AutoCAD vẽ, như LinkGroups.Moved) */
+function planMoved178E(name, kv){
+  const mem = DVDCAD.group.members(name);
+  if(kv.W178X != null && kv.W178Y != null){ const b = bboxOf(mem); if(isFinite(b[0])) return [b[0] - +kv.W178X, b[1] - +kv.W178Y]; }
+  const mv = [];
+  for(let k = 1; k <= 3; k++){ const h = kv['A' + k + 'H']; if(!h) continue; let e = null; try{ e = DVDCAD.byHandle(String(h)); }catch(_){} if(!e || !mem.includes(e)) continue;
+    const g = geomOf(e); if(!g || !g.pts || !g.pts.length) continue; mv.push([g.pts[0][0] - +kv['A' + k + 'X'], g.pts[0][1] - +kv['A' + k + 'Y']]); }
+  if(!mv.length) return [0, 0];
+  mv.sort((a, b) => mv.filter(q => Math.hypot(q[0] - b[0], q[1] - b[1]) < 1).length - mv.filter(q => Math.hypot(q[0] - a[0], q[1] - a[1]) < 1).length);
+  return mv[0]; }
+/** chèn các mặt bằng lõi trả về (thực thể + nhóm), xoá mặt bằng cũ; một bước UNDO */
+function putPlans178E(plans, erase, label){
+  const top0 = undoTop(), hm = new Map(), add = [], made = [];
+  for(const pl of plans){ const d = { v: 3, standards: pl.standards || {}, ents: pl.add || [] }; ensureLayers(d); const ents = buildV3(d, 0, 0, hm).ents; made.push({ pl, ents }); add.push(...ents); }
+  const del = []; for(const n of erase || []) for(const e of DVDCAD.group.members(n)) del.push(...partsOf(e));
+  mine(add);
+  A.commit({ add, del }, label);
+  for(const n of erase || []) try{ DVDCAD.group.remove(n); }catch(_){}
+  for(const { pl, ents } of made){ if(!ents.length) continue; const b = bboxOf(ents);
+    const xd = xdList(pl.xdata).concat([[1000, 'W178X'], [1040, b[0]], [1000, 'W178Y'], [1040, b[1]]]);
+    DVDCAD.group.add(pl.group, ents, { desc: pl.desc, selectable: false, xdata: { [RAPP]: xd } }); }
+  mergeUndo178E(top0);
+  return made; }
+function planUnplaced178E(C, list){ const L = [...new Set(list || [])]; if(!L.length) return;
+  C.log('Cấu kiện có số liệu nhưng chưa có vị trí trên mặt bằng (không vẽ): ' + L.length); for(const u of L.slice(0, 30)) C.log('  - ' + u); if(L.length > 30) C.log('  … và ' + (L.length - 30) + ' cấu kiện khác.'); }
+async function cmdPlan178E(C){
+  try{
+    if(!(await need177(C, 'planInit', 'DVDVEMB'))) return;
+    const have = planGroups178E();
+    const r = await A.getKw('Mặt bằng kết cấu' + (have.length ? ' (' + have.length + ' mặt bằng đã vẽ)' : ''), { kw: [{ k: 'VE', t: 'Ve' }, { k: 'DUNGNHANH', t: 'DungNhanh' }, { k: 'CAPNHAT', t: 'CapNhat' }, { k: 'TATCA', t: 'TatCa' }], def: 'Ve' });
+    if(!r) return; const kw = kwOf177(r) || 'VE';
+    if(kw === 'DUNGNHANH'){ C.log('DVDVEMB › DungNhanh (dựng nhanh mặt bằng trên lưới trục) chưa có trên bản web — dùng bản AutoCAD, hoặc vẽ cấu kiện rồi đặt vị trí (cột / đài: vị trí đã lưu, dầm theo đường) rồi DVDVEMB › Ve.'); return; }
+    if(kw === 'CAPNHAT' || kw === 'TATCA'){
+      let gs = have.map(g => g.name);
+      if(kw === 'CAPNHAT'){ const s = await A.getSel('Chọn mặt bằng kết cấu cần cập nhật (một đối tượng bất kỳ của mỗi mặt bằng):'); const sel = (s && s.sel) || []; const names = new Set();
+        for(const e of sel) for(const n of e.agrp || []) if(/^DVDMB_/i.test(String(n))) names.add(String(n)); gs = gs.filter(n => names.has(n)); }
+      if(!gs.length){ C.log(kw === 'TATCA' ? 'Bản vẽ chưa có mặt bằng kết cấu nào do DVDVEMB vẽ.' : 'Không có mặt bằng kết cấu (DVDVEMB) nào trong các đối tượng đã chọn.'); return; }
+      const req = gs.map(n => { const xd = planXd178E(n) || []; return { name: n, xdata: xd, moved: planMoved178E(n, xdKv178E(xd)) }; });
+      const x = await call('planRedraw', Object.assign(planInput178E(), { plans: req }), 60000);
+      if(x.plans && x.plans.length) putPlans178E(x.plans, x.plans.map(p => p.old), 'DVDVEMB › ' + (kw === 'TATCA' ? 'TatCa' : 'CapNhat') + ': cập nhật mặt bằng kết cấu');
+      E178.lastRes = { cmd: 'DVDVEMB', kw, res: x };
+      for(const l of x.lines || []) C.log(l); planUnplaced178E(C, x.unplaced); return; }
+    // Ve: hộp thông số có hình xem trước → điểm đặt (Enter: tự đặt cạnh bản vẽ) → vẽ
+    const init = await call('planInit', Object.assign(planInput178E(), E178.last ? { last: E178.last } : {}));
+    for(const n of init.notes || []) C.log('  ! ' + n);
+    if(!init.withItems.length){ C.log('Bản vẽ chưa có cấu kiện nào có vị trí trên mặt bằng — đặt vị trí cột / đài (bảng Thuộc tính), dầm theo đường trên mặt bằng, hoặc mở bản vẽ AutoCAD đã có mặt bằng; DungNhanh (dựng nhanh trên lưới trục) có ở bản AutoCAD.');
+      planUnplaced178E(C, init.unplaced); return; }
+    const p = await planDialog178E(init); if(!p) return; E178.last = p;
+    const q = await A.getPoint('Điểm đặt mặt bằng (góc dưới trái) <TuDong — cạnh bản vẽ>');
+    if(!q) return;
+    let at; if(q.pt) at = [q.pt.x, q.pt.y]; else { const b = bboxOf(ME()); at = isFinite(b[2]) ? [b[2] + 10000, b[1]] : [0, 0]; }
+    const x = await call('planDraw', Object.assign(planInput178E(), { params: p, at }), 60000);
+    putPlans178E(x.plans || [], [], 'DVDVEMB: mặt bằng kết cấu');
+    E178.lastRes = { cmd: 'DVDVEMB', kw, res: x, at };
+    if((x.unknown || []).length) C.log('Không có tầng: ' + x.unknown.join(', ') + '.');
+    for(const l of x.lines || []) C.log(l); planUnplaced178E(C, x.unplaced);
+    C.log('Số liệu đổi (thêm / sửa / dời cấu kiện): DVDVEMB › CapNhat hoặc TatCa vẽ lại mặt bằng tại chỗ.');
+  }catch(err){ report(C, err, 'DVDVEMB'); } }
+/** hộp "Mặt bằng kết cấu" (thông số như StructuralPlanParams bản AutoCAD) + hình xem trước của lõi */
+function planDialog178E(init){
+  return new Promise(resolve => {
+    const st = { p: Object.assign({}, init.params), seq: 0, t: null, err: null }; let root = null, done = false;
+    const finish = v => { if(done) return; done = true; clearTimeout(st.t); resolve(v); };
+    const ch = init.choices || {};
+    const F = [['1. Tầng, tỉ lệ', [['Floors', 'Tầng vẽ', 'f', 'Chọn một tầng, "' + (ch.all || 'Tất cả') + '", hoặc gõ nhiều tầng cách nhau dấu phẩy (ví dụ Móng, Tầng 2, Mái) — các mặt bằng đặt cạnh nhau sang phải.'], ['Scale', 'Tỉ lệ (1/x)', 'sc', 'Cỡ chữ, vòng tên trục, kích thước, bảng thống kê theo tỉ lệ này.']]],
+      ['2. Cấu kiện', [['Grid', 'Lưới trục', 'b'], ['GridDims', 'Kích thước trục', 'b'], ['Columns', 'Cột', 'b'], ['Walls', 'Vách', 'b'], ['Beams', 'Dầm', 'b'], ['Slabs', 'Ô sàn, lỗ mở', 'b'], ['Foundations', 'Móng, đài, giằng móng', 'b'], ['Stairs', 'Cầu thang', 'b'], ['Others', 'Cấu kiện bất kỳ khác', 'b']]],
+      ['3. Thể hiện', [['Fill', 'Cột, vách', 's:fill', 'Tô đặc hoặc hatch + đường bao (đọc lại được bằng Quét mặt bằng).'], ['BeamHidden', 'Dầm dưới sàn nét đứt', 'b'], ['BeamLabel', 'Nhãn dầm', 's:label'], ['SetOut', 'Kích thước định vị', 's:setout'], ['LevelMarks', 'Ký hiệu cao độ sàn', 'b'], ['Table', 'Bảng thống kê cấu kiện', 'b']]]];
+    const opt = (L, v) => (L || []).map(o => '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>').join('');
+    const ctl = (k, ty) => ty === 'b' ? '<input type="checkbox" data-g="' + k + '"' + (st.p[k] ? ' checked' : '') + '>'
+      : ty === 'f' ? '<input type="text" list="dvdr-fl178" data-g="' + k + '" value="' + esc(st.p[k]) + '" spellcheck="false"><datalist id="dvdr-fl178">' + [ch.all || 'Tất cả'].concat(init.withItems).map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>'
+      : ty === 'sc' ? '<input type="text" list="dvdr-sc178" data-g="' + k + '" value="' + esc(st.p[k]) + '"><datalist id="dvdr-sc178">' + (ch.scales || []).map(n => '<option value="' + n + '">').join('') + '</datalist>'
+      : '<select data-g="' + k + '">' + opt(ch[ty.slice(2)], st.p[k]) + '</select>';
+    const form = () => F.map(([g, L]) => '<div class="card"><h4><span>' + esc(g) + '</span></h4>' + L.map(([k, lab, ty, tip]) => '<div class="row" title="' + esc(tip || lab) + '"><label>' + esc(lab) + '</label>' + ctl(k, ty) + '<span></span></div>').join('') + '</div>').join('');
+    const preview = () => { clearTimeout(st.t); st.t = setTimeout(async () => { const seq = ++st.seq; const box = root && root.querySelector('.pvb'); if(!box) return;
+      try{ const r = await call('planPreview', Object.assign(planInput178E(), { params: st.p }), 60000); if(seq !== st.seq || !root) return; st.err = r.error || null;
+        root.querySelector('.val').textContent = st.err ? '⚠ ' + st.err : ((r.unknown || []).length ? '⚠ Không có tầng: ' + r.unknown.join(', ') : '');
+        if(r.svg) box.innerHTML = r.svg; else box.textContent = st.err || ''; }
+      catch(err){ if(seq === st.seq && box) box.textContent = err.code === 'cancel' ? '' : 'Xem trước lỗi: ' + err.message; } }, 250); };
+    const un = (init.unplaced || []).length;
+    const html = CSS + '<div class="dvdr-pd"><div class="fm" translate="no"><div class="val"></div>' + form() + '</div><div class="pv"><div class="pvb" translate="no">Đang vẽ xem trước…</div><div style="color:#9aa4b2;font-size:11px;white-space:normal">Vẽ mặt bằng kết cấu / định vị từ số liệu đã có: lưới trục, cột, vách, dầm "D1 (220x500)", móng, đài cọc; kích thước định vị, bảng thống kê cấu kiện. Nhiều tầng: ghi tên cách nhau dấu phẩy.' + (un ? ' ' + un + ' cấu kiện chưa có vị trí trên mặt bằng (liệt kê ở dòng lệnh).' : '') + '</div></div></div>';
+    const d = A.dialog({ title: 'Mặt bằng kết cấu', wide: true, html, okText: 'Vẽ', help: false,
+      ok: () => { if(st.err){ if(root) root.querySelector('.val').textContent = '⚠ ' + st.err; return false; } if(d) d.close(); finish(Object.assign({}, st.p)); return false; },
+      cancel: () => finish(null),
+      onOpen: r => { root = r; const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1100px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+        r.addEventListener('change', ev => { const t = ev.target, k = t.dataset && t.dataset.g; if(!k) return; st.p[k] = t.type === 'checkbox' ? t.checked : (k === 'Scale' ? (parseFloat(String(t.value).replace(/^.*[\/:]\s*/, '').replace(',', '.')) || 100) : t.value); preview(); });
+        preview(); } });
+    E178.dlg = { st, set: (k, v) => { st.p[k] = v; const el = root && root.querySelector('[data-g="' + k + '"]'); if(el){ if(el.type === 'checkbox') el.checked = !!v; else el.value = v; } preview(); }, ok: () => { if(d) d.close(); finish(Object.assign({}, st.p)); } };
+  });
+}
+
+// ---------- DVDMAUCK: thư viện mẫu cấu kiện (mẫu có sẵn của lõi + mẫu của bạn trong trình duyệt)
+const tplUser178E = () => { try{ const v = JSON.parse(localStorage.getItem(PLAN_LS178E) || '[]'); return Array.isArray(v) ? v.filter(x => x && x.store && x.name && x.xml) : []; }catch(_){ return []; } };
+const tplPut178E = L => { try{ localStorage.setItem(PLAN_LS178E, JSON.stringify(L)); return true; }catch(_){ return false; } };
+const TPL_KINDS178E = ['column', 'beam', 'pile_cap', 'isolated_footing', 'strip_footing'];
+/** thêm mẫu vào danh sách cấu kiện của bản vẽ (tên kế tiếp; cột theo bảng tầng) — một bước UNDO */
+async function tplAdd178E(C, it, catOf){
+  let x; try{ x = await call('tplAdd', Object.assign(planInput178E(), { store: it.store, name: it.name, xml: it.xml })); }
+  catch(err){ if(err && err.code === 'free'){ C.log(err.message); return null; } throw err; }
+  const tx = dataTx(), stamp = new Date().toISOString();
+  for(const c of x.changed || []){ const r = findRec(c.kind, c.name); if(r){ r.xml = c.xml; r.mod = stamp; } }
+  const r = { kind: x.kind, catalog: catOf[x.kind] || it.kind, name: x.name, xml: x.xml, block: uniqueBlock(blockNameFor(x.kind, x.name), null), base: null, mod: stamp };
+  DB.members.push(r); tx.end();
+  C.log(x.message); for(const n of x.notes || []) C.log('  ! ' + n);
+  return x; }
+function download178E(name, text){ try{ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/xml' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0); return true; }catch(_){ return false; } }
+async function cmdTemplates178E(C){
+  try{
+    if(!(await need177(C, 'tplList', 'DVDMAUCK'))) return;
+    const st = { list: null, kinds: [], kind: '', q: '', mine: false, sel: new Set(), status: '' };
+    const catOf = {};
+    const load = async () => { const r = await call('tplList', { user: tplUser178E() }); st.list = r.items || []; st.kinds = r.kinds || []; for(const k of st.kinds) catOf[k.member] = k.kind; };
+    await load();
+    let root = null;
+    const vis = () => st.list.filter(t => (!st.kind || t.kind === st.kind) && (!st.mine || !t.builtIn) && (!st.q || (t.name + ' ' + t.note).toLowerCase().includes(st.q.toLowerCase())));
+    const paint = () => { if(!root) return; const rows = vis(); let h = '', last = null;
+      for(const t of rows){ if(t.kind !== last){ last = t.kind; h += '<tr class="gh"><td colspan="3">' + esc(t.kind) + ' (' + st.list.filter(x => x.kind === t.kind).length + ')</td></tr>'; }
+        h += '<tr data-id="' + esc(t.id) + '" class="' + (st.sel.has(t.id) ? 'cur' : '') + '"><td>' + esc(t.name) + '</td><td>' + (t.builtIn ? 'có sẵn' : 'của bạn') + '</td><td style="white-space:normal">' + esc(t.note) + '</td></tr>'; }
+      root.querySelector('tbody').innerHTML = h; root.querySelector('.st').textContent = st.status || (st.list.length + ' mẫu, ' + st.list.filter(t => !t.builtIn).length + ' mẫu của bạn.'); };
+    const selected = () => st.list.filter(t => st.sel.has(t.id));
+    const addSel = async () => { const L = selected(); if(!L.length){ st.status = 'Chọn mẫu cần thêm.'; paint(); return; } const msgs = [];
+      for(const t of L){ try{ const x = await tplAdd178E(C, t, catOf); if(x) msgs.push(x.message); }catch(err){ msgs.push(t.name + ': ' + (err.message || err)); C.log(t.name + ': ' + (err.message || err)); } }
+      E178.tpl = { op: 'add', msgs }; st.status = msgs.length === 1 ? msgs[0] : 'Đã xử lý ' + msgs.length + ' mẫu — xem dòng lệnh.'; paint(); };
+    const delSel = async () => { const L = selected().filter(t => !t.builtIn); if(!L.length){ st.status = 'Chọn mẫu của bạn cần xóa (mẫu có sẵn không xóa được).'; paint(); return; }
+      const yes = E178.autoYes || await new Promise(done => A.dialog({ title: 'Xóa mẫu', okText: 'Xóa', help: false, html: '<div translate="no">Xóa ' + L.length + ' mẫu: ' + esc(L.slice(0, 5).map(t => t.name).join(', ')) + (L.length > 5 ? '…' : '') + '?</div>', ok: () => done(true), cancel: () => done(false) }));
+      if(!yes) return;
+      tplPut178E(tplUser178E().filter(u => !L.some(t => t.store === u.store && t.name === u.name))); st.sel.clear(); await load(); paint(); };
+    const saveFrom = async () => { const mem = DB.members.filter(r => TPL_KINDS178E.includes(r.kind) && r.xml);
+      if(!mem.length){ st.status = 'Bản vẽ chưa có cột / dầm / móng cọc / móng đơn / móng băng để lưu làm mẫu.'; paint(); return; }
+      const v = await new Promise(done => A.dialog({ title: 'Lưu cấu kiện làm mẫu', okText: 'Lưu', help: false,
+        html: '<div translate="no"><div class="row"><label>Cấu kiện</label><select data-m>' + mem.map((r, i) => '<option value="' + i + '">' + esc((catOf[r.kind] || r.kind) + ' ' + r.name) + '</option>').join('') + '</select></div><div class="row"><label>Tên mẫu</label><input type="text" data-n value="' + esc(mem[0].name) + '"></div></div>',
+        ok: r => done({ m: mem[+r.querySelector('[data-m]').value], n: r.querySelector('[data-n]').value }), cancel: () => done(null),
+        onOpen: r => { const s = r.querySelector('[data-m]'), n = r.querySelector('[data-n]'); s.onchange = () => { n.value = mem[+s.value].name; }; } }));
+      if(!v) return;
+      const x = await call('tplSave', { kind: v.m.kind, name: v.m.name, xml: v.m.xml, as: v.n });
+      const L = tplUser178E().filter(u => !(u.store === x.store && u.name === x.name)); L.push({ store: x.store, name: x.name, xml: x.xml });
+      if(!tplPut178E(L)){ st.status = 'Không ghi được kho mẫu của trình duyệt.'; paint(); return; }
+      C.log(x.message); E178.tpl = { op: 'save', res: x }; st.status = x.message; await load(); paint(); };
+    const exportPack = async () => { const mineSel = selected().filter(t => !t.builtIn); const L = (mineSel.length ? mineSel : st.list.filter(t => !t.builtIn)).map(t => ({ store: t.store, name: t.name, xml: t.xml }));
+      if(!L.length){ st.status = 'Chưa có mẫu của bạn để xuất.'; paint(); return; }
+      const x = await call('tplPack', { items: L }); E178.tpl = { op: 'pack', xml: x.xml, count: x.count };
+      st.status = download178E('MauCauKien.dvdmau', x.xml) ? 'Đã xuất ' + x.count + ' mẫu ra MauCauKien.dvdmau.' : 'Không tải được tệp.'; paint(); };
+    const importPack = async (text, overwrite) => { const x = await call('tplUnpack', { xml: text }); const L = tplUser178E(); let added = 0;
+      for(const it of x.items || []){ let name = it.name; if(!overwrite) for(let k = 2; L.some(u => u.store === it.store && u.name === name); k++) name = it.name + ' (' + k + ')';
+        const i = L.findIndex(u => u.store === it.store && u.name === name); if(i >= 0) L.splice(i, 1); L.push({ store: it.store, name, xml: it.xml }); added++; }
+      tplPut178E(L); E178.tpl = { op: 'unpack', added, skipped: x.skipped };
+      st.status = 'Đã nhập ' + added + ' mẫu' + (x.skipped ? ', bỏ ' + x.skipped + ' mục không đọc được.' : '.'); await load(); paint(); };
+    E178.tplApi = { st, addSel, delSel, saveFrom, exportPack, importPack, select: ids => { st.sel = new Set(ids); paint(); }, reload: async () => { await load(); paint(); } };
+    const css = '<style>.dvdr-tp table{border-collapse:collapse;width:100%;font-size:12px}.dvdr-tp td{border-bottom:1px solid #3a4658;padding:2px 6px;vertical-align:top;cursor:default}.dvdr-tp tr.gh td{background:#26303d;font-weight:600}'
+      + '.dvdr-tp tr.cur td{background:rgba(47,111,176,.35)}.dvdr-tp .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.dvdr-tp .box{max-height:calc(100vh - 300px);overflow:auto}.dvdr-tp .st{font-size:11px;color:#9aa4b2;margin-top:6px;white-space:normal}</style>';
+    const html = css + '<div class="dvdr-tp" translate="no"><div style="color:#9aa4b2;font-size:11px;margin-bottom:6px">Mẫu cột, dầm, móng cọc, móng đơn, móng băng, cấu kiện bất kỳ — có sẵn và của bạn (lưu trong trình duyệt). Nhấp đúp: thêm vào bản vẽ.</div>'
+      + '<div class="bar"><span>Loại:</span><select data-k><option value="">Tất cả loại</option>' + st.kinds.map(k => '<option>' + esc(k.kind) + '</option>').join('') + '</select><span>Tìm:</span><input type="text" data-q style="width:160px"><label><input type="checkbox" data-mine> Chỉ mẫu của bạn</label></div>'
+      + '<div class="box"><table><thead><tr><th style="text-align:left">Tên mẫu</th><th style="text-align:left">Nguồn</th><th style="text-align:left">Mô tả</th></tr></thead><tbody></tbody></table></div>'
+      + '<div class="bar" style="margin-top:6px"><button type="button" data-a="add" title="Thêm bản sao của mẫu đang chọn vào danh sách cấu kiện của bản vẽ (tên kế tiếp) — cũng: nhấp đúp">Thêm vào bản vẽ</button><button type="button" data-a="del" title="Xóa các mẫu của bạn đang chọn (mẫu có sẵn không xóa được)">Xóa mẫu</button>'
+      + '<button type="button" data-a="save" title="Lưu một cấu kiện của bản vẽ làm mẫu của bạn (bỏ vị trí, liên kết bản vẽ)">Lưu cấu kiện làm mẫu…</button><button type="button" data-a="exp" title="Ghi các mẫu của bạn (đang chọn, hoặc tất cả) vào tệp .dvdmau để dùng ở máy / dự án khác">Xuất gói…</button>'
+      + '<button type="button" data-a="imp" title="Đọc tệp .dvdmau, thêm các mẫu vào thư viện của bạn">Nhập gói…</button><label title="Mẫu trùng tên với mẫu của bạn: ghi đè (bỏ chọn: giữ cả hai, thêm số vào tên mẫu mới)"><input type="checkbox" data-ow> ghi đè khi nhập</label><input type="file" data-file accept=".dvdmau,.xml" style="display:none"></div><div class="st"></div></div>';
+    await new Promise(done => { const d = A.dialog({ title: 'Thư viện mẫu cấu kiện', html, wide: true, okText: 'Đóng', noCancel: true, help: false, ok: () => done(), cancel: () => done(),
+      onOpen: r => { root = r; const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1000px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+        const wrap = f => () => { f().catch(err => { st.status = err.message || String(err); paint(); }); };
+        r.querySelector('[data-k]').onchange = ev => { st.kind = ev.target.value; paint(); }; r.querySelector('[data-q]').oninput = ev => { st.q = ev.target.value; paint(); }; r.querySelector('[data-mine]').onchange = ev => { st.mine = ev.target.checked; paint(); };
+        r.querySelector('tbody').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if(!tr) return; const id = tr.dataset.id; if(ev.ctrlKey || ev.shiftKey){ if(st.sel.has(id)) st.sel.delete(id); else st.sel.add(id); } else st.sel = new Set([id]); st.status = ''; paint(); });
+        r.querySelector('tbody').addEventListener('dblclick', ev => { const tr = ev.target.closest('tr[data-id]'); if(!tr) return; st.sel = new Set([tr.dataset.id]); wrap(addSel)(); });
+        const act = { add: addSel, del: delSel, save: saveFrom, exp: exportPack, imp: async () => r.querySelector('[data-file]').click() };
+        r.querySelectorAll('[data-a]').forEach(b => { b.onclick = wrap(act[b.dataset.a]); });
+        r.querySelector('[data-file]').onchange = ev => { const f = ev.target.files && ev.target.files[0]; if(!f) return; const ow = r.querySelector('[data-ow]').checked; f.text().then(t => importPack(t, ow)).catch(err => { st.status = 'Không đọc được gói mẫu: ' + (err.message || err); paint(); }); ev.target.value = ''; };
+        paint(); E178.tplDlg = d; } }); });
+    E178.tplApi = null;
+  }catch(err){ report(C, err, 'DVDMAUCK'); } }
+DVDCAD.addCommand('DVDVEMB', 'DVD Rebar: mặt bằng kết cấu — Ve (một / nhiều tầng từ số liệu đã có: lưới trục, cột, vách, dầm, móng; kích thước định vị, bảng thống kê) / CapNhat / TatCa (vẽ lại tại chỗ)', C => cmdPlan178E(C));
+DVDCAD.addCommand('DVDMAUCK', 'DVD Rebar: thư viện mẫu cấu kiện — cột, dầm, móng cọc, móng đơn, móng băng (có sẵn và của bạn); thêm vào bản vẽ, lưu cấu kiện làm mẫu, xuất / nhập gói .dvdmau', C => cmdTemplates178E(C));
+for(const c of ['DVDVEMB', 'DVDMAUCK']) MYCMDS.add(c);
+// ribbon: Studio ▾ (Dự Án) thêm Mặt bằng kết cấu, Mẫu cấu kiện như split Studio của ribbon bản AutoCAD; bỏ hai mục khỏi NOT_YET
+const NOTYET_DONE178E = ['Mặt bằng kết cấu', 'Mẫu cấu kiện'];
+function pruneNotYet178E(){ try{ for(let i = NOT_YET.length - 1; i >= 0; i--){ const row = NOT_YET[i]; row[1] = row[1].split(/([,;] )/).reduce((acc, s, i, a) => { if(i % 2) return acc; const t = s.trim(); if(!NOTYET_DONE178E.includes(t)) acc.push([t, a[i + 1] || '']); return acc; }, []).map(([t, sep], i, a) => t + (i < a.length - 1 ? (sep || ', ') : '')).join(''); if(!row[1].trim()) NOT_YET.splice(i, 1); } }catch(_){} }
+const ribbonDef178E = ribbonDef;
+ribbonDef = function(){ const d = ribbonDef178E(); const { m } = RB; pruneNotYet178E();
+  try{ const pj = d.panels.find(p => p.id === 'dvdr-project'); const st = pj && pj.items.find(x => x.t === 'big' && x.cmd === 'DVDREBAR');
+    if(st && Array.isArray(st.menu)) st.menu.push(m('DVDVEMB', 'Mặt bằng kết cấu', 'Structural plan', 'REGION'), m('DVDMAUCK', 'Mẫu cấu kiện', 'Member templates', 'BLOCKLIB')); }
+  catch(err){ console.warn('dvdrebar ribbon 178E', err); }
+  return d; };
+window.__dvdrebar178E = { state: E178, bbox: bboxOf, input: planInput178E, groups: planGroups178E, moved: planMoved178E, user: tplUser178E };
+// ---- hết Đợt 178 E
 
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo
