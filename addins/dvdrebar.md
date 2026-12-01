@@ -28,7 +28,7 @@ Panel, nhãn (tiếng Việt / tiếng Anh theo ngôn ngữ giao diện), thứ 
 | Kiểm Tra | Tìm Thép · Lọc (Đợt 176 C) | `DVDTIMTHEP` · `DVDLOC` |
 | Xuất Bản | **Thống Kê ▾**: Thống kê thép | `DVDTHONGKE` |
 |  | **Vẽ Shop Hàng Loạt ▾**: Vẽ lại tại chỗ · Chèn rời cấu kiện đã lưu | `DVDSUA` · `DVDCHENCAD` |
-| Hệ Thống | **Cài Đặt ▾**: Cài đặt (địa chỉ trang, cách chèn, thép chép) · Cách chèn cấu kiện · Tài khoản | `DVDCAIDAT` · `DVDCHEDO` · `DVDTAIKHOAN` |
+| Hệ Thống | **Cài Đặt ▾**: Cài đặt · Cấu hình của bản vẽ · Bộ thông số Shop VN · Shop / thiết kế · Load template · Cấu hình add-in (địa chỉ trang, cách chèn, thép chép) · Cách chèn cấu kiện · Tài khoản | `DVDCAIDAT` · `DVDCAUHINHBV` · `DVDSHOPVN` · `DVDKIEUVE` · `DVDTEMPLATE` · `DVDCAUHINHADDIN` · `DVDCHEDO` · `DVDTAIKHOAN` (Đợt 178 R) |
 |  | **Trợ Giúp ▾**: Hướng dẫn · Chưa có trên bản web | `DVDHUONGDAN` · `DVDCHUACOWEB` |
 
 Lệnh vẽ theo loại (`DVDLOMOVACH`, `DVDVACHLOI`, `DVDMONGDON`, `DVDMONGBANG`, `DVDCAUTHANG`; như `DVDVEDAM` / `DVDVECOT` / `DVDVEMONGCOC`) gọi đúng loại của lõi (`wall`, `core_wall`, `isolated_footing`, `strip_footing`, `stair`); lõi không có loại đó thì lệnh báo rõ. Thẻ dựng bằng `DVDCAD.ribbonTab` (ADDIN-API.md › Thẻ ribbon riêng); DVDCAD cũ chưa có API này: thẻ thêm ở cuối như trước.
@@ -40,7 +40,7 @@ Lệnh vẽ theo loại (`DVDLOMOVACH`, `DVDVACHLOI`, `DVDMONGDON`, `DVDMONGBANG
 | `DVDVEDAM` (`DVDDAM`) · `DVDVECOT` (`DVDCOT`) · `DVDVEMONGCOC` (`DVDMONGCOC`) | Hộp thoại thông số (mặc định của DVD Rebar, tên chưa trùng: D1, C1, M1…) → **Vẽ…** → điểm chèn (kéo thấy hình, điểm chèn = góc trái dưới khung bao) → khối `DVDR_<loại>_<tên>`. Một lần `U` gỡ hết |
 | `DVDLOMOVACH` · `DVDVACHLOI` · `DVDMONGDON` · `DVDMONGBANG` · `DVDCAUTHANG` | (vòng 170) Như trên cho vách lỗ mở, vách lõi, móng đơn, móng băng, cầu thang (tên lệnh như bản AutoCAD) |
 | `DVDLANHTO` · `DVDCOC` · `DVDVACHVAT` · `DVDTUONGVAY` · `DVDMONGBE` · `DVDGIANGMONG` · `DVDTHANGXOAN` · `DVDTHANGREQUAT` · `DVDTHANGLIMON` · `DVDTHANGCX` · `DVDBE` · `DVDTUONGCHAN` · `DVDPARAPET` · `DVDSENO` · `DVDOVANG` · `DVDCKDB` | (Đợt 176 K) Như trên cho bộ lanh tô (`lintel`), lồng thép cọc (`pile_cage`), vách vát (`taper_wall`), tường vây (`diaphragm_wall`), móng bè (`raft` — ô móng chữ nhật nhập số), giằng móng (`tie_beam`), cầu thang xoắn ốc / rẻ quạt / dầm limon / bậc công xôn (`spiral_stair` / `winder_stair` / `limon_stair` / `cantilever_stair`), bể (`tank`), tường chắn đất / tường chắn mái / sê nô / ô văng / bậc tam cấp (`retaining_wall` / `parapet` / `gutter` / `canopy` / `steps`). `DVDCKDB` hỏi loại như bản AutoCAD [Be / TuongChan / Parapet / SeNo / OVang / TamCap]. Mục "Đợt 176 K" cuối tệp |
-| `DVDCAIDAT` · `DVDTAIKHOAN` · `DVDHUONGDAN` · `DVDCHUACOWEB` | (vòng 170) Cài đặt của add-in (như ⚙ của bảng) · bản quyền + trạng thái lõi · danh sách lệnh · nút ribbon bản AutoCAD chưa có ở web |
+| `DVDCAUHINHADDIN` · `DVDTAIKHOAN` · `DVDHUONGDAN` · `DVDCHUACOWEB` | (vòng 170; Đợt 178 R: trước là DVDCAIDAT) Cài đặt của add-in (như ⚙ của bảng) · bản quyền + trạng thái lõi · danh sách lệnh · nút ribbon bản AutoCAD chưa có ở web |
 | `DVDVE` | Như trên, hỏi loại: mọi loại lõi DVD Rebar sửa được (dầm, cột, vách lỗ mở, vách lõi, móng cọc, móng đơn, móng băng, cầu thang — danh sách lấy từ lõi, không ghi cứng trong add-in) |
 | `DVDSUA` | Chọn một đối tượng của khối DVD Rebar → hộp thoại với dữ liệu đã lưu → **Vẽ lại**: mọi bản chèn của cấu kiện đó được vẽ lại tại chỗ (giữ điểm chèn, góc xoay, tỉ lệ), một lần `U`. Đổi tên → khối đổi theo tên mới. Chọn **hình AutoCAD gốc** của cấu kiện đã nạp (`DVDNAPBANVE`): xoá các đối tượng của hình gốc, chèn khối `DVDR_…` tại cùng vị trí — một lần `U` trả cả hình gốc lẫn dữ liệu |
 | `DVDNAPBANVE` (`DVDNAP`) | Bản vẽ do **DVD Rebar bản AutoCAD** tạo (DWG / DXF): đọc dữ liệu cấu kiện trong bản vẽ (NOD › `DVDRebar`; bản vẽ trước 03/11/2026: `DVDCAD`) bằng lõi (`importDwg`) → danh sách (loại, tên, nguồn, hình gốc liên kết, đã có trong bản vẽ hay chưa) → **Nạp** vào dữ liệu của bản vẽ. Trùng tên cấu kiện đã có: bỏ qua, trừ khi đánh dấu "thay". Một lần `U` bỏ lần nạp |
@@ -435,3 +435,16 @@ bỏ khỏi `DVDCHUACOWEB`).
 - `window.__dvdrebarM177 = { state, find, prune, origin }`: `state.last` (kết quả lệnh cuối, cho e2e), `state.quiet` (e2e: không mở hộp thoại báo cáo).
 - Kiểm: `tools/e2e/run.mjs --m177` (`tools/e2e/m177.mjs`, lõi thật). Chưa có ở web (còn trong `DVDCHUACOWEB`): Dầm cong, Thép lưới móng, Cấu kiện bất kỳ, Sửa thép trên 3D,
   Xuất ETABS, Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Mẫu Excel, Template, Lớp; Trợ lý AI / MCP (cần quyết định khoá API trên web).
+
+## Đợt 178 R (W4 lô tiếp) — nhóm Cài đặt như bản AutoCAD (01/12)
+Ribbon › Hệ Thống › **Cài Đặt ▾**: Cài đặt · Cấu hình của bản vẽ · Bộ thông số Shop VN · Shop / thiết kế · Load template · Cấu hình add-in (như ribbon bản AutoCAD; phần tính ở lõi — RPC `Web178R.cs`).
+
+| Lệnh | Việc |
+|---|---|
+| `DVDCAIDAT` | Hộp **Cài đặt DVD Rebar** = trang `/cai-dat` của DVD Rebar web (tìm, tab như hộp Cài đặt bản AutoCAD, xuất / nhập tệp cấu hình .xml của bản AutoCAD) → đóng hộp: lõi nạp lại cài đặt (`settingsReload`); cài đặt đổi → kiểu kích thước DVD_1-<tỉ lệ> thành hiện hành. **Đổi so với trước**: cấu hình của add-in (địa chỉ trang, cách chèn, bảng neo) nay là `DVDCAUHINHADDIN` (nút "Cấu hình add-in…" trong hộp). |
+| `DVDCAUHINHBV` | Dấu cấu hình của bản vẽ: NOD `DVDR_CAUHINH` (từ điển `BANVE` = V2 / tên / mã / ngày / phiên bản + `M_…` mỗi cấu kiện, như bản AutoCAD) — DungCuaBanVe / GhiLai / Xong; bản vẽ chưa có dấu: GhiLai / Khong. Một U trả lại. |
+| `DVDSHOPVN` | ApDung (hộp chọn mục) / DanhSach / HoanTac — bộ thông số Shop VN; bản sao hoàn tác trong trình duyệt. |
+| `DVDKIEUVE` | Shop / ThietKe: 'Kiểu bản vẽ mặc định' + hỏi đổi cả dầm / cột / móng / đài cọc đã có (XML cấu kiện, một U). |
+| `DVDTEMPLATE` | Nạp lớp, kiểu chữ DVD_TEXT, kiểu kích thước DVD_1-<tỉ lệ> (hiện hành), khối tag theo Cài đặt (tệp template .dwg của Cài đặt: chỉ bản AutoCAD). |
+
+Chưa có: Mẫu Excel công ty (DVDMAUEXCEL), Lớp (DVDCOPYLAYER / DVDDOICHUANLOP); bản web chưa tự ghi dấu cấu hình cho cấu kiện khi vẽ (bản AutoCAD ghi lúc vẽ), chưa hỏi khi mở bản vẽ có cấu hình khác. e2e: `tools/e2e/r178.mjs` (`run.mjs --r178 <thư mục R_files>`), `window.__dvdrebarR178.state.quiet` tắt hộp thoại.

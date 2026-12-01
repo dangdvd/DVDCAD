@@ -1844,7 +1844,7 @@ DVDCAD.addCommand('DVDTHEPSAN', 'DVD Rebar: vẽ thép sàn — ô sàn, dầm /
 DVDCAD.addCommand('DVDSANPHANG', 'DVD Rebar: thép sàn phẳng không dầm — lưới trục theo cột, dải trên cột / giữa nhịp (như DVDSANPHANG bản AutoCAD)', C => drawNew(C, 'slab', null, FLAT_TWEAK));
 // DVDSANPHANG: sàn mặc định (S1 6 000 × 4 500, S2 4 000 × 4 500) + cột 400 × 400 tại 6 góc ô — sửa / thêm cột trong hộp thông số
 const FLAT_TWEAK = [['FlatSlab', 'True'], ['Section', 'False']].concat(...[[0, 0], [6100, 0], [10200, 0], [0, 4500], [6100, 4500], [10200, 4500]].map(([x, y], i) => [['+', 'Columns'], ['Name', 'C' + (i + 1), 'Columns[' + i + ']'], ['X', String(x), 'Columns[' + i + ']'], ['Y', String(y), 'Columns[' + i + ']'], ['Bx', '400', 'Columns[' + i + ']'], ['By', '400', 'Columns[' + i + ']']]));
-DVDCAD.addCommand('DVDCAIDAT', 'DVD Rebar: cài đặt của add-in — địa chỉ trang DVD Rebar web, cách chèn cấu kiện, cách tính thép chép', () => settings());
+DVDCAD.addCommand('DVDCAUHINHADDIN', 'DVD Rebar: cấu hình add-in — địa chỉ trang DVD Rebar web, cách chèn cấu kiện, cách tính thép chép, bảng neo', () => settings());   // ---- Đợt 178 R: DVDCAIDAT = Cài đặt DVD Rebar như bản AutoCAD (khối Đợt 178 R)
 DVDCAD.addCommand('DVDTAIKHOAN', 'DVD Rebar: tài khoản, bản quyền, trạng thái lõi DVD Rebar web', C => cmdStatus(C));
 DVDCAD.addCommand('DVDHUONGDAN', 'DVD Rebar: hướng dẫn — các lệnh của add-in DVD Rebar trong DVDCAD', () => helpDlg());
 DVDCAD.addCommand('DVDCHUACOWEB', 'DVD Rebar: các nút của ribbon DVD Rebar bản AutoCAD chưa có ở bản web', () => notYetDlg());
@@ -2890,6 +2890,162 @@ ribbonDef = function(){ const d = ribbonDef176(); const { big, sm, col, m } = RB
   return d; };
 window.__dvdrebarM177 = { state: M177, find: cmdFindCmd177, prune: pruneNotYet177, origin: originOf177 };
 // ---- hết Đợt 177 M
+
+/* ---- Đợt 178 R (W4 lô tiếp, nhánh R): nhóm Cài đặt của panel Tìm Lệnh · Hệ Thống — tên lệnh, lời nhắc, từ khoá như bản AutoCAD; phần tính ở lõi (RPC Web178R.cs →
+   Pure\Core\W178R + Pure\Core\ShopPreset132*.cs — cùng hàm DVD Rebar bản AutoCAD gọi). Cài đặt của bản web = WebSettings (localStorage của trang DVD Rebar web, khóa
+   dvdrebar.web.settings.v1) áp vào lõi bằng DvdSettings.UseCurrent — trang /cai-dat và lõi chạy ngầm dùng chung:
+   DVDCAIDAT    : hộp Cài đặt DVD Rebar = trang /cai-dat của web (không ?nhung) (tìm, tab như hộp Cài đặt bản AutoCAD, xuất / nhập .xml cấu hình) → lõi nạp lại (settingsReload); đổi cài đặt:
+                  kiểu kích thước DVD_1-<tỉ lệ> thành kiểu hiện hành (như AfterSettings). Cấu hình add-in cũ của DVDCAIDAT: DVDCAUHINHADDIN.
+   DVDCAUHINHBV : dấu cấu hình của bản vẽ — NOD DVDR_CAUHINH (từ điển BANVE + M_… như Company130Config) → DungCuaBanVe / GhiLai / Xong (lõi ConfigStamp178).
+   DVDSHOPVN    : ApDung (hộp chọn mục) / DanhSach / HoanTac — lõi ShopPreset132 (Preview / Apply / UndoCore), bản sao hoàn tác trong trình duyệt.
+   DVDKIEUVE    : Shop / ThietKe — 'Kiểu bản vẽ mặc định' + đổi cả dầm / cột / móng / đài cọc đã có (lõi DrawMode178 trên XML cấu kiện, một U trả lại).
+   DVDTEMPLATE  : lớp, kiểu chữ DVD_TEXT, kiểu kích thước DVD_1-<tỉ lệ> (hiện hành), khối tag theo Cài đặt (lõi DrawStandards). */
+const R178 = { last: null, quiet: false, frame: null };   // quiet: bài e2e (không mở hộp thoại / hộp chọn)
+const CMDS178R = ['DVDCAIDAT', 'DVDCAUHINHADDIN', 'DVDCAUHINHBV', 'DVDSHOPVN', 'DVDKIEUVE', 'DVDTEMPLATE'];
+for(const c of CMDS178R) MYCMDS.add(c);
+const CFG_KEY178R = 'DVDR_CAUHINH';
+function cfgUrl178R(){ try{ const x = new URL('/cai-dat', urlOf()); x.search = ''; x.hash = ''; return x.toString(); }catch(_){ return null; } }
+// lớp / kiểu chữ / kiểu kích thước / khối tag theo Cài đặt (gói chuẩn của lõi) + kiểu kích thước hiện hành
+async function std178R(blockUndo){
+  const t = await call('templateStd', {});
+  const tb = t.standards && t.standards.tagBlock && t.standards.tagBlock.name;
+  const tx = blockUndo ? dataTx(tb ? [tb] : []) : null;
+  const made = ensureStd({ standards: t.standards, ents: [] });
+  let cur = false; try{ cur = !!(A.dimStyles && A.dimStyles.setCurrent(t.dimStyle)); }catch(_){}
+  if(tx) tx.end();
+  return { t, made, cur };
+}
+// ---------- DVDCAIDAT: trang /cai-dat của DVD Rebar web trong hộp thoại DVDCAD
+function settingsFrame178R(){
+  return new Promise(res => {
+    const u = cfgUrl178R(); let done = false; const fin = v => { if(done) return; done = true; R178.frame = null; res(v); };
+    if(!u){ DVDCAD.toast('DVD Rebar: địa chỉ trang web không hợp lệ (DVDCAUHINHADDIN).'); fin(null); return; }
+    const d = A.dialog({ title: 'DVD Rebar — Cài đặt', wide: true, okText: 'Đóng', noCancel: true, help: false,
+      left: '<button type="button" data-addin="1" title="Địa chỉ trang DVD Rebar web, cách chèn cấu kiện, bảng neo">Cấu hình add-in…</button>',
+      html: '<div translate="no" style="color:#9aa4b2;font-size:11px;margin-bottom:4px">Cài đặt của DVD Rebar web (như hộp Cài đặt bản AutoCAD): sửa rồi bấm <b>Lưu &amp; áp dụng</b> trong trang — thép vẽ sau dùng cài đặt mới. Nhập / xuất tệp cấu hình .xml của bản AutoCAD ở nút Nhập… / Xuất JSON.</div>'
+        + '<iframe data-cfg="1" src="' + esc(u) + '" style="width:100%;height:calc(100vh - 230px);min-height:360px;border:1px solid #3a4658;border-radius:4px;background:#fff"></iframe>',
+      onOpen: r => { const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1180px, calc(100vw - 30px))'; md.style.maxWidth = 'none'; } R178.frame = r.querySelector('iframe[data-cfg]'); R178.frameLoaded = false; if(R178.frame) R178.frame.addEventListener('load', () => { R178.frameLoaded = true; });
+        r.addEventListener('click', ev => { const b = ev.target.closest('button[data-addin]'); if(b){ ev.preventDefault(); settings(); } }); },
+      ok: () => fin(true), cancel: () => fin(true) });
+    if(!d) fin(null);
+  });
+}
+async function cmdSettings178R(C){
+  try{
+    if(!(await need177(C, 'settingsReload', 'DVDCAIDAT'))) return;
+    const before = await call('settingsGet', {});
+    if(!R178.quiet) await settingsFrame178R();
+    const after = await call('settingsReload', {});
+    R178.last = { cmd: 'DVDCAIDAT', before, after };
+    if(after.xml === before.xml){ C.log('DVDCAIDAT: cài đặt không đổi — cấu hình "' + after.name + '" (mã ' + after.hash + ').'); return; }
+    const s = await std178R(false); R178.last.std = s;
+    C.log('Đã lưu cài đặt. Tỉ lệ 1:' + fmtN(after.scale, 0) + ', kiểu kích thước ' + after.dimStyle + '.' + (after.hash !== before.hash ? ' Cấu hình "' + after.name + '" (mã ' + after.hash + ').' : ''));
+  }catch(err){ report(C, err, 'DVDCAIDAT'); } }
+// ---------- DVDCAUHINHBV: dấu cấu hình của bản vẽ (NOD DVDR_CAUHINH, từ điển như bản AutoCAD)
+const cfgNod178R = () => { try{ return DVDCAD.dictionary ? DVDCAD.dictionary(CFG_KEY178R) : null; }catch(_){ return null; } };
+function cfgPut178R(tx, after){ const before = cfgNod178R();
+  const put = L => { try{ DVDCAD.setDictionary(CFG_KEY178R, L && L.length ? L : null); }catch(err){ DVDCAD.log('DVD Rebar: không ghi được NOD ' + CFG_KEY178R + ' — ' + (err.message || err)); } };
+  put(after); if(tx){ tx.onUndo(() => put(before)); tx.onRedo(() => put(after)); } }
+async function restamp178R(C, nod, members){
+  const r = await call('configStamp', { op: 'stamp', nod, members: members || [], version: 'web' });
+  const tx = dataTx(); cfgPut178R(tx, (r.records || []).map(x => ({ name: x.key, type: 'XRECORD', items: x.vals.map(v => [1, String(v)]) }))); tx.end();
+  C.log(r.message); return r; }
+async function cmdConfig178R(C){
+  try{
+    if(!(await need177(C, 'configStamp', 'DVDCAUHINHBV'))) return;
+    const nod = cfgNod178R(), present = DB.members.map(r => r.name);
+    const r = await call('configStamp', { op: 'read', nod, present });
+    R178.last = { cmd: 'DVDCAUHINHBV', res: r };
+    if(!r.has){ C.log(r.noStamp);
+      const k = await A.getKw('Ghi dấu cấu hình đang dùng vào bản vẽ', { kw: [{ k: 'GhiLai', t: 'GhiLai' }, { k: 'Khong', t: 'Khong' }], def: 'Khong' });
+      if(kwOf177(k) === 'GHILAI') R178.last.stamp = await restamp178R(C, nod, null); return; }
+    for(const l of r.lines || []) C.log(l);
+    const k = await A.getKw('Cấu hình của bản vẽ', { kw: [{ k: 'DungCuaBanVe', t: 'DungCuaBanVe' }, { k: 'GhiLai', t: 'GhiLai' }, { k: 'Xong', t: 'Xong' }], def: 'Xong' });
+    const kw = kwOf177(k);
+    if(kw === 'GHILAI') R178.last.stamp = await restamp178R(C, nod, null);
+    else if(kw === 'DUNGCUABANVE'){
+      // bản web: một bộ cài đặt trong trình duyệt — cấu hình cùng tên đang dùng thì giữ; không thì nhập tệp cấu hình đó ở DVDCAIDAT (Nhập…)
+      if(String(r.profile || '').trim().toUpperCase() === String(r.name || '').trim().toUpperCase()) C.log('Đã dùng cấu hình "' + r.profile + '" (trình duyệt)' + (r.hash === r.current ? '.' : ' — cấu hình này đã đổi kể từ khi vẽ (mã ' + r.current + ' ≠ ' + r.hash + ').'));
+      else C.log('Không có cấu hình "' + r.profile + '" trong trình duyệt — giữ cấu hình đang dùng. Nhập cấu hình đó trong Cài đặt (DVDCAIDAT › Nhập…) rồi chạy lại.');
+    }
+  }catch(err){ report(C, err, 'DVDCAUHINHBV'); } }
+// ---------- DVDSHOPVN: bộ thông số Shop VN (lõi ShopPreset132)
+function shopDlg178R(L){
+  return new Promise(res => {
+    const rows = L.rows.filter(r => r.changes);
+    const tr = rows.map((r, i) => '<tr><td><input type="checkbox" data-i="' + i + '" checked></td><td>' + esc(r.label) + '</td><td>' + esc(r.old) + '</td><td>' + esc(r.new) + '</td><td style="color:#9aa4b2">' + esc(r.note) + '</td></tr>').join('');
+    A.dialog({ title: 'DVD Rebar — Bộ thông số Shop VN', wide: true, okText: 'Áp dụng', help: false,
+      html: CSS + '<div class="dvdr-tk" translate="no"><div style="margin-bottom:6px;white-space:normal">' + esc(L.head) + ' Bỏ chọn mục không muốn đổi. Hoàn tác: DVDSHOPVN › HoanTac.</div><div class="box"><table><thead><tr><th></th><th>Ô cài đặt</th><th>Đang dùng</th><th>Shop VN</th><th>Ghi chú</th></tr></thead><tbody>' + tr + '</tbody></table></div></div>',
+      onOpen: r => { const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1180px, calc(100vw - 30px))'; md.style.maxWidth = 'none'; } R178.dlg = r; },
+      ok: () => { const r = R178.dlg; const keys = r ? [...r.querySelectorAll('input[data-i]')].filter(x => x.checked).map(x => rows[+x.dataset.i].key) : rows.map(x => x.key); res(keys); }, cancel: () => res(null) });
+  });
+}
+async function cmdShopVn178R(C){
+  try{
+    if(!(await need177(C, 'shopVn', 'DVDSHOPVN'))) return;
+    const k = await A.getKw('Bộ thông số Shop VN', { kw: [{ k: 'ApDung', t: 'ApDung' }, { k: 'DanhSach', t: 'DanhSach' }, { k: 'HoanTac', t: 'HoanTac' }], def: 'ApDung' });
+    if(!k) return; const kw = kwOf177(k);
+    if(kw === 'HOANTAC'){ const r = await call('shopVn', { op: 'undo' }); R178.last = { cmd: 'DVDSHOPVN', op: 'undo', res: r }; C.log(r.message); return; }
+    const L = await call('shopVn', { op: 'list' });
+    R178.last = { cmd: 'DVDSHOPVN', op: 'list', res: L };
+    if(kw === 'DANHSACH'){ for(const l of (L.head + L.listText).split('\n')) C.log(l); return; }
+    if(!L.changes){ C.log(L.nothing); return; }
+    const keys = R178.quiet ? L.rows.filter(r => r.changes).map(r => r.key) : await shopDlg178R(L);
+    if(!keys) return;
+    if(!keys.length){ C.log('Không chọn mục nào — cài đặt giữ nguyên.'); return; }
+    const r = await call('shopVn', { op: 'apply', keys });
+    R178.last = { cmd: 'DVDSHOPVN', op: 'apply', res: r, list: L };
+    C.log(r.message);
+  }catch(err){ report(C, err, 'DVDSHOPVN'); } }
+// ---------- DVDKIEUVE: kiểu bản vẽ mặc định + đổi cấu kiện đã có (lõi DrawMode178)
+async function cmdDrawStyle178R(C){
+  try{
+    if(!(await need177(C, 'drawStyle', 'DVDKIEUVE'))) return;
+    const g = await call('settingsGet', {}); const cur = g.drawMode, DESIGN = 'Vẽ thiết kế';
+    const k = await A.getKw('Kiểu bản vẽ mặc định (đang: ' + cur + ') [Shop/ThietKe]', { kw: [{ k: 'Shop', t: 'Shop' }, { k: 'ThietKe', t: 'ThietKe' }], def: cur === DESIGN ? 'Shop' : 'ThietKe' });
+    if(!k) return;
+    const mode = kwOf177(k) === 'THIETKE' ? DESIGN : 'Vẽ shop';
+    const members = DB.members.map(r => ({ kind: r.kind, name: r.name, xml: r.xml }));
+    const r = await call('drawStyle', { mode, apply: false, members });
+    R178.last = { cmd: 'DVDKIEUVE', res: r, changed: 0 };
+    if(r.total > 0){
+      const y = await A.getKw(r.ask, { kw: [{ k: 'Co', t: 'Co' }, { k: 'Khong', t: 'Khong' }], def: 'Khong' });
+      if(kwOf177(y) === 'CO'){
+        const x = await call('drawStyle', { mode, apply: true, members });
+        const tx = dataTx(); let n = 0; for(const m of x.members || []){ const rec = findRec(m.kind, m.name); if(rec && rec.xml !== m.xml){ rec.xml = m.xml; n++; } } tx.end();
+        R178.last = { cmd: 'DVDKIEUVE', res: x, changed: n };
+        C.log(x.message); return; }
+    }
+    C.log(r.message);
+  }catch(err){ report(C, err, 'DVDKIEUVE'); } }
+// ---------- DVDTEMPLATE: nạp lớp, kiểu chữ, kiểu kích thước, khối tag theo Cài đặt
+async function cmdTemplate178R(C){
+  try{
+    if(!(await need177(C, 'templateStd', 'DVDTEMPLATE'))) return;
+    const s = await std178R(true); R178.last = { cmd: 'DVDTEMPLATE', res: s };
+    const st = s.t.standards || {};
+    C.log('Đã nạp template DVD Rebar: ' + (st.layers || []).length + ' lớp, kiểu chữ ' + (s.t.textStyle || '') + ', kiểu kích thước ' + s.t.dimStyle + (s.cur ? ' (hiện hành)' : '') + ', block tag' + (st.tagBlock && st.tagBlock.name ? ' ' + st.tagBlock.name : '') + '.'
+      + (s.made.length ? ' Mới: ' + s.made.join(', ') + '.' : ' Bản vẽ đã có đủ.') + ' (Tệp template .dwg của Cài đặt: chỉ bản AutoCAD.)');
+  }catch(err){ report(C, err, 'DVDTEMPLATE'); } }
+DVDCAD.addCommand('DVDCAIDAT', 'DVD Rebar: cài đặt (tỉ lệ, chữ, lớp bảo vệ, hệ số neo / nối, lớp…) — trang Cài đặt của DVD Rebar web, áp cho lõi và bản vẽ', C => cmdSettings178R(C));
+DVDCAD.addCommand('DVDCAUHINHBV', 'DVD Rebar: cấu hình của bản vẽ — xem / ghi lại dấu cấu hình đã dùng để vẽ (NOD DVDR_CAUHINH)', C => cmdConfig178R(C));
+DVDCAD.addCommand('DVDSHOPVN', 'DVD Rebar: bộ thông số Shop VN — ApDung / DanhSach / HoanTac', C => cmdShopVn178R(C));
+DVDCAD.addCommand('DVDKIEUVE', 'DVD Rebar: kiểu bản vẽ mặc định Shop / ThietKe (dầm, cột, móng) — đổi cả cấu kiện đã có', C => cmdDrawStyle178R(C));
+DVDCAD.addCommand('DVDTEMPLATE', 'DVD Rebar: nạp lớp, kiểu chữ, kiểu kích thước, khối tag theo Cài đặt', C => cmdTemplate178R(C));
+// ribbon: Cài Đặt ▾ của panel Hệ Thống như ribbon bản AutoCAD (Cài đặt, Cấu hình của bản vẽ, Bộ thông số Shop VN, Shop / thiết kế, … Load template); bỏ mục đã có khỏi NOT_YET
+const NOTYET_DONE178R = ['Cấu hình bản vẽ', 'Shop VN', 'Kiểu vẽ', 'Template'];
+function pruneNotYet178R(){ try{ for(let i = NOT_YET.length - 1; i >= 0; i--){ const row = NOT_YET[i]; row[1] = row[1].split(/([,;] )/).reduce((acc, s, j, a) => { if(j % 2) return acc; const t = s.trim(); if(t && !NOTYET_DONE178R.includes(t)) acc.push([t, a[j + 1] || '']); return acc; }, []).map(([t, sep], j, a) => t + (j < a.length - 1 ? (sep || ', ') : '')).join(''); if(!row[1].trim()) NOT_YET.splice(i, 1); } }catch(_){} }
+const ribbonDef177R = ribbonDef;
+ribbonDef = function(){ const d = ribbonDef177R(); const { m } = RB; pruneNotYet178R();
+  try{
+    const sy = d.panels.find(p => p.id === 'dvdr-system'); const it = sy && sy.items.find(x => x.t === 'big' && x.cmd === 'DVDCAIDAT');
+    if(it && Array.isArray(it.menu)){ const at = Math.max(1, it.menu.findIndex(x => Array.isArray(x) && x[0] === 'DVDCAIDAT') + 1);
+      it.menu.splice(at, 0, m('DVDCAUHINHBV', 'Cấu hình của bản vẽ', 'Drawing configuration', 'SETTINGS'), m('DVDSHOPVN', 'Bộ thông số Shop VN', 'Shop VN preset', 'SETTINGS'),
+        m('DVDKIEUVE', 'Shop / thiết kế', 'Shop / design style', 'LAYOUTS'), null, m('DVDTEMPLATE', 'Load template', 'Load template', 'LAYER'), m('DVDCAUHINHADDIN', 'Cấu hình add-in', 'Add-in configuration', 'SETTINGS')); }
+  }catch(err){ console.warn('dvdrebar ribbon 178 R', err); }
+  return d; };
+window.__dvdrebarR178 = { state: R178, prune: pruneNotYet178R, nod: cfgNod178R };
+// ---- hết Đợt 178 R
 
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo
