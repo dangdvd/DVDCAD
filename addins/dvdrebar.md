@@ -435,3 +435,16 @@ bỏ khỏi `DVDCHUACOWEB`).
 - `window.__dvdrebarM177 = { state, find, prune, origin }`: `state.last` (kết quả lệnh cuối, cho e2e), `state.quiet` (e2e: không mở hộp thoại báo cáo).
 - Kiểm: `tools/e2e/run.mjs --m177` (`tools/e2e/m177.mjs`, lõi thật). Chưa có ở web (còn trong `DVDCHUACOWEB`): Dầm cong, Thép lưới móng, Cấu kiện bất kỳ, Sửa thép trên 3D,
   Xuất ETABS, Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Mẫu Excel, Template, Lớp; Trợ lý AI / MCP (cần quyết định khoá API trên web).
+
+## Đợt 178 Q — Lấy Dữ Liệu: Nhập ETABS, Nhập IFC vào bản vẽ (01/12)
+
+Tên lệnh, lời nhắc như DVD Rebar bản AutoCAD; phần tính ở lõi DVD Rebar web (`Pure\Core\W178Q`: `EtabsImport.Build` / `ApplyData`, `IfcImport155.BuildCore` + `IfcExisting178`, `Import178` — bản AutoCAD gọi đúng các hàm này, bản vẽ AutoCAD không đổi: part tự kiểm "Đợt 178 Q"). Kết quả ghi như AutoCAD: NOD `DVDRebar` **FLOORS** / **GRID**, cấu kiện cột / dầm / móng đơn (dữ liệu bản vẽ — NOD COLUMNS / BEAMS / FOOTINGS khi lưu), lưới trục (XDATA `DVDGRID`), đường vị trí 3D của dầm / móng đơn (Line / polyline XDATA `POS3D` KIND / NAME / REV + chữ "… (vị trí 3D) ▸" XDATA `FREEPART`), ô sàn (polyline XDATA `SLAB` NAME / THICK / LABEL / TOC + nhãn `SLABLABEL`), lỗ sàn, vách (Line XDATA `FREEMEMBER` "Vách") — mỗi tầng một lớp `DVD_E_<tầng>`. Một lệnh một bước UNDO (hình + NOD + cấu kiện).
+
+| Lệnh | Việc | RPC |
+|---|---|---|
+| `DVDETABS` | Chọn tệp `.e2k` / `.$et` → "Điểm đặt gốc tọa độ (0, 0) của ETABS <0,0>" → hộp chọn phần ghi (Tầng — tầng điển hình; Lưới trục; Vẽ lưới trục; Cột; Dầm + đường vị trí 3D; Sàn; Vách — chọn hết như AutoCAD) → ghi. Cột / dầm cùng tên đã có: cập nhật (giữ thép đã khai báo). Lưới vẽ thay lưới DVD Rebar cũ | `importPlan178 { format: "e2k", text, name, at, existing }`, `importApply178 { …, options }` |
+| `DVDNHAPIFC` | Chọn tệp `.ifc` (IFC2x3 / IFC4 STEP) → điểm đặt gốc → hộp xem trước (tóm tắt + các phần, chọn sẵn theo dữ liệu có sẵn: bảng tầng khác / lưới có sẵn mặc định giữ) → ghi; cấu kiện trùng dữ liệu có sẵn (cột cùng vị trí, dầm trên đường vị trí có sẵn, ô sàn / vách / móng cùng chỗ) bỏ qua, tên trùng đổi tên | như trên, `format: "ifc"` |
+
+`existing` (dữ liệu có sẵn của bản vẽ, add-in gom): NOD FLOORS / GRID, cấu kiện cột / dầm / móng đơn / móng băng, đường vị trí 3D (`POS3D`), ô sàn (`SLAB` + TOC), vách cấu kiện bất kỳ. Thẻ ribbon: Dự Án › Lấy Dữ Liệu ▾ thêm Nhập ETABS, Nhập IFC (như ▾ Lấy dữ liệu của AutoCAD). `DVDCHUACOWEB` bỏ "Nhập ETABS / IFC". Đối tượng `POS3D` / `FREEMEMBER` / `FREEPART` không phải đối tượng thép (`isRebarObj`). `window.__dvdrebar178Q = { state, existing, prune }` (`state.quiet` / `nextFile` / `opts`: e2e không mở hộp chọn tệp / chọn phần).
+
+Kiểm: `node tools/e2e/run.mjs … --q178 <thư mục Q_files>` (`tools/e2e/q178.mjs`, lõi thật): DVDETABS / DVDNHAPIFC với tệp mẫu của bài AutoCAD "Đợt 178 Q" so với kết quả AutoCAD (`Q178_expect.json`: NOD, XML từng cấu kiện, mô tả từng đối tượng — lớp, toạ độ, chữ, XData — dòng báo), một U / REDO, lưu DWG → mở lại, nhập IFC lần hai (mọi cấu kiện trùng), tệp không có STORY, ribbon; ghi `Q178_dvdcad1.dwg` / `Q178_dvdcad2.dwg` cho bài AutoCAD đọc lại.

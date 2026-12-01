@@ -689,7 +689,8 @@ const rx = e => xdApp(e, RAPP);                       // XDATA DVDRebar của đ
 const rkv = e => kvOf(rx(e));                         // { TYPE, REBAR, DIA… }
 const rtype = e => String(rkv(e).TYPE || '').toUpperCase();
 // đối tượng thép (thanh, đường rải, tag, nhãn đoạn, hình thể hiện, vùng cắt… — mọi loại XDATA DVDRebar trừ dấu cấu kiện / bản vẽ liên kết *DRAW, SLAB) — gửi lõi làm ngữ cảnh
-const isRebarObj = e => { if(!rx(e)) return false; const t = rtype(e); return !!t && !/DRAW$/.test(t) && t !== 'SLAB' && t !== 'DVDGRID'; };   // Đợt 177 D: lưới trục (DVDGRID) không phải đối tượng thép
+const NOREBAR178Q = new Set(['POS3D', 'FREEMEMBER', 'FREEPART']);   // ---- Đợt 178 Q (khai trước isRebarObj: hàm có thể chạy ngay lúc nạp add-in)
+const isRebarObj = e => { if(!rx(e)) return false; const t = rtype(e); return !!t && !/DRAW$/.test(t) && t !== 'SLAB' && t !== 'DVDGRID' && !NOREBAR178Q.has(t); };   // Đợt 177 D: lưới trục (DVDGRID) không phải đối tượng thép; Đợt 178 Q: đường vị trí 3D, cấu kiện bất kỳ và chữ phụ của chúng
 /* ---- handle: lõi đánh handle tạm (1000, 1001…) — đổi sang handle chưa dùng trong bản vẽ; DVDCAD đánh lại khi lưu và giữ 1005 trỏ đúng */
 let HSEQ = 0;
 function nextHandle(){ if(!HSEQ){ let m = 0xFFFFF; for(const e of ME()){ for(const h of [e && e.hnd, e && e.bhnd]) if(h){ const v = parseInt(h, 16); if(v > m && v < 0x7FFFFFFF) m = v; } } HSEQ = m + 1; } return (HSEQ++).toString(16).toUpperCase(); }
@@ -2890,6 +2891,87 @@ ribbonDef = function(){ const d = ribbonDef176(); const { big, sm, col, m } = RB
   return d; };
 window.__dvdrebarM177 = { state: M177, find: cmdFindCmd177, prune: pruneNotYet177, origin: originOf177 };
 // ---- hết Đợt 177 M
+/* ---- Đợt 178 Q (W4 lô tiếp, nhánh Q): panel Dự Án › Lấy Dữ Liệu ▾ — DVDETABS (Nhập ETABS .e2k), DVDNHAPIFC (Nhập IFC). Tên lệnh, lời nhắc như bản AutoCAD; logic ở lõi
+   (RPC Web178Q.cs → Pure\Core\W178Q: EtabsImport.Build / ApplyData, IfcImport155.BuildCore, Import178 — cùng hàm DVD Rebar bản AutoCAD gọi). Ghi như AutoCAD: NOD "DVDRebar"
+   FLOORS / GRID (XML như DwgStore), cấu kiện cột / dầm / móng đơn (dữ liệu bản vẽ — NOD COLUMNS / BEAMS / FOOTINGS khi lưu), lưới trục (XDATA DVDGRID), đường vị trí 3D
+   (XDATA POS3D + chữ FREEPART), ô sàn (XDATA SLAB + nhãn SLABLABEL), lỗ sàn, vách (XDATA FREEMEMBER) — mỗi tầng một lớp DVD_E_<tầng>. Một lệnh một bước UNDO. */
+const Q178 = { last: null, quiet: false, nextFile: null, opts: null };   // quiet / nextFile / opts: bài e2e (không mở hộp chọn tệp / chọn phần)
+const CMDS178Q = ['DVDETABS', 'DVDNHAPIFC'];
+for(const c of CMDS178Q) MYCMDS.add(c);
+const memList178Q = kind => DB.members.filter(r => r.kind === kind).map(r => ({ name: r.name, xml: r.xml }));
+/** dữ liệu có sẵn của bản vẽ cho kế hoạch nhập (bỏ trùng, đổi tên): NOD, cấu kiện, đường vị trí 3D (POS3D), ô sàn (SLAB), vách cấu kiện bất kỳ (FREEMEMBER Vách) */
+function existing178Q(){
+  const markers = [], slabs = [], walls = [];
+  for(const e of ME()){ if(!e || e.grp) continue; const t = rtype(e); if(!t) continue;
+    if(t === 'POS3D' && (e.type === 'LINE' || e.type === 'POLYLINE')){ const g = geomOf(e), k = rkv(e); if(g && g.pts) markers.push({ kind: String(k.KIND || ''), name: String(k.NAME || ''), rev: !!(+k.REV || 0), pts: g.pts, closed: !!g.closed }); }
+    else if(t === 'SLAB' && e.type === 'POLYLINE'){ const g = geomOf(e), k = rkv(e); if(g && g.pts) slabs.push(Object.assign({ pts: g.pts }, k.TOC != null && k.TOC !== '' && isFinite(+k.TOC) ? { toc: +k.TOC } : {})); }
+    else if(t === 'FREEMEMBER' && e.type === 'LINE' && String(rkv(e).KIND || '') === 'Vách') walls.push({ a: [e.x1, e.y1], b: [e.x2, e.y2] }); }
+  return { floors: nodXml177('FLOORS'), grid: nodXml177('GRID'), columns: memList178Q('column'), beams: memList178Q('beam'), isolated: memList178Q('isolated_footing'),
+    strips: memList178Q('strip_footing').map(x => x.name), markers, slabs, walls }; }
+/** hộp chọn tệp (như OpenFileDialog của bản AutoCAD) → { name, text } */
+function pickFile178Q(title, accept, hint){
+  if(Q178.nextFile){ const f = Q178.nextFile; Q178.nextFile = null; return Promise.resolve(f); }
+  return new Promise(resolve => { let file = null, done = false; const fin = v => { if(!done){ done = true; resolve(v); } };
+    const d = A.dialog({ title, okText: 'Mở', help: false,
+      html: '<div translate="no" style="min-width:min(520px,calc(100vw - 60px))"><input type="file" data-f accept="' + esc(accept) + '" style="width:100%"><div class="st" style="color:#9aa4b2;font-size:11px;margin-top:6px;white-space:normal">' + esc(hint) + '</div></div>',
+      ok: () => { if(!file) return false; file.text().then(text => { if(d) d.close(); fin({ name: file.name, text }); }).catch(err => { DVDCAD.log('DVD Rebar: không đọc được tệp ' + file.name + ' — ' + (err.message || err)); if(d) d.close(); fin(null); }); return false; },
+      cancel: () => fin(null),
+      onOpen: r => { const inp = r.querySelector('[data-f]'); inp.onchange = () => { file = inp.files && inp.files[0] || null; }; } }); }); }
+/** hộp chọn phần ghi vào bản vẽ (DVDETABS: như Dialogs.PickMany — chọn hết; DVDNHAPIFC: như hộp xem trước — chọn sẵn theo dữ liệu có sẵn) → { KEY: bool } */
+function partsDialog178Q(title, plan){
+  const def = {}; for(const p of plan.parts) def[p.key] = !!p.on;
+  if(Q178.quiet) return Promise.resolve(Object.assign(def, Q178.opts || {}));
+  return new Promise(resolve => { let done = false; const fin = v => { if(!done){ done = true; resolve(v); } };
+    const html = '<div class="dvdr-tk" translate="no" style="max-width:820px">' + (plan.summary && plan.summary.length ? '<div style="margin-bottom:8px;white-space:normal">' + plan.summary.map(esc).join('<br>') + '</div>' : '')
+      + plan.parts.map(p => '<label style="display:flex;gap:6px;align-items:flex-start;margin:3px 0;white-space:normal"><input type="checkbox" data-k="' + esc(p.key) + '"' + (p.on ? ' checked' : '') + '><span>' + esc(p.text) + '</span></label>').join('')
+      + (plan.notes && plan.notes.length ? '<div style="margin-top:8px;color:#9aa4b2;font-size:11px;white-space:normal;max-height:160px;overflow:auto">' + plan.notes.map(esc).join('<br>') + '</div>' : '') + '</div>';
+    A.dialog({ title, html, okText: 'Nhập', help: false, wide: true,
+      ok: root => { const o = {}; root.querySelectorAll('input[data-k]').forEach(b => { o[b.dataset.k] = b.checked; }); fin(o); },
+      cancel: () => fin(null) }); }); }
+/** DVDETABS / DVDNHAPIFC: tệp → điểm đặt gốc → kế hoạch (lõi) → chọn phần → ghi (lõi: dữ liệu + hình) trong một bước UNDO */
+async function cmdImport178Q(C, fmt){
+  const ifc = fmt === 'ifc', cmd = ifc ? 'DVDNHAPIFC' : 'DVDETABS', src = ifc ? 'IFC' : 'ETABS';
+  try{
+    if(!(await need177(C, 'importPlan178', cmd))) return;
+    const f = await pickFile178Q(ifc ? 'Nhập mô hình IFC' : 'Nhập mô hình ETABS (.e2k)', ifc ? '.ifc' : '.e2k,.$et',
+      ifc ? 'IFC2x3 / IFC4 dạng STEP (.ifc) — xuất từ Revit, Tekla, DVDXUATIFC. Tệp .ifcXML / .ifcZIP chưa đọc được.' : 'Tệp văn bản ETABS (.e2k / .$et): File › Export › ETABS .e2k Text File.');
+    if(!f){ C.log('*Huỷ*'); return; }
+    const q = await A.getPoint('Điểm đặt gốc tọa độ (0, 0) của ' + src + ' <0,0>'); if(!q){ C.log('*Huỷ*'); return; }
+    const base = { format: ifc ? 'ifc' : 'e2k', text: f.text, name: f.name, at: q.pt ? [q.pt.x, q.pt.y] : [0, 0], existing: existing178Q() };
+    let plan; try{ plan = await call('importPlan178', base, 180000); }catch(err){ if(err && err.code === 'invalid'){ C.log(err.message); return; } throw err; }
+    for(const n of plan.notes || []) C.log('  ' + n);
+    if(!ifc) for(const p of plan.parts) C.log('  ' + p.text);
+    else for(const l of plan.summary || []) C.log('  ' + l);
+    const opts = await partsDialog178Q(ifc ? 'Nhập IFC — ' + f.name : 'Nhập ETABS — ' + f.name + ': chọn phần ghi vào bản vẽ', plan);
+    if(!opts){ C.log('*Huỷ*'); return; }
+    const x = await call('importApply178', Object.assign({ options: opts }, base), 300000);
+    const ks = await kinds(), catOf = k => { const r = ks.find(z => z.kind === k); return r ? r.catalog : k; };
+    const tx = dataTx(), stamp = new Date().toISOString(); let nNew = 0, nMod = 0;
+    for(const m of x.members || []){ const r = findRec(m.kind, m.name);
+      if(r){ if(r.xml !== m.xml){ r.xml = m.xml; r.mod = stamp; nMod++; } }
+      else { DB.members.push({ kind: m.kind, catalog: catOf(m.kind), name: m.name, xml: m.xml, block: uniqueBlock(blockNameFor(m.kind, m.name), null), base: null, mod: stamp }); nNew++; } }
+    const old = x.drawGrid ? gridObjs177() : [];
+    const o = applyRes({ add: x.add, standards: x.standards, erase: old.map(ensureH) }, cmd + ': nhập ' + src);
+    if(x.floorsXml) nodSet177(tx, 'FLOORS', x.floorsXml);
+    if(x.gridXml) nodSet177(tx, 'GRID', x.gridXml);
+    tx.end();
+    Q178.last = { cmd, res: x, applied: o, members: { add: nNew, mod: nMod } };
+    for(const l of x.lines || []) C.log(l);
+    C.log(ifc ? 'Xem: DVDQUANLY (Trung tâm cấu kiện), DVDMOHINH3D (mô hình 3D), DVDQLCOT; vẽ shop: DVDVESHOP; theo dõi bản vẽ lỗi thời: DVDDONGBO. U: bỏ lần nhập.'
+      : 'Xem: DVDQUANLY (Trung tâm cấu kiện), DVDMOHINH3D (mô hình 3D); mỗi tầng một lớp DVD_E_<tầng> (bật / tắt để xem từng tầng). U: bỏ lần nhập.');
+  }catch(err){ report(C, err, cmd); } }
+DVDCAD.addCommand('DVDETABS', 'DVD Rebar: nhập mô hình ETABS (.e2k) — bảng tầng (tầng điển hình), lưới trục, cột, dầm liên tục + vị trí 3D, ô sàn, vách; mỗi tầng một lớp', C => cmdImport178Q(C, 'e2k'));
+DVDCAD.addCommand('DVDNHAPIFC', 'DVD Rebar: nhập mô hình IFC (.ifc — Revit, Tekla, DVDXUATIFC) — bảng tầng, cột, dầm có gối, ô sàn, vách, móng đơn, lưới trục; bỏ trùng dữ liệu có sẵn', C => cmdImport178Q(C, 'ifc'));
+// ribbon: Lấy Dữ Liệu ▾ (như ribbon AutoCAD: Nhập ETABS, Nhập IFC trong cùng danh sách), bỏ mục đã có khỏi NOT_YET
+function pruneNotYet178Q(){ try{ for(let i = NOT_YET.length - 1; i >= 0; i--){ const row = NOT_YET[i]; row[1] = row[1].replace(/(^|[,;] )Nhập ETABS \/ IFC(?=$|[,;])/, '').replace(/^[,;] /, ''); if(!row[1].trim()) NOT_YET.splice(i, 1); } }catch(_){} }
+const ribbonDef177M = ribbonDef;
+ribbonDef = function(){ const d = ribbonDef177M(); const { m } = RB; pruneNotYet178Q();
+  try{ const p = d.panels.find(x => x.id === 'dvdr-project'); const b = p && p.items.find(x => x.t === 'big' && x.cmd === 'DVDNAPBANVE');
+    if(b && Array.isArray(b.menu)) b.menu.push(null, m('DVDETABS', 'Nhập ETABS (.e2k)', 'Import ETABS (.e2k)', 'IMPORT'), m('DVDNHAPIFC', 'Nhập IFC (Revit, BIM)', 'Import IFC (Revit, BIM)', 'IMPORT'));
+  }catch(err){ console.warn('dvdrebar ribbon 178 Q', err); }
+  return d; };
+window.__dvdrebar178Q = { state: Q178, existing: existing178Q, prune: pruneNotYet178Q };
+// ---- hết Đợt 178 Q
 
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo

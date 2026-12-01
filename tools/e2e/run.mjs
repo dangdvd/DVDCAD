@@ -14,6 +14,7 @@
 //   --cad-dir <bản dựng tools/build-cad.ps1>   bài /cad/: DVDCAD trong thư mục con của trang lõi (cùng nguồn, tiêu đề tools/cad-headers.txt)
 //   --s176 <thư mục DvdWebTest s176>   Đợt 176 S: bài sàn với mẫu tường + cột + lỗ (bài sàn DVDTHEPSAN / DVDSANPHANG chạy khi có lõi thật)
 //   --d177 <thư mục>                   Đợt 177 D: lệnh DVDTANG / DVDLUOITRUC của add-in (tools/e2e/d177.mjs) — đọc D177_acad.dwg, ghi D177_dvdcad1.dwg trong thư mục
+//   --q178 <thư mục>                   Đợt 178 Q: DVDETABS / DVDNHAPIFC của add-in (tools/e2e/q178.mjs) — đọc Q178_mau.e2k / .ifc + Q178_expect.json, ghi Q178_dvdcad*.dwg trong thư mục
 //   --g176 [thư mục ảnh]               Đợt 176 G (cùng --w2): mục DVD Rebar trong bảng Thuộc tính của DVDCAD (tools/e2e/g176.mjs); bài bộ máy "Mục Thuộc tính" luôn chạy
 //   --p177                             Đợt 177 P: lệnh panel Xuất Bản (DVDTKCK, DVDTONGHOP, DVDLINKTK, DVDXUATEXCEL, DVDBVBS, DVDPHOITHEP, DVDVESHOP, DVDDONGBO — tools/e2e/p177.mjs)
 // Tệp DXF / DWG do bài kiểm ghi ra nằm trong <out>/files — dùng để mở bằng AutoCAD (AUDIT) nếu có.
@@ -644,6 +645,14 @@ if (WURL && !FAKE && process.argv.includes("--d177")) {
     await ev(HELP);
     const dd = arg("--d177");
     await d177Tests({ step, ev, waitFor, sleep, saveText, getBig, DIR: dd && !dd.startsWith("--") ? resolve(dd) : null });
+}
+
+// ---- Đợt 178 Q: Lấy Dữ Liệu ▾ (DVDETABS, DVDNHAPIFC) của add-in — lõi thật (--q178 <thư mục Q_files của bài AutoCAD 'Đợt 178 Q'>, tools/e2e/q178.mjs)
+if (WURL && !FAKE && process.argv.includes("--q178")) {
+    const { q178Tests } = await import("./q178.mjs");
+    await ev(HELP);
+    const qd = arg("--q178");
+    await q178Tests({ step, ev, sleep, getBig, DIR: qd && !qd.startsWith("--") ? resolve(qd) : null });
 }
 
 // ---- Đợt 177 M: lệnh Cấu kiện còn lại / Kiểm tra / Hệ thống của add-in (lõi thật) — node tools/e2e/run.mjs … --m177
