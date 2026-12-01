@@ -435,3 +435,15 @@ bỏ khỏi `DVDCHUACOWEB`).
 - `window.__dvdrebarM177 = { state, find, prune, origin }`: `state.last` (kết quả lệnh cuối, cho e2e), `state.quiet` (e2e: không mở hộp thoại báo cáo).
 - Kiểm: `tools/e2e/run.mjs --m177` (`tools/e2e/m177.mjs`, lõi thật). Chưa có ở web (còn trong `DVDCHUACOWEB`): Dầm cong, Thép lưới móng, Cấu kiện bất kỳ, Sửa thép trên 3D,
   Xuất ETABS, Cấu hình bản vẽ, Shop VN, Kiểu vẽ, Mẫu Excel, Template, Lớp; Trợ lý AI / MCP (cần quyết định khoá API trên web).
+
+## Đợt 178 E — panel Dự Án: Mặt bằng kết cấu, Mẫu cấu kiện (01/12)
+
+- **DVDVEMB** (Studio ▾ › Mặt bằng kết cấu) — từ khoá như AutoCAD: `Ve` / `DungNhanh` / `CapNhat` / `TatCa`.
+  - `Ve`: hộp thông số (tầng vẽ — một, nhiều hoặc "Tất cả"; tỉ lệ; lưới / kích thước trục, cột, vách, dầm, ô sàn, móng, cầu thang; tô đặc / hatch, dầm dưới sàn nét đứt, nhãn dầm, kích thước định vị, cao độ sàn, bảng thống kê) có hình xem trước của lõi → điểm đặt (Enter: đặt cạnh bản vẽ) → các mặt bằng đặt cạnh nhau sang phải.
+  - Số liệu: cấu kiện của bản vẽ — cột / đài cọc theo vị trí đã lưu, lõi theo vị trí mặt bằng, dầm theo đường trên mặt bằng, đường vị trí 3D (XDATA POS3D) của bản vẽ AutoCAD cho cột / vách / móng / đài / lõi — cùng NOD FLOORS / GRID / LINTELS130 / PILECOORDS.
+  - Mỗi mặt bằng một nhóm `DVDMB_<tầng>_<mã>` (không chọn theo nhóm), XDATA DVDRebar TYPE STRUCTPLAN như AutoCAD (tầng, độ dời, thông số, PLANID) → AutoCAD mở tệp, DVDVEMB › CapNhat vẽ lại tại chỗ.
+  - `CapNhat` (chọn một đối tượng của mỗi mặt bằng) / `TatCa`: vẽ lại tại chỗ theo số liệu hiện tại, giữ PLANID; đã MOVE thì vẽ đúng chỗ mới (mốc W178X / W178Y; mặt bằng do AutoCAD vẽ: mốc A1H…). Một bước UNDO.
+  - Chưa có trên web: `DungNhanh` (dựng nhanh trên lưới trục), dầm đặt bằng đường vị trí 3D / dầm mô hình sàn, ô sàn / lỗ mở / cầu thang / cấu kiện bất kỳ (đọc từ đối tượng bản vẽ AutoCAD); lõi kín vẽ từng mảnh (không hợp vùng).
+- **DVDMAUCK** (Studio ▾ › Mẫu cấu kiện) — 30 mẫu có sẵn của lõi (cột, tiết diện cột khác, dầm, móng cọc) + "mẫu của bạn" lưu trong trình duyệt. Thêm vào bản vẽ (tên kế tiếp, cột theo bảng tầng; một bước UNDO), xoá mẫu của bạn, lưu cấu kiện của bản vẽ làm mẫu, xuất / nhập gói `.dvdmau` (cùng dạng TemplatePack với AutoCAD). Mẫu cấu kiện bất kỳ cần hình trên bản vẽ — dùng bản AutoCAD.
+- RPC: `planInit`, `planPreview`, `planDraw`, `planRedraw`, `tplList`, `tplAdd`, `tplSave`, `tplPack`, `tplUnpack` (`Services\Web178E.cs` của DVD Rebar web, lõi `Pure\Core\W178E`).
+- e2e: `node tools/e2e/run.mjs … --e178 <thư mục E_files>` (tools/e2e/e178.mjs) — đọc E178_acad.dwg (bài AutoCAD "Đợt 178 E"), ghi E178_dvdcad1.dwg.
