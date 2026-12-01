@@ -17,6 +17,7 @@
 //   --e178 <thư mục>                   Đợt 178 E: lệnh DVDVEMB / DVDMAUCK của add-in (tools/e2e/e178.mjs) — đọc E178_acad.dwg, ghi E178_dvdcad1.dwg trong thư mục
 //   --q178 <thư mục>                   Đợt 178 Q: DVDETABS / DVDNHAPIFC của add-in (tools/e2e/q178.mjs) — đọc Q178_mau.e2k / .ifc + Q178_expect.json, ghi Q178_dvdcad*.dwg trong thư mục
 //   --g176 [thư mục ảnh]               Đợt 176 G (cùng --w2): mục DVD Rebar trong bảng Thuộc tính của DVDCAD (tools/e2e/g176.mjs); bài bộ máy "Mục Thuộc tính" luôn chạy
+//   --l178                             Đợt 178 L: tờ bản vẽ (DVDKHUNGTEN, DVDDANTRANG, DVDXUATLAYOUT, DVDXUATPDF, DVDDANHMUCBV, DVDSOTO, DVDGHICHU › KhungTen — tools/e2e/l178.mjs)
 //   --p177                             Đợt 177 P: lệnh panel Xuất Bản (DVDTKCK, DVDTONGHOP, DVDLINKTK, DVDXUATEXCEL, DVDBVBS, DVDPHOITHEP, DVDVESHOP, DVDDONGBO — tools/e2e/p177.mjs)
 // Tệp DXF / DWG do bài kiểm ghi ra nằm trong <out>/files — dùng để mở bằng AutoCAD (AUDIT) nếu có.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
@@ -670,6 +671,14 @@ if (WURL && !FAKE && process.argv.includes("--m177")) {
     await ev("localStorage.removeItem('dvdrebar:mode'), 1");
     await ev(HELP);
     await m177Tests({ step, ev, waitFor, click, B, sleep, saveText });
+}
+
+// ---- Đợt 178 L: trình bày / xuất bản còn lại (DVDKHUNGTEN, DVDDANTRANG, DVDXUATLAYOUT, DVDXUATPDF, DVDDANHMUCBV, DVDSOTO, DVDGHICHU › KhungTen) — lõi thật (--l178, tools/e2e/l178.mjs)
+if (WURL && !FAKE && process.argv.includes("--l178")) {
+    const { l178Tests } = await import("./l178.mjs");
+    await ev("localStorage.removeItem('dvdrebar:mode'), 1");
+    await ev(HELP);
+    await l178Tests({ step, ev, waitFor, click, sleep, saveText, saveB64, getBig });
 }
 
 // ------------------------------------------------------------------ Đợt 176 S: sàn đầy đủ (DVDTHEPSAN / DVDSANPHANG) — lõi thật, chèn rời (gói v3: XDATA SLAB / SLABBEAM / SLABCOL / SLABHOLE + DVDSAN / DVDOSAN)

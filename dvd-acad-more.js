@@ -317,6 +317,17 @@
   A.plotRender = plotRender; A.PS = PS;
   // PDF vector của thiết lập in hiện tại (PLOT / PUBLISH): trả Blob
   A.plotPDF = async (title) => { const r = plotRender(0, false, true); return A.pdfBuild([{ ctx: r.pdf }], { title: title || ((typeof currentName === 'string' && currentName) || ''), version: A.version || '' }); };
+  /* v6u (G178): PDF vector nhiều trang từ cửa sổ của Model (khung tên của add-in) — pages: [{ x0, y0, x1, y1 (đơn vị bản vẽ), W, H (mm giấy), scale (1:scale) }],
+     o: { title, mono (mặc định true: đen trắng như kiểu in của PLOT), files: true → mỗi trang một Blob }. Thiết lập in của người dùng (PLOT) không đổi. Trả Blob | [Blob]. */
+  A.pdfWindows = async (pages, o) => { o = o || {}; const keep = Object.assign({}, PS), back = (typeof currentLayout !== 'undefined') ? currentLayout : -1, out = [];
+    try{ if(A.layoutsSwitch) A.layoutsSwitch(null);
+      for(const p of pages || []){ const W = Math.max(+p.W, +p.H), H = Math.min(+p.W, +p.H);
+        Object.assign(PS, { paper: 'custom', cw: +p.W, ch: +p.H, land: +p.W >= +p.H, area: 'window', win: { x0: +p.x0, y0: +p.y0, x1: +p.x1, y1: +p.y1 }, fit: false, scale: +p.scale || 1, center: true, margin: 0, ud: false, style: o.mono === false ? 'color' : (keep.style && keep.style !== 'color' ? keep.style : 'mono') });
+        void W; void H; const r = plotRender(0, false, true); out.push({ ctx: r.pdf }); } }
+    finally{ for(const k of Object.keys(PS)) if(!(k in keep)) delete PS[k]; Object.assign(PS, keep); PS.win = keep.win || null; try{ if(back >= 0 && back !== currentLayout && typeof switchLayout === 'function') switchLayout(back); }catch(_){} }
+    const meta = { title: o.title || ((typeof currentName === 'string' && currentName) || ''), version: A.version || '' };
+    if(o.files) return Promise.all(out.map(pg => A.pdfBuild([pg], meta)));
+    return A.pdfBuild(out, meta); };
   // khổ giấy, vùng in, tỉ lệ (mm giấy / đơn vị) và vị trí vùng in (mm từ góc trên trái) — như plotRender, không vẽ (máy vẽ HPGL/2)
   A.plotGeom = () => { const [Wmm, Hmm] = paperMM(); const mg = LYT() ? 0 : Math.max(0, +PS.margin || 0); const area = plotArea(); const k = plotK(area, Wmm - 2 * mg, Hmm - 2 * mg);
     const aw = area.x1 - area.x0, ah = area.y1 - area.y0; let ox = mg, oy = mg; if(PS.center || PS.fit){ ox = (Wmm - aw * k) / 2; oy = (Hmm - ah * k) / 2; } else { oy = Hmm - mg - ah * k; } return { Wmm, Hmm, area, k, ox, oy }; };
