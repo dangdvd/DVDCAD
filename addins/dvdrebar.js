@@ -3676,6 +3676,128 @@ ribbonDef = function(){ const d = ribbonDef177R(); const { m } = RB; pruneNotYet
 window.__dvdrebarR178 = { state: R178, prune: pruneNotYet178R, nod: cfgNod178R };
 // ---- hết Đợt 178 R
 
+/* ---- Đợt 179 F (W4 lô cuối, nhánh F): quét bản vẽ — panel Dự Án › Lấy Dữ Liệu ▾. Tên lệnh, lời nhắc như bản AutoCAD; logic ở lõi (RPC Web179F.cs → Pure\Core\W179F:
+   ScanEnt179 "thực thể quét", PileCapScan.Read179 / DetectCore / Group / Merge, FootingScan.Detect / Group / MergeCore — cùng hàm DVD Rebar bản AutoCAD gọi).
+   Đối tượng đã chọn gửi lõi dạng "thực thể quét": khối chèn DVDCAD đã tách (e.grp, e.bm, e.nb) dựng lại thành cây INSERT, con theo tọa độ khối (như AutoCAD đọc BlockTableRecord).
+   DVDLAYMONG: đài cọc → cấu kiện pile_cap; móng đơn / móng băng → isolated_footing / strip_footing (dữ liệu bản vẽ — NOD PILECAPS / FOOTINGS khi lưu) + vị trí 3D (XDATA POS3D
+   + chữ FREEPART) như AutoCAD. Một lệnh một bước UNDO. */
+const F179 = { last: null, quiet: false, place: null, open: null, describe: false };   // quiet / place / open / describe: bài e2e (trả lời sẵn câu hỏi Co / Khong, mô tả thực thể quét)
+const CMDS179F = ['DVDLAYMONG'];
+for(const c of CMDS179F) MYCMDS.add(c);
+const D2R179F = Math.PI / 180;
+const ARROW179F = /^_(ArchTick|Oblique|Dot|DotSmall|DotBlank|Closed|ClosedBlank|Open|Open30|Open90|Origin|Origin2|Small|Integral|None|BoxFilled|BoxBlank|DatumFilled|DatumBlank)$/i;   // khối mũi tên kích thước
+const aff179F = (A, B) => ({ a: A.a * B.a + A.c * B.b, b: A.b * B.a + A.d * B.b, c: A.a * B.c + A.c * B.d, d: A.b * B.c + A.d * B.d, e: A.a * B.e + A.c * B.f + A.e, f: A.b * B.e + A.d * B.f + A.f });
+const inv179F = M => { const det = M.a * M.d - M.b * M.c || 1; return { a: M.d / det, b: -M.b / det, c: -M.c / det, d: M.a / det, e: (M.c * M.f - M.d * M.e) / det, f: (M.b * M.e - M.a * M.f) / det }; };
+const app179F = (M, x, y) => [M.a * x + M.c * y + M.e, M.b * x + M.d * y + M.f];
+const m6179F = m => ({ a: +m.a || 0, b: +m.b || 0, c: +m.c || 0, d: +m.d || 0, e: +m.e || 0, f: +m.f || 0 });
+const hidLay179F = l => { try{ return typeof hiddenUserLayers !== 'undefined' && hiddenUserLayers.has(l); }catch(_){ return false; } };
+/** một đối tượng DVDCAD → thực thể quét; T = ma trận toạ độ bản vẽ → toạ độ khối (null: cấp ngoài cùng) */
+function ent179F(e, T){
+  const t = e.type, P = (x, y) => T ? app179F(T, x, y) : [x, y], sc = T ? Math.hypot(T.a, T.b) : 1, rot = T ? Math.atan2(T.b, T.a) : 0, mir = T ? (T.a * T.d - T.b * T.c) < 0 : false;
+  const s = { l: e.layer || '0' }; if(hidLay179F(s.l)) s.hid = true;
+  if(!T){ const x = rtype(e); if(x) s.x = x; if(x === 'REBAR' && /^(LINE|POLYLINE|ARC|CIRCLE)$/.test(t)) s.rb = true; s.h = ensureH(e); }
+  if(t === 'LINE'){ s.t = 'LINE'; s.p = [P(e.x1, e.y1), P(e.x2, e.y2)]; }
+  else if(t === 'POLYLINE' && e.st === 'CIRCLE'){ s.t = 'CIRCLE'; const L = (e.vertices || []).map(v => P(v.x, v.y)); if(!L.length) return null; const cx = L.reduce((a, q) => a + q[0], 0) / L.length, cy = L.reduce((a, q) => a + q[1], 0) / L.length;
+    s.p = [[cx, cy]]; s.r = L.reduce((a, q) => a + Math.hypot(q[0] - cx, q[1] - cy), 0) / L.length; }   // đường tròn trong khối tỉ lệ không đều (DVDCAD vẽ thành đa tuyến): toạ độ khối là đường tròn như AutoCAD
+  else if(t === 'POLYLINE' && e.st){ s.t = 'OTHER'; }   // đa tuyến 2D kiểu cũ / leader / spline (AutoCAD: không phải Polyline — bộ đọc bỏ qua)
+  else if(t === 'POLYLINE'){ if(e.wipe || e.p3) return null; s.t = 'LWPOLYLINE'; const bv = A.bvOf ? A.bvOf(e) : null, V = bv || e.vertices || []; s.p = V.map(v => P(v.x, v.y)); if(bv) s.b = bv.map(v => (mir ? -1 : 1) * (+v.bulge || 0)); s.c = !!e.closed; }
+  else if(t === 'CIRCLE'){ s.t = 'CIRCLE'; s.p = [P(e.cx, e.cy)]; s.r = e.r * sc; }
+  else if(t === 'ARC'){ s.t = 'ARC'; s.p = [P(e.cx, e.cy)]; s.r = e.r * sc; s.a0 = (+e.a1 || 0) * D2R179F + rot; s.a1 = (+e.a2 || 0) * D2R179F + rot; }
+  else if(t === 'TEXT'){ s.t = e.mt ? 'MTEXT' : 'TEXT'; s.s = String(e.text == null ? '' : e.text); s.p = [P(e.x, e.y)]; s.ht = e.h;
+    const b = bboxOf([e]); if(b){ const c = P((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), w = (b[2] - b[0]) * sc / 2, h = (b[3] - b[1]) * sc / 2; s.e = [c[0] - w, c[1] - h, c[0] + w, c[1] + h]; } }
+  else if(t === 'HATCH'){ s.t = 'HATCH'; s.pat = e.solid ? 'SOLID' : String(e.pat || ''); s.lp = (e.loops || []).map(L => ({ p: (L || []).map(q => P(q.x, q.y)) })); }
+  else return null;
+  return s; }
+/** điểm hình của một thành phần (toạ độ bản vẽ): đỉnh, tâm ± bán kính, góc khung chữ */
+function geoPts179F(e){ const t = e.type;
+  if(t === 'LINE') return [[e.x1, e.y1], [e.x2, e.y2]];
+  if(t === 'POLYLINE') return (e.vertices || []).map(v => [v.x, v.y]);
+  if(t === 'CIRCLE' || t === 'ARC') return [[e.cx, e.cy, e.r]];   // tâm + bán kính: khung bao tính trong toạ độ khối (không phóng theo góc xoay)
+  if(t === 'HATCH') return [].concat(...(e.loops || []).map(L => (L || []).map(q => [q.x, q.y])));
+  const b = bboxOf([e]); return b ? [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]] : []; }
+/** khối chèn DVDCAD (mọi thành phần cùng e.grp) → cây INSERT (con theo toạ độ khối, khối lồng theo e.nb) */
+function insert179F(parts){
+  const e0 = parts.find(p => p.bm) || parts[0], bm = e0.bm, M0 = m6179F(bm);
+  const root = { t: 'INSERT', h: ensureH(e0), l: bm.lay || e0.layer || '0', bn: baseBlock(bm.name), bd: bm.name, m: [M0.a, M0.b, M0.c, M0.d, M0.e, M0.f], sx: Math.hypot(M0.a, M0.b), p: [[M0.e, M0.f]], ch: [], at: [] };
+  const x = rtype(e0); if(x) root.x = x; if(hidLay179F(root.l)) root.hid = true;
+  const b0 = bboxOf(parts); if(b0) root.e = b0;
+  const nodes = new Map(), boxes = new Map();
+  for(const p of parts){
+    // e.sb (DVDCAD ≥ Đợt 179): chuỗi khối lồng đủ cấp, cả khối ẩn danh *U và kích thước; DVDCAD cũ: e.nb (bỏ khối ẩn danh)
+    const nb = Array.isArray(p.sb) ? p.sb : Array.isArray(p.nb) ? p.nb : [];
+    if(p.att && !nb.length){ const b = bboxOf([p]); root.at.push({ t: 'ATTRIB', l: p.layer || root.l, s: String(p.text == null ? '' : p.text), tag: String(p.att), p: [[p.x, p.y]], e: b || undefined }); continue; }
+    if(p.att) continue;   // thuộc tính của khối lồng: bộ đọc chỉ dùng thuộc tính của khối ngoài cùng
+    if(p.dimd || nb.some(n => n.dim || /^\*D/i.test(String(n.n || '')) || ARROW179F.test(String(n.n || '')))) continue;   // kích thước trong khối (AutoCAD: DIMENSION — bộ đọc bỏ qua; DVDCAD tách thành nét, chữ, khối mũi tên)
+    let M = M0, node = root, key = '';
+    for(const n of nb){ const Mn = m6179F(n.m || {}); key += '/' + (n.id != null ? n.id : n.n);
+      let c = nodes.get(key);
+      if(!c){ c = { t: 'INSERT', l: n.rl || n.lay || '0', bn: baseBlock(n.tn || n.n), bd: n.n, m: [Mn.a, Mn.b, Mn.c, Mn.d, Mn.e, Mn.f], sx: Math.hypot(Mn.a, Mn.b), p: [[Mn.e, Mn.f]], ch: [], at: [] };
+        nodes.set(key, c); boxes.set(c, { T: inv179F(M), pts: [] }); node.ch.push(c); }
+      const bx = boxes.get(c); for(const q of geoPts179F(p)){ const a = app179F(bx.T, q[0], q[1]); if(q.length > 2){ const rr = q[2] * Math.hypot(bx.T.a, bx.T.b); bx.pts.push([a[0] - rr, a[1] - rr], [a[0] + rr, a[1] + rr]); } else bx.pts.push(a); }   // khung bao trong toạ độ khối cha từ điểm hình (như GeometricExtents — không phóng khung bao toạ độ bản vẽ)
+      M = aff179F(M, Mn); node = c; }
+    const s = ent179F(p, inv179F(M)); if(s){ if(p.l0) s.l = '0'; node.ch.push(s); } }
+  for(const [c, bx] of boxes){ if(!bx.pts.length) continue; const X = bx.pts.map(q => q[0]), Y = bx.pts.map(q => q[1]); c.e = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }
+  return root; }
+/** chữ DVDCAD đã gộp từ nhiều TEXT (mảnh cùng dòng — e.frags, DVDCAD ≥ Đợt 179) → các TEXT gốc như AutoCAD đọc */
+const unfrag179F = L => { const out = []; for(const e of L || []){ if(e && Array.isArray(e.frags) && e.frags.length) out.push(...e.frags); else out.push(e); } return out; };
+/** đối tượng đã chọn → danh sách thực thể quét (một mục cho mỗi khối chèn) */
+function scanEnts179F(sel){
+  const out = [], done = new Set();
+  for(const e of sel || []){ if(!e) continue;
+    if(e.grp){ if(done.has(e.grp)) continue; done.add(e.grp); const P = unfrag179F(partsOf(e)); if(P.some(p => p.bm)) out.push(insert179F(P)); continue; }
+    for(const f of unfrag179F([e])){ const s = ent179F(f, null); if(s) out.push(s); } }
+  return out; }
+/** dữ liệu có sẵn của bản vẽ cho DVDLAYMONG: bảng cột, móng (đài cọc / đơn / băng), lưới trục (NOD GRID), đường vị trí 3D (POS3D: handle + lớp), chữ Model (bảng thống kê móng ngoài vùng chọn) */
+function existing179F(){
+  const markers = [], texts = [];
+  for(const e of ME()){ if(!e || e.grp) continue; const t = rtype(e);
+    if(t === 'POS3D' && (e.type === 'LINE' || e.type === 'POLYLINE')){ const g = geomOf(e), k = rkv(e); if(g && g.pts) markers.push({ kind: String(k.KIND || ''), name: String(k.NAME || ''), rev: !!(+k.REV || 0), pts: g.pts, closed: !!g.closed, h: ensureH(e), layer: e.layer || '0' }); }
+    else if(!t && e.type === 'TEXT') for(const f of unfrag179F([e])){ const b = bboxOf([f]); texts.push([String(f.text == null ? '' : f.text), b ? (b[0] + b[2]) / 2 : f.x, b ? (b[1] + b[3]) / 2 : f.y, f.mt ? 1 : 0]); } }
+  return { columns: memList178Q('column'), pilecaps: memList178Q('pile_cap'), isolated: memList178Q('isolated_footing'), strips: memList178Q('strip_footing'), grid: nodXml177('GRID'), markers, texts }; }
+async function yesNo179F(q, def, pre){
+  if(F179.quiet && pre != null) return !!pre;
+  const y = await A.getKw(q, { kw: [{ k: 'Co', t: 'Co' }, { k: 'Khong', t: 'Khong' }], def: def ? 'Co' : 'Khong' }); if(!y) return null; return kwOf177(y) !== 'KHONG'; }
+// ---------- DVDLAYMONG: quét chọn → nhận dạng (lõi) → báo → [vị trí 3D?] → ghi bảng quản lý móng + vị trí 3D (lõi) → [mở bảng quản lý?]
+async function cmdLayMong179F(C){
+  try{
+    if(!(await need177(C, 'scanFoundation179', 'DVDLAYMONG'))) return;
+    const s0 = await A.getSel('Quét chọn mặt bằng móng (đài cọc, móng đơn, móng băng — vẽ rời hoặc block; tên móng, bảng thống kê móng):');
+    const sel = (s0 && s0.sel) || []; if(!sel.length){ C.log('*Huỷ*'); return; }
+    const base = { ents: scanEnts179F(sel), existing: existing179F() }; if(F179.describe){ base.describe = true; if(F179.blocks) base.blocks = F179.blocks; }
+    const s = await call('scanFoundation179', base, 300000);
+    for(const l of s.lines || []) C.log(l);
+    if(s.none){ F179.last = { cmd: 'DVDLAYMONG', scan: s }; return; }
+    let place = false;
+    if(s.kinds > 0){ const y = await yesNo179F('Đặt vị trí 3D cho các móng đơn / móng băng (đường bao, trục lớp nét khuất — dùng cho mô hình 3D)?', true, F179.place); place = !!y; }
+    const x = await call('scanFoundation179', Object.assign({ apply: true, place }, base), 300000);
+    const ks = await kinds(), catOf = k => { const r = ks.find(z => z.kind === k); return r ? r.catalog : k; };
+    const tx = dataTx(), stamp = new Date().toISOString(); let nNew = 0, nMod = 0;
+    for(const m of x.members || []){ const r = findRec(m.kind, m.name);
+      if(r){ if(r.xml !== m.xml){ r.xml = m.xml; r.mod = stamp; nMod++; } }
+      else { DB.members.push({ kind: m.kind, catalog: catOf(m.kind), name: m.name, xml: m.xml, block: uniqueBlock(blockNameFor(m.kind, m.name), null), base: null, mod: stamp }); nNew++; } }
+    const o = applyRes({ add: x.add || [], standards: x.standards, erase: (x.erase || []).filter(h => byH(h)) }, 'DVDLAYMONG: lấy dữ liệu móng');
+    tx.end();
+    for(const h of x.unmark || []){ const e = byH(h); if(e) try{ DVDCAD.xdata.remove(e, RAPP); }catch(_){} }
+    F179.last = { cmd: 'DVDLAYMONG', scan: s, res: x, applied: o, members: { add: nNew, mod: nMod }, place };
+    for(const l of (x.lines || []).slice((s.lines || []).length)) C.log(l);
+    const y = await yesNo179F('Mở bảng quản lý móng?', true, F179.open);
+    if(y) DVDCmd.run('DVDQUANLY');   // bản web: Trung tâm cấu kiện (móng cọc / đơn / băng) thay bảng quản lý móng DVDQLMONG của AutoCAD
+  }catch(err){ report(C, err, 'DVDLAYMONG'); } }
+DVDCAD.addCommand('DVDLAYMONG', 'DVD Rebar: lấy dữ liệu móng — quét mặt bằng: đài cọc, móng đơn, móng băng (vẽ rời hoặc block, xoay bất kỳ; tên móng, bảng thống kê móng) → bảng quản lý móng + vị trí 3D', C => cmdLayMong179F(C));
+// ribbon: Lấy Dữ Liệu ▾ (như ribbon AutoCAD: Quét mặt bằng, Lấy dữ liệu dầm / cột / móng | Nhập ETABS, Nhập IFC | Vị trí 3D) — thêm mục đã có; bỏ khỏi NOT_YET
+const NOTYET_DONE179F = ['móng'];
+function pruneNotYet179F(){ try{ for(let i = NOT_YET.length - 1; i >= 0; i--){ const row = NOT_YET[i]; if(row[0] !== 'Dự Án') continue;
+  row[1] = row[1].replace(/Lấy dữ liệu dầm \/ cột \/ móng/, 'Lấy dữ liệu dầm / cột'); } }catch(_){} }
+const ribbonDef179F = ribbonDef;
+ribbonDef = function(){ const d = ribbonDef179F(); const { m } = RB; pruneNotYet179F();
+  try{ const p = d.panels.find(x => x.id === 'dvdr-project'); const b = p && p.items.find(x => x.t === 'big' && x.cmd === 'DVDNAPBANVE');
+    if(b && Array.isArray(b.menu)){ const at = b.menu.findIndex(x => Array.isArray(x) && x[0] === 'DVDETABS'); const it = m('DVDLAYMONG', 'Lấy dữ liệu móng', 'Get foundation data', 'IMPORT');
+      if(at > 0 && b.menu[at - 1] === null) b.menu.splice(at - 1, 0, null, it); else b.menu.push(null, it); }
+  }catch(err){ console.warn('dvdrebar ribbon 179 F', err); }
+  return d; };
+window.__dvdrebar179F = { state: F179, scanEnts: scanEnts179F, existing: existing179F, prune: pruneNotYet179F, done: NOTYET_DONE179F };
+// ---- hết Đợt 179 F
+
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo
    ngôn ngữ giao diện DVDCAD. Thẻ đứng ngay sau Trang chủ; lệnh không lặp ở Add-ins › Lệnh add-in (DVDCAD.ribbonTab). */

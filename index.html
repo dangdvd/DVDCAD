@@ -1243,7 +1243,7 @@ function parseDXF(text){
         return (verts&&verts.length>=2)?{type:'POLYLINE',layer,vertices:verts,closed:(flag&1)===1}:null;
       }
       case 'HATCH':{ const loops=dxfHatchLoops(g); if(!loops.length) return null; const h={type:'HATCH',layer,loops,solid:(num(g,70)===1)}; hatchPat(h,str(g,2),num(g,52),num(g,41)); return h; }
-      case 'LEADER':{ const xs=all(g,10),ys=all(g,20),v=[]; for(let k=0;k<Math.min(xs.length,ys.length);k++) v.push({x:xs[k],y:ys[k]}); return v.length>=2?{type:'POLYLINE',layer,vertices:v,closed:false}:null; }
+      case 'LEADER':{ const xs=all(g,10),ys=all(g,20),v=[]; for(let k=0;k<Math.min(xs.length,ys.length);k++) v.push({x:xs[k],y:ys[k]}); return v.length>=2?{type:'POLYLINE',layer,vertices:v,closed:false,st:'LEADER'}:null; }
       case 'ATTRIB':{ if(((num(g,70)||0)&1)===1) return null; const s=decodeCAD(str(g,1)||''); const tag=str(g,2)||''; if(!s&&!tag) return null; const ha=num(g,72)||0, va=num(g,74)||0, alt=num(g,11); const useAlt=!(ha===0&&va===0)&&alt!=null&&isFinite(alt); const x=useAlt?alt:num(g,10), y=useAlt?num(g,21):num(g,20); const o={type:'TEXT',layer,x,y,h:num(g,40)||10,text:s,rot:num(g,50)||0,ha:tAlignH(ha),va:tBaseV(ha,va)}; if(tag) o.att=tag; return o; }
       case 'MLINE':{ // đường đôi AutoCAD: mỗi phần tử = đỉnh + hướng vát × tham số đầu → nhóm đa tuyến (MLEDIT sửa được)
         const nv=num(g,72)||0, ne=num(g,73)||0, fl=num(g,71)||0, closed=(fl&2)===2; if(nv<2||ne<1) return null;
@@ -1292,7 +1292,7 @@ function parseDXF(text){
         }
         const plFlag=num(header,70)||0, plClosed=(plFlag&1)===1;
         if(plFlag&(64|16)){ const _m=dxfPolyMesh(plFlag,header,verts,num); if(_m){ _m.layer=str(header,8)||'0'; _m.aci=num(header,62); entExtra(_m,header); out.push(_m); } i=j; continue; }
-        const _pe=(plFlag&8)?{type:'POLYLINE',layer:str(header,8)||'0',p3:1,vertices:verts.filter(v=>!(v.fl&16)).map(v=>({x:v.x,y:v.y,z:v.z||0})),closed:plClosed,aci:num(header,62)}:{type:'POLYLINE',layer:str(header,8)||'0',vertices:expandPolyline(verts,plClosed),closed:false,aci:num(header,62)}; if(!(plFlag&8)) plBV(_pe,verts,plClosed); dvdXD(_pe,header); entExtra(_pe,header); out.push(_pe);
+        const _pe=(plFlag&8)?{type:'POLYLINE',layer:str(header,8)||'0',p3:1,vertices:verts.filter(v=>!(v.fl&16)).map(v=>({x:v.x,y:v.y,z:v.z||0})),closed:plClosed,aci:num(header,62)}:{type:'POLYLINE',layer:str(header,8)||'0',vertices:expandPolyline(verts,plClosed),closed:false,aci:num(header,62),st:'POLYLINE2D'}; if(!(plFlag&8)) plBV(_pe,verts,plClosed); dvdXD(_pe,header); entExtra(_pe,header); out.push(_pe);
         i=j;
       } else {
         let j=i+1; const g=[];
@@ -1549,7 +1549,7 @@ function transformPrim(e,M){
   const L=e.layer;
   switch(e.type){
     case 'LINE':{const a=mApply(M,e.x1,e.y1),b=mApply(M,e.x2,e.y2);return {type:'LINE',layer:L,x1:a.x,y1:a.y,x2:b.x,y2:b.y};}
-    case 'POLYLINE': { const o={type:'POLYLINE',layer:L,closed:e.closed,p3:e.p3,vertices:e.vertices.map(p=>{ const q=mApply(M,p.x,p.y); if(p.z!=null) q.z=p.z; return q; }),_img:e._img,wipe:e.wipe,dord:e.dord,wq:e.wq?e.wq.map(q=>q.map(p=>mApply(M,p.x,p.y))):undefined};
+    case 'POLYLINE': { const o={type:'POLYLINE',layer:L,closed:e.closed,p3:e.p3,st:e.st,vertices:e.vertices.map(p=>{ const q=mApply(M,p.x,p.y); if(p.z!=null) q.z=p.z; return q; }),_img:e._img,wipe:e.wipe,dord:e.dord,wq:e.wq?e.wq.map(q=>q.map(p=>mApply(M,p.x,p.y))):undefined};
       if(e.rgn){ o.rgn=1; if(e._rgnG) o._rgnG=e._rgnG; }
       if(e.pw){ const sc=Math.sqrt(Math.abs(M.a*M.d-M.b*M.c))||1; o.pw=e.pw.map(q=>{ const a=mApply(M,q[0],q[1]); return [a.x,a.y,q[2]*sc,q[3]*sc]; }); }
       if(e.bv&&window.DVDAcad&&DVDAcad.bvSig){ const s1=M.a*M.a+M.b*M.b, s2=M.c*M.c+M.d*M.d, det=M.a*M.d-M.b*M.c; if(Math.abs(s1-s2)<=1e-9*Math.max(s1,s2)&&Math.abs(M.a*M.c+M.b*M.d)<=1e-9*Math.max(s1,1e-300)){ o.bv=e.bv.map(p=>{ const q=mApply(M,p.x,p.y); const r={x:q.x,y:q.y}; if(p.bulge) r.bulge=det<0?-p.bulge:p.bulge; return r; }); o.bvs=DVDAcad.bvSig(o.vertices); } }
@@ -1558,7 +1558,7 @@ function transformPrim(e,M){
     case 'SOLID': { const o={type:'SOLID',layer:L,pts:e.pts.map(p=>mApply(M,p.x,p.y))}; if(e.face){ o.face=1; o.zs=e.zs; if(e.ie) o.ie=e.ie; } return o; }
     case 'SOLID3D': { const o=JSON.parse(JSON.stringify(e)); const sc=Math.hypot(M.a,M.b); xfV3(o,p=>mApply(M,p.x,p.y),sc,(M.a*M.d-M.b*M.c)<0); if(o.pts) o.pts=o.pts.map(p=>mApply(M,p.x,p.y)); if(o.holes) o.holes=o.holes.map(h=>h.map(p=>mApply(M,p.x,p.y))); if(o.cx!=null){ const c=mApply(M,o.cx,o.cy); o.cx=c.x; o.cy=c.y; o.r*=sc; if(o.r2!=null) o.r2*=sc; } o.layer=L; return o; }
     case 'TEXT':{const a=mApply(M,e.x,e.y),ys=Math.hypot(M.c,M.d)||1,xsM=Math.hypot(M.a,M.b)||1,rotAdd=Math.atan2(M.b,M.a)*180/Math.PI;const o={type:'TEXT',layer:L,x:a.x,y:a.y,h:(e.h||10)*ys,text:e.text,rot:(e.rot||0)+rotAdd,ha:e.ha,va:e.va,mt:e.mt,xs:e.xs,ew:(e.ew||0)*xsM};if(e.ff)o.ff=e.ff;if(e.ffb)o.ffb=e.ffb;if(e.rt){o.rt=e.rt;if(e.mtwk)o.mtwk=e.mtwk;}if(e.ud)o.ud=1;if(e.obl)o.obl=e.obl;return o;}
-    case 'CIRCLE': if(mIsId(M)) return e; if(mSim(M)){ const c=mApply(M,e.cx,e.cy); return {type:'CIRCLE',layer:L,cx:c.x,cy:c.y,r:e.r*Math.hypot(M.a,M.b)}; } return {type:'POLYLINE',layer:L,closed:true,vertices:smpCircle(e.cx,e.cy,e.r).map(p=>mApply(M,p.x,p.y))};
+    case 'CIRCLE': if(mIsId(M)) return e; if(mSim(M)){ const c=mApply(M,e.cx,e.cy); return {type:'CIRCLE',layer:L,cx:c.x,cy:c.y,r:e.r*Math.hypot(M.a,M.b)}; } return {type:'POLYLINE',layer:L,st:'CIRCLE',closed:true,vertices:smpCircle(e.cx,e.cy,e.r).map(p=>mApply(M,p.x,p.y))};
     case 'ARC': if(mIsId(M)) return e; if(mSim(M)){ const c=mApply(M,e.cx,e.cy), s=Math.hypot(M.a,M.b), rot=Math.atan2(M.b,M.a)*180/Math.PI, mir=(M.a*M.d-M.b*M.c)<0; return mir?{type:'ARC',layer:L,cx:c.x,cy:c.y,r:e.r*s,a1:rot-e.a2,a2:rot-e.a1}:{type:'ARC',layer:L,cx:c.x,cy:c.y,r:e.r*s,a1:e.a1+rot,a2:e.a2+rot}; } return {type:'POLYLINE',layer:L,closed:false,vertices:smpArc(e.cx,e.cy,e.r,e.a1,e.a2).map(p=>mApply(M,p.x,p.y))};
     case 'ELLIPSE': if(mIsId(M)) return e; if(mSim(M)){ const c=mApply(M,e.cx,e.cy), mx=M.a*e.mx+M.c*e.my, my=M.b*e.mx+M.d*e.my, mir=(M.a*M.d-M.b*M.c)<0; const p1=e.p1||0, p2=e.p2==null?2*Math.PI:e.p2; return {type:'ELLIPSE',layer:L,cx:c.x,cy:c.y,mx,my,ratio:e.ratio,p1:mir?-p2:p1,p2:mir?-p1:p2}; } return {type:'POLYLINE',layer:L,closed:false,vertices:smpEllipse(e).map(p=>mApply(M,p.x,p.y))};
     case 'HATCH': { const o={type:'HATCH',layer:L,solid:e.solid,loops:e.loops.map(lp=>lp.map(p=>mApply(M,p.x,p.y)))}; if(e.pat){ const s=Math.hypot(M.a,M.b); o.pat=e.pat; o.psc=(e.psc||1)*s; o.pang=(e.pang||0)+Math.atan2(M.b,M.a)*180/Math.PI; } return o; }
@@ -1568,7 +1568,7 @@ function transformPrim(e,M){
     default: return null;
   }
 }
-let _blkGid=0, _nbSeq=0;
+let _blkGid=0, _nbSeq=0, _sbSeq=0;
 // ix: ngữ cảnh kế thừa từ INSERT cha {layer, lt, lw, lts, grp, blk}
 function explodeInto(list,blocks,M,out,depth,ctxAci,ix){
   if(depth>12) return;
@@ -1586,18 +1586,19 @@ function explodeInto(list,blocks,M,out,depth,ctxAci,ix){
       const insAci=(e.aci>=1&&e.aci<=255)?e.aci:(e.aci===0?(ctxAci!=null?ctxAci:7):layerAci(effL));
       const insLt=e.lt==='BYBLOCK'?((ix&&ix.lt)||'CONTINUOUS'):(e.lt||LAYER_LT[effL]||'CONTINUOUS');
       const insLw=e.lw>0?e.lw:(e.lwb?((ix&&ix.lw)||0):(LAYER_LW[effL]||0));
-      const nx={layer:effL, lt:insLt, lw:insLw, lts:(e.lts||1)*((ix&&ix.lts)||1), grp:ix&&ix.grp, blk:ix&&ix.blk, bip:ix&&ix.bip, bm:ix&&ix.bm, dv:ix&&ix.dv, dyn:ix&&ix.dyn, dvs:_dvN||(ix&&ix.dvs)||null, hid:!!((ix&&ix.hid)||(e.inv&&_dvN)), bxd:depth===0?(e.xd||null):(ix&&ix.bxd)||null, agrp:depth===0?(e.agrp||null):(ix&&ix.agrp)||null, bhnd:depth===0?(e.hnd||null):(ix&&ix.bhnd)||null, nb:(ix&&ix.nb)||null};   // bxd: XDATA (ứng dụng khác) của khối chèn ngoài cùng; agrp: nhóm (GROUP) của khối đó
+      const nx={layer:effL, lt:insLt, lw:insLw, lts:(e.lts||1)*((ix&&ix.lts)||1), grp:ix&&ix.grp, blk:ix&&ix.blk, bip:ix&&ix.bip, bm:ix&&ix.bm, dv:ix&&ix.dv, dyn:ix&&ix.dyn, dvs:_dvN||(ix&&ix.dvs)||null, hid:!!((ix&&ix.hid)||(e.inv&&_dvN)), bxd:depth===0?(e.xd||null):(ix&&ix.bxd)||null, agrp:depth===0?(e.agrp||null):(ix&&ix.agrp)||null, bhnd:depth===0?(e.hnd||null):(ix&&ix.bhnd)||null, nb:(ix&&ix.nb)||null, sb:(ix&&ix.sb)||null};   // bxd: XDATA (ứng dụng khác) của khối chèn ngoài cùng; agrp: nhóm (GROUP) của khối đó
       // khối động: bản chèn trỏ khối ẩn danh *U → tên khối gốc (DVDCAD: XDATA dbn; AutoCAD: AcDbBlockRepBTag), trạng thái hiển thị theo các nét đang hiện
       const _tn=depth===0?((e._x&&e._x.dbn)||blk.trueName||null):null, _tb=_tn&&blocks[_tn], _dv=(_tb&&_tb.dynVis)||(_tn&&blk.dynVis)||null;
       if(depth===0&&_dv&&!(e._x&&e._x.dbn)){ nx.dv=_dv; const ds=e._dst&&e._dst[_dv.id]; nx.dyn={st:ds&&_dv.states.includes(ds)?ds:_dv.stateOf(blk.entities),L:{},fx:0,fy:0}; }
       const t=(e.rot||0)*Math.PI/180, cosT=Math.cos(t), sinT=Math.sin(t);
       const cols=Math.max(1,e.cols||1), rows=Math.max(1,e.rows||1);
-      const _attOut=()=>{ if(!e.attribs) return; for(const at of e.attribs){ if(HIDDEN_LAYERS.has(at.layer)) continue; const tt=transformPrim(at,M); if(!tt) continue; const x=Object.assign({},tt,{col:resolveColor(at.aci,at.layer,ctxAci)}); x.att=at.att; if(at.ff) x.ff=at.ff; if(nx.grp){ x.grp=nx.grp; x.blk=nx.blk; if(nx.bip) x.bip=nx.bip; if(nx.bm) x.bm=nx.bm; if(nx.bxd) x.bxd=nx.bxd; if(nx.agrp) x.agrp=nx.agrp; if(nx.bhnd) x.bhnd=nx.bhnd; if(nx.nb) x.nb=nx.nb; } out.push(x); } };
+      const _attOut=()=>{ if(!e.attribs) return; for(const at of e.attribs){ if(HIDDEN_LAYERS.has(at.layer)) continue; const tt=transformPrim(at,M); if(!tt) continue; const x=Object.assign({},tt,{col:resolveColor(at.aci,at.layer,ctxAci)}); x.att=at.att; if(at.ff) x.ff=at.ff; if(nx.grp){ x.grp=nx.grp; x.blk=nx.blk; if(nx.bip) x.bip=nx.bip; if(nx.bm) x.bm=nx.bm; if(nx.bxd) x.bxd=nx.bxd; if(nx.agrp) x.agrp=nx.agrp; if(nx.bhnd) x.bhnd=nx.bhnd; if(nx.nb) x.nb=nx.nb; if(nx.sb) x.sb=nx.sb; } out.push(x); } };
       for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
         if(depth===0 && _groupBlocks){ nx.grp='F'+(++_blkGid).toString(36); nx.blk=e._dim?'*DIM':(_tn||e.name); }   // khối/dim của file: chọn cả cụm như AutoCAD
         const ox=c*(e.csp||0), oy=r*(e.rsp||0);
         const cell=Object.assign({},e,{ix:(e.ix||0)+(cosT*ox - sinT*oy), iy:(e.iy||0)+(sinT*ox + cosT*oy)});
         const _Mc=insertMatrix(cell, blk.base), Mi=mMul(M, _Mc);
+        if(depth>=1) nx.sb=((ix&&ix.sb)||[]).concat([{n:e.name, m:{a:_Mc.a,b:_Mc.b,c:_Mc.c,d:_Mc.d,e:_Mc.e,f:_Mc.f}, id:'S'+(++_sbSeq).toString(36), tn:blk.trueName||null, lay:effL, rl:e.layer||'0', an:String(e.name).startsWith('*')?1:0, dim:e._dim?1:0}]);   // khối lồng đủ cấp (cả khối ẩn danh *U / kích thước) cho add-in đọc cấu trúc như AutoCAD (e.sb, không ghi khi lưu)
         if(depth>=1 && !String(e.name).startsWith('*') && !e._dim) nx.nb=((ix&&ix.nb)||[]).concat([{n:e.name, m:{a:_Mc.a,b:_Mc.b,c:_Mc.c,d:_Mc.d,e:_Mc.e,f:_Mc.f}, id:'N'+(++_nbSeq).toString(36), lay:effL}]);   // v6p: khối lồng — ghi lại INSERT trong định nghĩa khối cha khi lưu
         if(depth===0 && _groupBlocks && !e._dim){ nx.bip={x:cell.ix, y:cell.iy}; const _fl=e._x&&Array.isArray(e._x.dfl)?e._x.dfl:null, Mb=_fl?mMul(Mi,mS(+_fl[0]<0?-1:1,+_fl[1]<0?-1:1)):Mi;   // khối động đang lật (DVDCAD ghi INSERT không lật như AutoCAD): ma trận khối gồm cả phép lật
           nx.bm={name:_tn||e.name, lay:effL, a:Mb.a, b:Mb.b, c:Mb.c, d:Mb.d, e:Mb.e, f:Mb.f}; }
@@ -1616,7 +1617,7 @@ function explodeInto(list,blocks,M,out,depth,ctxAci,ix){
         if(e.lt==='BYBLOCK'){ if(ix&&ix.lt&&ix.lt!=='CONTINUOUS') x.lt=ix.lt; else if(ix) x.lt='CONTINUOUS'; }
         else if(e.lt) x.lt=e.lt;
         const ls=(e.lts||1)*(ix&&e.lt==='BYBLOCK'?(ix.lts||1):1); if(Math.abs(ls-1)>1e-9) x.lts=ls;
-        if(ix&&ix.grp){ x.grp=ix.grp; x.blk=ix.blk; if(ix.bip) x.bip=ix.bip; if(ix.bxd) x.bxd=ix.bxd; if(ix.agrp) x.agrp=ix.agrp; if(ix.bhnd) x.bhnd=ix.bhnd; if(ix.nb) x.nb=ix.nb; if(ix.bm){ x.bm=ix.bm; if(effL!==(e.layer||'0')) x.l0=1; } }
+        if(ix&&ix.grp){ x.grp=ix.grp; x.blk=ix.blk; if(ix.bip) x.bip=ix.bip; if(ix.bxd) x.bxd=ix.bxd; if(ix.agrp) x.agrp=ix.agrp; if(ix.bhnd) x.bhnd=ix.bhnd; if(ix.nb) x.nb=ix.nb; if(ix.sb) x.sb=ix.sb; if(ix.bm){ x.bm=ix.bm; if(effL!==(e.layer||'0')) x.l0=1; } }
         if(depth===0){ if(e.agrp) x.agrp=e.agrp; if(e.hnd) x.hnd=e.hnd; }   // v6p: nhóm + handle của đối tượng thường
         if(e.style!=null)x.style=e.style; { const xx=e._x; delete x._x; if(xx&&depth===0) Object.assign(x, xx); else if(xx&&depth===1&&ix&&ix.grp){ if(xx.dvs) x.dvs=xx.dvs; if(xx.dyn) x.dyn=xx.dyn; if(xx.ull){ x.ull=xx.ull; if(xx.ulh) x.vh=1; if(xx.ulc) x.ulc=xx.ulc; } } }
         if(ix&&ix.dv&&!x.dvs){ const d=depth===1?(e._et!=null?ix.dv.by.get(e._et):null):ix.dvs; if(d){ x.dvs=d.slice(); if(ix.dyn) x.dyn=Object.assign({},ix.dyn); } }   // khối động AutoCAD (cả nét của khối lồng)
@@ -4637,7 +4638,7 @@ function dwgEntity(e){
     case 'POINT': return e.position?{type:'POINT',layer,x:e.position.x,y:e.position.y}:null;
     case 'POLYLINE3D': if(e.vertices&&e.vertices.length>=2&&e.vertices.every(p=>isFinite(p.x)&&isFinite(p.y))) return {type:'POLYLINE',layer,p3:1,vertices:e.vertices.filter(p=>!((p.flag||0)&16)).map(p=>({x:p.x,y:p.y,z:p.z||0})),closed:((e.flag||0)&1)!==0};   // đa tuyến 3D: giữ cao độ
     // falls through
-    case 'LWPOLYLINE': case 'POLYLINE2D': { const cw=e.constantWidth||0; const raw=(e.vertices||[]).map(p=>({x:p.x,y:p.y,bulge:p.bulge||0,sw:(p.startWidth||cw||0),ew:(p.endWidth||cw||0)})).filter(p=>isFinite(p.x)&&isFinite(p.y)); if(!raw.length) return null; const fl=e.flag||0; const cl=(fl&512)!==0 || (fl&1)!==0; const verts=expandPolyline(raw, cl); if(verts.length<2) return null; if(raw.some(p=>p.sw>0||p.ew>0)) return widePoly(raw, cl, {layer}); return plBV({type:'POLYLINE',layer,vertices:verts,closed:cl},raw,cl); }
+    case 'LWPOLYLINE': case 'POLYLINE2D': { const cw=e.constantWidth||0; const raw=(e.vertices||[]).map(p=>({x:p.x,y:p.y,bulge:p.bulge||0,sw:(p.startWidth||cw||0),ew:(p.endWidth||cw||0)})).filter(p=>isFinite(p.x)&&isFinite(p.y)); if(!raw.length) return null; const fl=e.flag||0; const cl=(fl&512)!==0 || (fl&1)!==0; const verts=expandPolyline(raw, cl); if(verts.length<2) return null; if(raw.some(p=>p.sw>0||p.ew>0)) return widePoly(raw, cl, {layer}); return plBV(Object.assign({type:'POLYLINE',layer,vertices:verts,closed:cl},e.type==='POLYLINE2D'?{st:'POLYLINE2D'}:{}),raw,cl); }   // st: loại gốc (đa tuyến 2D kiểu cũ) cho add-in đọc như AutoCAD
     case 'TEXT':{ if(!e.startPoint) return null; const ha=e.halign||0, va=e.valign||0, a=((ha===0&&va===0)||!e.endPoint)?e.startPoint:e.endPoint; return {type:'TEXT',layer,x:a.x,y:a.y,h:e.textHeight||e.height||10,text:decodeCAD(e.text||'',e.styleName),rot:deg(e.rotation||0),ha:tAlignH(ha),va:tBaseV(ha,va),xs:styleXScale(e.styleName),...(((e.generationFlag||0)&4)?{ud:1}:{}),...(e.obliqueAngle&&Math.abs(e.obliqueAngle)>1e-9?{obl:(()=>{const d=deg(e.obliqueAngle);return d>180?d-360:d;})()}:{})}; }
     case 'MTEXT': { if(!e.insertionPoint) return null; const ap=e.attachmentPoint||1, h=e.textHeight||10; let t=decodeCAD(e.text||'',e.styleName); t=mtextWrap(t, e.rectWidth||0, h); const o={type:'TEXT',layer,mt:true,x:e.insertionPoint.x,y:e.insertionPoint.y,h:h,text:t,rot:deg(e.rotation||0),ha:mtAlign(ap),va:mtBase(ap),xs:styleXScale(e.styleName),ew:(e.extentsWidth>0?e.extentsWidth:0)};
       try{ const R=window.DVDAcad&&DVDAcad.mtextRuns&&DVDAcad.mtextRuns(e.text); if(R){ o.rt=R; if(e.rectWidth>0) o.mtwk=e.rectWidth/h; } }catch(_){}   // đậm / nghiêng / gạch chân của AutoCAD
@@ -4653,10 +4654,10 @@ function dwgEntity(e){
     case 'SPLINE':{
       const ctrl=(e.controlPoints||[]).map(p=>({x:p.x,y:p.y})), fit=(e.fitPoints||[]).map(p=>({x:p.x,y:p.y})), cl=((e.flag||0)&1)===1;
       const verts=splineToVertices({degree:e.degree||3,ctrl,knots:e.knots,weights:(e.weights&&e.weights.length?e.weights:null),fit,closed:cl});
-      return (verts&&verts.length>=2)?{type:'POLYLINE',layer,vertices:verts,closed:cl}:null;
+      return (verts&&verts.length>=2)?{type:'POLYLINE',layer,vertices:verts,closed:cl,st:'SPLINE'}:null;
     }
     case 'HATCH':{ const loops=dwgHatchLoops(e); if(!loops.length) return null; const h={type:'HATCH',layer,loops,solid:(e.solidFill===1)}; if(e.solidFill!==1) hatchPat(h,e.patternName,(+e.patternAngle||0)*180/Math.PI,e.patternScale); return h; }
-    case 'LEADER':{ const v=(e.vertices||[]).map(p=>({x:p.x,y:p.y})).filter(p=>isFinite(p.x)&&isFinite(p.y)); return v.length>=2?{type:'POLYLINE',layer,vertices:v,closed:false}:null; }
+    case 'LEADER':{ const v=(e.vertices||[]).map(p=>({x:p.x,y:p.y})).filter(p=>isFinite(p.x)&&isFinite(p.y)); return v.length>=2?{type:'POLYLINE',layer,vertices:v,closed:false,st:'LEADER'}:null; }
     case 'OLE2FRAME':{ const a=e.leftUpPoint,b=e.rightDownPoint; return (a&&b)?{type:'POLYLINE',layer,closed:true,vertices:[{x:a.x,y:a.y},{x:b.x,y:a.y},{x:b.x,y:b.y},{x:a.x,y:b.y}]}:null; }
     case 'ATTRIB':{ if(e.isVisible===false||((e.flags||0)&1)) return null; const tx=e.text; if(!tx||!tx.startPoint||!tx.text) return null; const ha=tx.halign||0, va=tx.valign||0, a=((ha===0&&va===0)||!tx.endPoint)?tx.startPoint:tx.endPoint; return {type:'TEXT',layer,x:a.x,y:a.y,h:tx.textHeight||tx.height||10,text:decodeCAD(tx.text,tx.styleName||e.styleName),rot:deg(tx.rotation||0),ha:tAlignH(ha),va:tBaseV(ha,va),xs:styleXScale(tx.styleName||e.styleName)}; }
     case 'XLINE':{ const p=e.firstPoint,d=e.unitDirection; return (p&&d&&(d.x||d.y))?{type:'XLINE',layer,x:p.x,y:p.y,dx:d.x,dy:d.y}:null; }
@@ -4823,13 +4824,15 @@ function mergeMtextPieces(arr){
       if(run.length>1){
         let txt=run[0].text;
         for(let k=1;k<run.length;k++) txt+=run[k].text;   // các mảnh đã kề sát -> nối thẳng (dấu cách nằm sẵn trong mảnh)
-        out.push(Object.assign({},run[0],{text:txt, ew:0}));      // ew=0: vẽ tự nhiên (đã liền, không cần kéo giãn)
+        out.push(withFrags(Object.assign({},run[0],{text:txt, ew:0}),run));      // ew=0: vẽ tự nhiên (đã liền, không cần kéo giãn)
       } else out.push(run[0]);
       i=j;
     }
   }
   return out.concat(rest);
 }
+// các mảnh gốc của chữ đã gộp (thuộc tính ẩn, không chép / không lưu): add-in đọc bản vẽ như AutoCAD (mỗi TEXT một đối tượng — ô bảng, nhãn) dùng lại
+function withFrags(o, run){ try{ Object.defineProperty(o, 'frags', { value: run.slice(), enumerable: false, configurable: true, writable: true }); }catch(_){} return o; }
 function mergeText(ents){
   const texts=[], others=[], mpieces=[];
   for(const e of ents){
@@ -4858,7 +4861,7 @@ function mergeText(ents){
         if(/[0-9]$/.test(prev.text)&&/^[0-9]/.test(cur.text)) break; // không nối số với số
         run.push(cur); j++;
       }
-      out.push(run.length>1?Object.assign({},run[0],{text:buildRunText(run)}):run[0]);
+      out.push(run.length>1?withFrags(Object.assign({},run[0],{text:buildRunText(run)}),run):run[0]);
       i=j;
     }
   }
