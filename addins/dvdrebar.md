@@ -486,3 +486,17 @@ Ribbon › Hệ Thống › **Cài Đặt ▾**: Cài đặt · Cấu hình củ
 | `DVDTEMPLATE` | Nạp lớp, kiểu chữ DVD_TEXT, kiểu kích thước DVD_1-<tỉ lệ> (hiện hành), khối tag theo Cài đặt (tệp template .dwg của Cài đặt: chỉ bản AutoCAD). |
 
 Chưa có: Mẫu Excel công ty (DVDMAUEXCEL), Lớp (DVDCOPYLAYER / DVDDOICHUANLOP); bản web chưa tự ghi dấu cấu hình cho cấu kiện khi vẽ (bản AutoCAD ghi lúc vẽ), chưa hỏi khi mở bản vẽ có cấu hình khác. e2e: `tools/e2e/r178.mjs` (`run.mjs --r178 <thư mục R_files>`), `window.__dvdrebarR178.state.quiet` tắt hộp thoại.
+
+## Đợt 179 B (W4 lô cuối) — xuất bản / hệ thống còn lại: sửa đổi, mã QR, bê tông, so sánh bảng, lớp (03/12)
+Ribbon › Xuất Bản › **Thống Kê ▾** thêm Bê tông, cốp pha · So sánh thống kê; **Dàn Trang ▾** thêm Sửa đổi bản vẽ · Mã QR bản vẽ; Hệ Thống › **Cài Đặt ▾** thêm Sao chép layer · Đổi chuẩn lớp (như ribbon bản AutoCAD). Phần tính ở lõi (`Pure\Core\W179B` — cùng hàm bản AutoCAD gọi; RPC `Web179B.cs`).
+
+| Lệnh | Việc |
+|---|---|
+| `DVDMAQR` | Mã QR trên khung tên / cạnh bảng thống kê theo mẫu đường dẫn của Cài đặt (`{SOBV}`, `{TENBV}`, `{LANSUA}`, `{TEP}`, `{BANG}`; mẫu trống: hỏi và lưu vào Cài đặt web) — TatCa / Mau / Xoa. Ô mã, chỗ đặt (bên trái khung tên ngang, góc dưới phải ô ghi chú khung dải đứng, theo tỉ lệ / góc khung) tính ở lõi (`qrCode179`). Mã là khối `DVDR_QR_…` một hatch đặc, XDATA `DVDRebar` [TYPE QR127, OWNER (1005, khi khung đã có handle), TEXT, VER, MASK, LOOPS] như AutoCAD; chạy lại: thay tại chỗ (giữ chỗ / tỉ lệ / lớp của mã cũ). |
+| `DVDSUADOI` | TrangThai (DangLam / DaKiem / DaDuyet / PhatHanh) · LichSu (hộp: trạng thái từng tờ, sửa lần sửa / nội dung, thêm ghi chú) · BangSuaDoi (khối `DVDR_SUADOI_…` bảng THEO DÕI SỬA ĐỔI, XDATA REVTABLE + SHEET; vẽ lại khi trạng thái / lịch sử đổi) · DanhSach (bảng DANH SÁCH THÉP THAY ĐỔI hoặc .xlsx từ các lần 'Sửa đổi' của tờ) · XoaMay (đám mây XDATA REVCLOUD). Dữ liệu như AutoCAD: NOD `DVDRebar` › `SHEETREV127` (mục lục) + NOD `DVDRebar_REV127` › tờ › dòng (XML từng dòng). Khoá tờ / bảng / mã = handle của khung trong tệp; vật chưa có handle mang khoá tạm `~<mã khối>` — lưu DXF / DWG đổi sang handle mới (móc `beforeSaveNod`). |
+| `DVDTKBETONG` | Bảng KHỐI LƯỢNG BÊ TÔNG, CỐP PHA theo cấu kiện (lõi `concrete179`: mô hình 3D lõi + ConcreteNet / Formwork như Trung tâm cấu kiện, × ô "Số cấu kiện") — xem trước → góc trên trái. |
+| `DVDSOSANHTK` | Bảng cũ → bảng mới, hoặc Enter = so với thép hiện tại (xem trước DVDLINKTK), TatCa = mọi bảng có liên kết; hộp kết quả (dòng thêm / bỏ / đổi, chênh kg) + Xuất Excel / CSV (`compare179` — ScheduleDiff của lõi, tệp như bản AutoCAD). |
+| `DVDDOICHUANLOP` | Đổi lớp DVD Rebar của bản vẽ về chuẩn DVD / TiengAnh / KhongDau / CaiDat (kế hoạch ở lõi `layerStd179` = `Company130Layers.Plan`, hỏi Co / Khong cho lớp không phải của Cài đặt) → đổi tên lớp / dời đối tượng; tùy chọn đổi tên lớp trong Cài đặt web. |
+| `DVDCOPYLAYER` | Chọn tệp DWG / DWT / DXF → chọn lớp → GhiDe / BoQua: thêm lớp (màu, kiểu nét, nét in) vào bản vẽ (lệnh thuần CAD — bảng lớp đọc bằng DVDCAD). |
+
+Chưa có: DVDSOSANHTK › LuuBan (bảng lưu) và dấu sửa đổi (tam giác) trên bảng; đám mây sửa đổi tự vẽ khi vẽ lại cấu kiện trên tờ đã phát hành (bản AutoCAD); chuẩn lớp công ty (CongTy); DVDDOICHUANLOP chưa dời đối tượng trong định nghĩa khối, nhiều bước U. e2e: `tools/e2e/b179.mjs` (`run.mjs --b179 <thư mục B_files>`).

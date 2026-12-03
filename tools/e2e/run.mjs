@@ -14,6 +14,7 @@
 //   --cad-dir <bản dựng tools/build-cad.ps1>   bài /cad/: DVDCAD trong thư mục con của trang lõi (cùng nguồn, tiêu đề tools/cad-headers.txt)
 //   --s176 <thư mục DvdWebTest s176>   Đợt 176 S: bài sàn với mẫu tường + cột + lỗ (bài sàn DVDTHEPSAN / DVDSANPHANG chạy khi có lõi thật)
 //   --r178 <thư mục>                   Đợt 178 R: nhóm Cài đặt của add-in (tools/e2e/r178.mjs) — đọc R178_acad.json / .dwg, ghi R178_dvdcad1.dwg trong thư mục
+//   --b179 <thư mục>                   Đợt 179 B: DVDMAQR, DVDSUADOI, DVDTKBETONG, DVDSOSANHTK (tools/e2e/b179.mjs) — đọc B179_acad.json / .dwg, ghi B179_dvdcad1.dwg trong thư mục
 //   --d177 <thư mục>                   Đợt 177 D: lệnh DVDTANG / DVDLUOITRUC của add-in (tools/e2e/d177.mjs) — đọc D177_acad.dwg, ghi D177_dvdcad1.dwg trong thư mục
 //   --e178 <thư mục>                   Đợt 178 E: lệnh DVDVEMB / DVDMAUCK của add-in (tools/e2e/e178.mjs) — đọc E178_acad.dwg, ghi E178_dvdcad1.dwg trong thư mục
 //   --q178 <thư mục>                   Đợt 178 Q: DVDETABS / DVDNHAPIFC của add-in (tools/e2e/q178.mjs) — đọc Q178_mau.e2k / .ifc + Q178_expect.json, ghi Q178_dvdcad*.dwg trong thư mục
@@ -690,7 +691,15 @@ if (WURL && !FAKE && process.argv.includes("--r178")) {
     const rd = arg("--r178");
     await r178Tests({ step, ev, waitFor, sleep, saveText, getBig, DIR: rd && !rd.startsWith("--") ? resolve(rd) : null });
 }
-// ------------------------------------------------------------------ Đợt 176 S: sàn đầy đủ (DVDTHEPSAN / DVDSANPHANG) — lõi thật, chèn rời (gói v3: XDATA SLAB / SLABBEAM / SLABCOL / SLABHOLE + DVDSAN / DVDOSAN)
+
+// ---- Đợt 179 B: xuất bản / hệ thống còn lại (DVDMAQR, DVDSUADOI, DVDTKBETONG, DVDSOSANHTK) — lõi thật (--b179 <thư mục B_files: B179_acad.json / .dwg của bài AutoCAD 'Đợt 179 B' / ghi B179_dvdcad1.dwg>, tools/e2e/b179.mjs)
+if (WURL && !FAKE && process.argv.includes("--b179")) {
+    const { b179Tests } = await import("./b179.mjs");
+    await ev("localStorage.removeItem('dvdrebar:mode'), 1");
+    await ev(HELP);
+    const bd = arg("--b179");
+    await b179Tests({ step, ev, waitFor, click, sleep, saveText, getBig, DIR: bd && !bd.startsWith("--") ? resolve(bd) : null });
+}// ------------------------------------------------------------------ Đợt 176 S: sàn đầy đủ (DVDTHEPSAN / DVDSANPHANG) — lõi thật, chèn rời (gói v3: XDATA SLAB / SLABBEAM / SLABCOL / SLABHOLE + DVDSAN / DVDOSAN)
 //   --s176 <thư mục ra của DvdWebTest s176>: mẫu tường + cột + lỗ (S176_cot_lo.xml); tệp DXF / DWG DVDCAD ghi ra (files/S176_*) cho phần DxfIn của bài AutoCAD "Đợt 176 S"
 if (WURL && !FAKE) {
     const S176 = arg("--s176");
