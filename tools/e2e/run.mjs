@@ -17,6 +17,7 @@
 //   --d177 <thư mục>                   Đợt 177 D: lệnh DVDTANG / DVDLUOITRUC của add-in (tools/e2e/d177.mjs) — đọc D177_acad.dwg, ghi D177_dvdcad1.dwg trong thư mục
 //   --e178 <thư mục>                   Đợt 178 E: lệnh DVDVEMB / DVDMAUCK của add-in (tools/e2e/e178.mjs) — đọc E178_acad.dwg, ghi E178_dvdcad1.dwg trong thư mục
 //   --q178 <thư mục>                   Đợt 178 Q: DVDETABS / DVDNHAPIFC của add-in (tools/e2e/q178.mjs) — đọc Q178_mau.e2k / .ifc + Q178_expect.json, ghi Q178_dvdcad*.dwg trong thư mục
+//   --f179 <thư mục>                   Đợt 179 F: DVDLAYMONG của add-in (tools/e2e/f179.mjs) — đọc nhaxe.dwg / nsx.dwg + F179_expect.json, ghi F179_dvdcad1.dwg trong thư mục
 //   --g176 [thư mục ảnh]               Đợt 176 G (cùng --w2): mục DVD Rebar trong bảng Thuộc tính của DVDCAD (tools/e2e/g176.mjs); bài bộ máy "Mục Thuộc tính" luôn chạy
 //   --l178                             Đợt 178 L: tờ bản vẽ (DVDKHUNGTEN, DVDDANTRANG, DVDXUATLAYOUT, DVDXUATPDF, DVDDANHMUCBV, DVDSOTO, DVDGHICHU › KhungTen — tools/e2e/l178.mjs)
 //   --p177                             Đợt 177 P: lệnh panel Xuất Bản (DVDTKCK, DVDTONGHOP, DVDLINKTK, DVDXUATEXCEL, DVDBVBS, DVDPHOITHEP, DVDVESHOP, DVDDONGBO — tools/e2e/p177.mjs)
@@ -664,6 +665,14 @@ if (WURL && !FAKE && process.argv.includes("--q178")) {
     await ev(HELP);
     const qd = arg("--q178");
     await q178Tests({ step, ev, sleep, getBig, DIR: qd && !qd.startsWith("--") ? resolve(qd) : null });
+}
+
+// ---- Đợt 179 F: Lấy Dữ Liệu ▾ (DVDLAYMONG) của add-in — lõi thật (--f179 <thư mục F_files của bài AutoCAD 'Đợt 179 F'>, tools/e2e/f179.mjs)
+if (WURL && !FAKE && process.argv.includes("--f179")) {
+    const { f179Tests } = await import("./f179.mjs");
+    await ev(HELP);
+    const fd = arg("--f179");
+    await f179Tests({ step, ev, sleep, getBig, DIR: fd && !fd.startsWith("--") ? resolve(fd) : null });
 }
 
 // ---- Đợt 177 M: lệnh Cấu kiện còn lại / Kiểm tra / Hệ thống của add-in (lõi thật) — node tools/e2e/run.mjs … --m177
