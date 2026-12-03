@@ -3676,6 +3676,341 @@ ribbonDef = function(){ const d = ribbonDef177R(); const { m } = RB; pruneNotYet
 window.__dvdrebarR178 = { state: R178, prune: pruneNotYet178R, nod: cfgNod178R };
 // ---- hết Đợt 178 R
 
+/* ---- Đợt 179 S (thép): DVDVETHEP (Hinh / Ve / Chon), DVDTHEPTUDO — lõi Pure\Core\W179S (ShapeFit179 nhận dạng mã hình — chung với bản AutoCAD, FreeBar179 vẽ vào bộ
+   ghi), RPC shapeLib / shapePreview / shapeBar / freeBarPreview / freeBar / curveBar (Web179S.cs). Tên lệnh, lời nhắc, từ khoá như bản AutoCAD; hộp "Vẽ thép theo hình dạng"
+   / "Thanh thép vẽ tự do" thay ShapeForm WinForms. ST179S.auto (e2e): trả lời sẵn hộp thoại. */
+const ST179S = { last: null, lib: null, data: { DIA: 12, GRADE: '', KIND: 'CHU', COUNT: 1, SPACING: 0, MEMBER: '', MEMBERCOUNT: 1, NOTE: '' }, code: '01', values: {}, opts: { dims: true, tag: true, dots: false }, auto: null };
+const DIAS179S = [6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 40];
+function svg179S(polys, opt){
+  const o = opt || {}, all = []; for(const p of polys || []) for(const q of p.pts || []) all.push(q);
+  if(!all.length) return '<span>(chưa có hình)</span>';
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for(const [x, y] of all){ x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const s = Math.max(x1 - x0, y1 - y0, 1), m = s * 0.08, vb = [x0 - m, -(y1 + m), x1 - x0 + 2 * m || 1, y1 - y0 + 2 * m || 1];
+  const sw = s / (o.thin ? 90 : 160);
+  return '<svg viewBox="' + vb.join(' ') + '" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">' + polys.map(p => (p.pts || []).length === 1
+    ? '<circle cx="' + p.pts[0][0] + '" cy="' + (-p.pts[0][1]) + '" r="' + sw * 3 + '" fill="' + (p.color || '#c00') + '"/>'
+    : '<polyline fill="none" stroke="' + (p.color || '#c00') + '" stroke-width="' + sw * (p.w || 1) + '" stroke-linejoin="round" points="' + (p.pts || []).concat(p.closed && p.pts.length ? [p.pts[0]] : []).map(([x, y]) => x + ',' + (-y)).join(' ') + '"/>').join('') + '</svg>'; }
+/** các ô dữ liệu thép (Φ, mác, loại, số lượng, khoảng rải, cấu kiện, số cấu kiện, ghi chú) — chung cho ba hộp */
+function dataFields179S(d, kinds){
+  const opt = (v, cur, t) => '<option value="' + esc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + esc(t == null ? v : t) + '</option>';
+  return '<div style="display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px 8px;align-items:center">'
+    + '<label>Đường kính Φ</label><select data-d="DIA">' + DIAS179S.map(x => opt(x, d.DIA, 'Φ' + x)).join('') + '</select>'
+    + '<label>Mác thép</label><input data-d="GRADE" placeholder="theo Φ (Cài đặt)" value="' + esc(d.GRADE || '') + '">'
+    + '<label>Loại thép</label><select data-d="KIND">' + (kinds || [{ k: 'CHU', t: 'Thép chủ' }, { k: 'DAI', t: 'Thép đai' }]).map(k => opt(k.k, d.KIND, k.t)).join('') + '</select>'
+    + '<label>Số lượng / CK</label><input data-d="COUNT" type="number" min="1" value="' + esc(d.COUNT || 1) + '">'
+    + '<label>Khoảng rải a (mm)</label><input data-d="SPACING" type="number" min="0" value="' + esc(d.SPACING || 0) + '">'
+    + '<label>Cấu kiện</label><input data-d="MEMBER" value="' + esc(d.MEMBER || '') + '">'
+    + '<label>Số cấu kiện</label><input data-d="MEMBERCOUNT" type="number" min="1" value="' + esc(d.MEMBERCOUNT || 1) + '">'
+    + '<label>Ghi chú</label><input data-d="NOTE" value="' + esc(d.NOTE || '') + '"></div>'; }
+function readData179S(root, d){
+  const o = Object.assign({}, d);
+  for(const el of root.querySelectorAll('[data-d]')){ const k = el.getAttribute('data-d'), v = el.value.trim(); o[k] = ['DIA', 'COUNT', 'SPACING', 'MEMBERCOUNT'].includes(k) ? (+v || 0) : v; }
+  if(!(o.COUNT >= 1)) o.COUNT = 1; if(!(o.MEMBERCOUNT >= 1)) o.MEMBERCOUNT = 1; return o; }
+const dataOut179S = d => { const o = {}; for(const [k, v] of Object.entries(d || {})) if(v !== '' && v != null) o[k] = v; return o; };
+async function lib179S(){ if(!ST179S.lib) ST179S.lib = await call('shapeLib', { dia: ST179S.data.DIA }); return ST179S.lib; }
+/** run176 nhưng cho phép bản vẽ chưa có thép */
+async function run179S(C, cmd, method, params, label){
+  const res = await call(method, Object.assign({ items: items176() }, params || {}));
+  const r = applyRes(res, cmd + (label ? ': ' + label : ''));
+  ST179S.last = { cmd, method, res, r };
+  C.log(cmd + ': ' + ((res && res.message) || '') + (r.add || r.mod || r.del ? ' · thêm ' + r.add + ', sửa ' + r.mod + ', xoá ' + r.del + ' đối tượng (U: trả lại)' : ''));
+  return res; }
+/** đường rải (khoảng rải > 0): hai điểm, Enter bỏ qua */
+async function dist179S(d){
+  if(!(d.SPACING > 0)) return undefined;
+  const a = await A.getPoint('Điểm đầu đường rải thép (Enter để bỏ qua):', { rubber: false }); if(!a || !a.pt) return undefined;
+  const b = await A.getPoint('Điểm cuối đường rải thép:', { base: a.pt }); if(!b || !b.pt) return undefined;
+  return { p1: [a.pt.x, a.pt.y], p2: [b.pt.x, b.pt.y] }; }
+
+// ---------- hộp "Vẽ thép theo hình dạng" (ShapeForm › thư viện hình): hình, kích thước Ln, xem trước + chiều dài cắt, dữ liệu thép, ghi kích thước / tag / vẽ chấm
+async function shapeDlg179S(){
+  if(ST179S.auto){ const a = ST179S.auto; return { code: a.code || ST179S.code, values: a.values || null, data: Object.assign({}, ST179S.data, a.data || {}), opts: Object.assign({}, ST179S.opts, a.opts || {}) }; }
+  const lib = await lib179S(), shapes = lib.shapes.filter(s => (s.params || []).length);
+  let cur = shapes.find(s => s.code === ST179S.code) || shapes[0];
+  const vals = code => (ST179S.values[code] || (shapes.find(s => s.code === code) || {}).defaults || []).slice();
+  let root = null, v = vals(cur.code), data = Object.assign({}, ST179S.data), opts = Object.assign({}, ST179S.opts), seq = 0;
+  const thumbs = shapes.map(s => '<button data-sh="' + esc(s.code) + '" title="' + esc(s.display + ' — ' + s.name) + '" style="width:74px;height:66px;padding:2px;display:flex;flex-direction:column;align-items:center;gap:1px'
+    + (s.code === cur.code ? ';outline:2px solid #2f6fb0' : '') + '"><div style="width:64px;height:44px;background:#fff">' + svg179S([{ pts: s.pts, closed: s.closed }], { thin: true }) + '</div><small>' + esc(s.display) + '</small></button>').join('');
+  const params = () => '<div style="display:grid;grid-template-columns:auto 1fr;gap:3px 8px;align-items:center">' + cur.params.map((p, i) => '<label title="' + esc((cur.hints || [])[i] || '') + '">' + esc(p) + ' (mm)</label><input data-v="' + i + '" type="number" value="' + esc(v[i]) + '">').join('') + '</div>';
+  const html = CSS + '<div class="dvdr-pd" translate="no"><div class="fm"><div data-lib style="display:flex;flex-wrap:wrap;gap:3px;max-height:220px;overflow:auto;margin-bottom:6px">' + thumbs + '</div>'
+    + '<div style="margin:4px 0"><b data-name>' + esc(cur.display + ' — ' + cur.name) + '</b></div><div data-params>' + params() + '</div><hr style="border-color:#3a4658">'
+    + dataFields179S(data, lib.kinds) + '<div style="margin-top:6px;display:flex;gap:12px;flex-wrap:wrap">'
+    + '<label><input type="checkbox" data-o="dims"' + (opts.dims ? ' checked' : '') + '> Ghi kích thước từng đoạn</label><label><input type="checkbox" data-o="tag"' + (opts.tag ? ' checked' : '') + '> Tag</label>'
+    + '<label><input type="checkbox" data-o="dots"' + (opts.dots ? ' checked' : '') + '> Vẽ chấm thép (thép trong mặt cắt)</label></div></div>'
+    + '<div class="pv"><div class="pvb" data-pv></div><div data-info style="white-space:normal"></div></div></div>';
+  const refresh = async () => { if(!root) return; const my = ++seq; data = readData179S(root, data);
+    for(const el of root.querySelectorAll('[data-v]')) v[+el.getAttribute('data-v')] = +el.value || 0;
+    try{ const r = await call('shapePreview', { code: cur.code, values: v, data: dataOut179S(data) }); if(my !== seq) return;
+      root.querySelector('[data-pv]').innerHTML = svg179S([{ pts: r.pts, closed: r.closed, w: 1.6 }]);
+      root.querySelector('[data-info]').innerHTML = (r.error ? '<span style="color:#ff8080">' + esc(r.error) + '</span>' : 'Chiều dài cắt L = <b>' + fmtN(r.cut, 0) + ' mm</b>') + '<br><span style="color:#9aa4b2">' + esc(r.describe) + '</span>'; }
+    catch(err){ root.querySelector('[data-info]').textContent = String(err && err.message || err); } };
+  const ok = await new Promise(res => { A.dialog({ title: 'Vẽ thép theo hình dạng (DVDVETHEP)', wide: true, html, okText: 'Vẽ', cancelText: 'Đóng', help: false,
+    onOpen: r => { root = r; const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1100px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+      r.querySelector('[data-lib]').onclick = ev => { const b = ev.target.closest('[data-sh]'); if(!b) return; ST179S.values[cur.code] = v.slice(); cur = shapes.find(s => s.code === b.getAttribute('data-sh')) || cur; v = vals(cur.code);
+        for(const x of r.querySelectorAll('[data-sh]')) x.style.outline = x === b ? '2px solid #2f6fb0' : ''; r.querySelector('[data-name]').textContent = cur.display + ' — ' + cur.name;
+        r.querySelector('[data-params]').innerHTML = params(); if(cur.kind){ const k = r.querySelector('[data-d="KIND"]'); if(k) k.value = cur.kind; } refresh(); };
+      r.addEventListener('input', ev => { if(ev.target.matches('[data-v],[data-d]')) refresh(); }); r.addEventListener('change', ev => { if(ev.target.matches('[data-d]')) refresh(); }); refresh(); },
+    ok: () => { data = readData179S(root, data); for(const el of root.querySelectorAll('[data-v]')) v[+el.getAttribute('data-v')] = +el.value || 0; for(const el of root.querySelectorAll('[data-o]')) opts[el.getAttribute('data-o')] = el.checked; res(true); },
+    cancel: () => res(false) }); });
+  if(!ok) return null;
+  ST179S.code = cur.code; ST179S.values[cur.code] = v.slice(); ST179S.data = Object.assign({}, data, { MARK: '', NOTE: '' }); ST179S.opts = Object.assign({}, opts);
+  return { code: cur.code, values: v, data, opts, shape: cur }; }
+async function drawShaped179S(C){
+  const f = await shapeDlg179S(); if(!f) return;
+  const base = { code: f.code, values: f.values, data: dataOut179S(f.data), dims: !!f.opts.dims, tag: !!f.opts.tag };
+  if(f.opts.dots){ const dots = [];
+    for(;;){ let p; try{ p = await A.getPoint(dots.length ? 'Vị trí chấm tiếp theo (đã vẽ ' + dots.length + ', Enter để kết thúc):' : 'Vị trí chấm thép:', { rubber: false, preview: (g, q) => { for(const d of dots.concat([[q.x, q.y]])) g.poly([{ x: d[0] - 5, y: d[1] }, { x: d[0] + 5, y: d[1] }, { x: d[0], y: d[1] + 5 }, { x: d[0], y: d[1] - 5 }], true); } }); }catch(err){ if(isEsc176(err)) break; throw err; }
+      if(!p || !p.pt) break; dots.push([p.pt.x, p.pt.y]); }
+    if(!dots.length) return;
+    await run179S(C, 'DVDVETHEP', 'shapeBar', Object.assign(base, { dots }), dots.length + ' chấm'); return; }
+  const pv = await call('shapePreview', { code: f.code, values: f.values, data: base.data });
+  const shapeAt = (q, ang) => (pv.pts || []).map(([x, y]) => { const c = Math.cos(ang || 0), s = Math.sin(ang || 0); return { x: q.x + x * c - y * s, y: q.y + x * s + y * c }; });
+  const ins = await A.getPoint('Điểm chèn thanh thép hình ' + ((f.shape && f.shape.display) || f.code) + ' (điểm đầu của hình):', { rubber: false, preview: (g, q) => g.poly(shapeAt(q, 0), !!pv.closed) }); if(!ins || !ins.pt) return;
+  const ap = await A.getPoint('Góc xoay <0>:', { base: ins.pt, preview: (g, q) => g.poly(shapeAt(ins.pt, Math.atan2(q.y - ins.pt.y, q.x - ins.pt.x)), !!pv.closed) });
+  const angle = ap && ap.pt ? Math.atan2(ap.pt.y - ins.pt.y, ap.pt.x - ins.pt.x) : 0;
+  const dist = await dist179S(f.data);
+  await run179S(C, 'DVDVETHEP', 'shapeBar', Object.assign(base, { at: [ins.pt.x, ins.pt.y], angle, dist }), 'hình ' + f.code); }
+
+// ---------- vẽ như PLINE: đoạn thẳng, Cung (tiếp tuyến đoạn trước), Dong, HoanTac (PlinePrompt.Draw của bản AutoCAD)
+const bulgeTan179S = (t, a, b) => { const cx = b[0] - a[0], cy = b[1] - a[1]; const phi = Math.atan2(t[0] * cy - t[1] * cx, t[0] * cx + t[1] * cy); return Math.tan(phi / 2); };
+function sample179S(P, closed){ const out = []; const n = P.length, segs = closed ? n : n - 1; if(!n) return out; out.push({ x: P[0][0], y: P[0][1] });
+  for(let i = 0; i < segs; i++){ const a = P[i], b = P[(i + 1) % n], bl = a[2] || 0; if(Math.abs(bl) < 1e-9){ out.push({ x: b[0], y: b[1] }); continue; }
+    const cx = b[0] - a[0], cy = b[1] - a[1], th = 4 * Math.atan(bl), mx = (a[0] + b[0]) / 2 + cy / 2 * bl, my = (a[1] + b[1]) / 2 - cx / 2 * bl;
+    const ch = Math.hypot(cx, cy), r = ch / (2 * Math.sin(Math.abs(th) / 2)), ux = mx - (a[0] + b[0]) / 2, uy = my - (a[1] + b[1]) / 2, ul = Math.hypot(ux, uy) || 1;
+    const ox = mx - ux / ul * r, oy = my - uy / ul * r, a0 = Math.atan2(a[1] - oy, a[0] - ox);
+    for(let j = 1; j <= 16; j++){ const t = a0 + th * j / 16; out.push(j === 16 ? { x: b[0], y: b[1] } : { x: ox + r * Math.cos(t), y: oy + r * Math.sin(t) }); } }
+  return out; }
+function endTan179S(P){ const n = P.length; if(n < 2) return [1, 0]; const a = P[n - 2], b = P[n - 1], bl = a[2] || 0, cx = b[0] - a[0], cy = b[1] - a[1], L = Math.hypot(cx, cy) || 1, t = 2 * Math.atan(bl);
+  return [(cx * Math.cos(t) - cy * Math.sin(t)) / L, (cx * Math.sin(t) + cy * Math.cos(t)) / L]; }
+async function plinePts179S(first){
+  if(ST179S.auto && ST179S.auto.pts) return { pts: ST179S.auto.pts.map(p => p.slice()), closed: !!ST179S.auto.closed };
+  const p0 = await A.getPoint(first, { rubber: false }); if(!p0 || !p0.pt) return null;
+  const P = [[p0.pt.x, p0.pt.y, 0]]; let arc = false, closed = false;
+  for(;;){
+    const last = P[P.length - 1], kw = [arc ? { k: 'Thang', t: 'Thang' } : { k: 'Cung', t: 'Cung' }];
+    if(P.length >= 3) kw.push({ k: 'Dong', t: 'Dong' }); if(P.length >= 2) kw.push({ k: 'HoanTac', t: 'HoanTac' });
+    const nextPts = q => { const Q = P.map(x => x.slice()); if(arc) Q[Q.length - 1][2] = bulgeTan179S(endTan179S(Q), Q[Q.length - 1], [q.x, q.y]); Q.push([q.x, q.y, 0]); return Q; };
+    let q; try{ q = await A.getPoint(arc ? 'Điểm cuối cung (Thang / HoanTac, Enter để kết thúc):' : 'Điểm tiếp theo (Cung / Dong / HoanTac, Enter để kết thúc):', { base: { x: last[0], y: last[1] }, rubber: false, kw, preview: (g, p) => g.poly(sample179S(nextPts(p), false), false) }); }
+    catch(err){ if(isEsc176(err)) return null; throw err; }
+    if(!q) break;
+    const k = String(q.kw || '').toUpperCase();
+    if(k === 'CUNG'){ arc = true; continue; } if(k === 'THANG'){ arc = false; continue; }
+    if(k === 'HOANTAC'){ if(P.length > 1){ P.pop(); P[P.length - 1][2] = 0; } continue; }
+    if(k === 'DONG'){ closed = true; break; }
+    if(!q.pt) break;
+    if(Math.hypot(q.pt.x - last[0], q.pt.y - last[1]) < 1e-6) continue;
+    if(arc) last[2] = bulgeTan179S(endTan179S(P), last, [q.pt.x, q.pt.y]);
+    P.push([q.pt.x, q.pt.y, 0]); }
+  if(P.length < 2) return null;
+  return { pts: P, closed }; }
+
+// ---------- hộp "Thanh thép vẽ tự do" (ShapeForm.ForNewFree): xem trước, chiều dài cắt, mã hình nhận dạng; dữ liệu thép; ghi kích thước / tag
+async function freeDlg179S(pts, closed){
+  const lib = await lib179S().catch(() => ({ kinds: null }));
+  let data = Object.assign({}, ST179S.data), opts = { dims: ST179S.opts.dims, tag: ST179S.opts.tag }, root = null, seq = 0;
+  if(ST179S.auto){ data = Object.assign(data, ST179S.auto.data || {}); Object.assign(opts, ST179S.auto.opts || {}); return { data, opts }; }
+  const html = CSS + '<div class="dvdr-pd" translate="no"><div class="fm">' + dataFields179S(data, lib.kinds) + '<div style="margin-top:6px;display:flex;gap:12px">'
+    + '<label><input type="checkbox" data-o="dims"' + (opts.dims ? ' checked' : '') + '> Ghi kích thước từng đoạn</label><label><input type="checkbox" data-o="tag"' + (opts.tag ? ' checked' : '') + '> Tag</label></div></div>'
+    + '<div class="pv"><div class="pvb" data-pv></div><div data-info style="white-space:normal"></div></div></div>';
+  const refresh = async () => { if(!root) return; const my = ++seq; data = readData179S(root, data);
+    try{ const r = await call('freeBarPreview', { pts, closed, data: dataOut179S(data) }); if(my !== seq) return;
+      root.querySelector('[data-pv]').innerHTML = svg179S([{ pts: r.pts, closed, w: 1.6 }]);
+      root.querySelector('[data-info]').innerHTML = 'Chiều dài cắt L = <b>' + fmtN(r.cut, 0) + ' mm</b><br>' + esc(r.describe); }
+    catch(err){ root.querySelector('[data-info]').textContent = String(err && err.message || err); } };
+  const ok = await new Promise(res => { A.dialog({ title: 'Thanh thép vẽ tự do (DVDTHEPTUDO)', wide: true, html, okText: 'Vẽ', cancelText: 'Đóng', help: false,
+    onOpen: r => { root = r; r.addEventListener('input', refresh); r.addEventListener('change', refresh); refresh(); },
+    ok: () => { data = readData179S(root, data); for(const el of root.querySelectorAll('[data-o]')) opts[el.getAttribute('data-o')] = el.checked; res(true); }, cancel: () => res(false) }); });
+  return ok ? { data, opts } : null; }
+async function drawFree179S(C, cmd){
+  const r = await plinePts179S('Điểm đầu thanh thép:'); if(!r) return;
+  const f = await freeDlg179S(r.pts, r.closed); if(!f){ C.log('*Hủy* — chưa vẽ thanh thép.'); return; }
+  ST179S.data = Object.assign({}, f.data, { MARK: '', NOTE: '' }); ST179S.opts.dims = f.opts.dims; ST179S.opts.tag = f.opts.tag;
+  const dist = await dist179S(f.data);
+  await run179S(C, cmd, 'freeBar', { pts: r.pts, closed: r.closed, data: dataOut179S(f.data), dims: !!f.opts.dims, tag: !!f.opts.tag, dist }, (r.pts.length - (r.closed ? 0 : 1)) + ' đoạn'); }
+async function cmdFreeBar179S(C){
+  try{ if(!(await need177(C, 'freeBar', 'DVDTHEPTUDO'))) return; await drawFree179S(C, 'DVDTHEPTUDO'); }
+  catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDTHEPTUDO'); } }
+
+// ---------- DVDVETHEP › Chon: Line / Polyline / Arc có sẵn → thép (giữ đối tượng), đường rải, tag
+async function dataDlg179S(n){
+  if(ST179S.auto) return Object.assign({}, ST179S.data, ST179S.auto.data || {});
+  const lib = await lib179S().catch(() => ({ kinds: null })); let root = null, data = Object.assign({}, ST179S.data, { MARK: '' });
+  const ok = await new Promise(res => A.dialog({ title: 'Thông tin thanh thép — khai báo thép cho ' + n + ' đối tượng', html: CSS + '<div translate="no" style="min-width:520px">' + dataFields179S(data, lib.kinds) + '</div>', okText: 'OK', help: false,
+    onOpen: r => { root = r; }, ok: () => { data = readData179S(root, data); res(true); }, cancel: () => res(false) }));
+  return ok ? data : null; }
+async function pickCurves179S(C){
+  const sel = ((await A.getSel('Chọn Line/Polyline/Arc làm thép:', { filter: e => ['LINE', 'POLYLINE', 'LWPOLYLINE', 'ARC'].includes(e.type) && !e.grp && !barOf(e) && !(rx(e) && rtype(e)) })) || {}).sel || [];
+  if(!sel.length) return;
+  const data = await dataDlg179S(sel.length); if(!data) return;
+  ST179S.data = Object.assign({}, data, { MARK: '', NOTE: '' });
+  const p = { curves: sel.map(e => ({ handle: ensureH(e), geom: geomOf(e) })), data: dataOut179S(data) };
+  if(sel.length === 1){ p.dist = await dist179S(data);
+    const y = ST179S.auto ? { kw: ST179S.auto.tagAt ? 'Co' : 'Khong' } : await A.getKw('Tạo tag cho thanh thép?', { kw: [{ k: 'Co', t: 'Co' }, { k: 'Khong', t: 'Khong' }], def: 'Co' });
+    if(kwOf177(y) !== 'KHONG'){ const t = ST179S.auto && ST179S.auto.tagAt ? { pt: { x: ST179S.auto.tagAt[0], y: ST179S.auto.tagAt[1] } } : await A.getPoint('Chọn vị trí đặt tag:', { rubber: false }); if(t && t.pt) p.tagAt = [t.pt.x, t.pt.y]; } }
+  await run179S(C, 'DVDVETHEP', 'curveBar', p, sel.length + ' đối tượng'); }
+async function cmdDrawRebar179S(C){
+  try{
+    if(!(await need177(C, 'shapeBar', 'DVDVETHEP'))) return;
+    const y = ST179S.auto && ST179S.auto.mode ? { kw: ST179S.auto.mode } : await A.getKw('Vẽ thép theo hình dạng, vẽ tự do hoặc chọn đối tượng có sẵn', { kw: [{ k: 'Hinh', t: 'Hinh' }, { k: 'Ve', t: 'Ve' }, { k: 'Chon', t: 'Chon' }], def: 'Hinh' });
+    const k = kwOf177(y) || 'HINH';
+    if(k === 'VE') return await drawFree179S(C, 'DVDVETHEP');
+    if(k === 'CHON') return await pickCurves179S(C);
+    await drawShaped179S(C);
+  }catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDVETHEP'); } }
+DVDCAD.addCommand('DVDVETHEP', 'DVD Rebar: vẽ thép theo hình dạng (thư viện hình mã số), vẽ tự do hoặc chọn Line / Polyline / Arc có sẵn làm thép', C => cmdDrawRebar179S(C), { aliases: ['VT'] });
+DVDCAD.addCommand('DVDTHEPTUDO', 'DVD Rebar: thanh thép vẽ tự do như PLINE (đoạn thẳng, Cung, Dong) — mã hình nhận dạng, kích thước đoạn, tag, số hiệu, thống kê', C => cmdFreeBar179S(C));
+// ---- hết Đợt 179 S (thép)
+/* ---- Đợt 179 S (sàn): gia cường sàn — DVDGCLOMO (lỗ mở), DVDGCGOC (góc sàn), DVDGCTUONG (dưới tường), DVDGCTUDONG (tự động theo nhịp). Lõi SlabExtras / SlabReinforce
+   (cùng hàm bản AutoCAD gọi), ô sàn = đường bao SLAB của bản vẽ (SlabRead179), RPC slabExtraSheet / slabExtra (Web179SSlab.cs). Hộp thông số dựng từ bảng thông số của lõi
+   (như SlabPreview.EditWithPreset3D bản AutoCAD, không có hình xem trước 3D); thông số nhớ trong phiên như _opening / _corner / _wall / _autoExtra. */
+const GC179S = { xml: {}, last: null };
+const slabOutlines179S = () => ME().filter(e => e && e.type === 'POLYLINE' && e.closed && !e.grp && rtype(e) === 'SLAB');
+const slabItems179S = L => (L || slabOutlines179S()).map(e => ({ handle: ensureH(e), geom: geomOf(e), xdata: rx(e) }));
+/** hộp thông số dựng từ bảng thông số (sheet) của lõi: mỗi ô sửa gọi slabExtraSheet { set } → XML mới + lỗi tại ô */
+async function sheetDlg179S(op, title, sub){
+  if(ST179S.auto && ST179S.auto.gc){ const a = ST179S.auto.gc; let x = await call('slabExtraSheet', { op, xml: GC179S.xml[op] });
+    for(const [field, text] of Object.entries(a[op] || {})) x = await call('slabExtraSheet', { op, xml: x.xml, set: { field, text: String(text) } });
+    if(x.error) throw new CoreError('invalid', x.error); GC179S.xml[op] = x.xml; return x.xml; }
+  let st = await call('slabExtraSheet', { op, xml: GC179S.xml[op] }), root = null;
+  const body = () => { const F = st.sheet.fields || [], groups = [...new Set(F.map(f => f.group || ''))];
+    return (sub ? '<div style="margin-bottom:6px;color:#9aa4b2;white-space:normal">' + esc(sub) + '</div>' : '') + groups.map(g => '<div class="card"><h4><span>' + esc(g || 'Thông số') + '</span></h4>'
+      + F.filter(f => (f.group || '') === g).map(f => { const id = 'f179_' + f.name, dis = !f.enabled || f.readonly || !f.settable ? ' disabled' : '';
+        const inp = f.kind === 'bool' ? '<input type="checkbox" data-f="' + esc(f.name) + '"' + (/^(true|1|có)$/i.test(String(f.value)) ? ' checked' : '') + dis + '>'
+          : f.choices && f.choices.length ? '<select data-f="' + esc(f.name) + '"' + dis + '>' + f.choices.map(c => '<option' + (String(c) === String(f.value) ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>'
+          : '<input type="text" data-f="' + esc(f.name) + '" value="' + esc(f.value) + '"' + dis + '>';
+        return '<div class="row' + (f.enabled ? '' : ' off') + '" title="' + esc(f.description || '') + '"><label for="' + id + '">' + esc(f.label) + '</label>' + inp + '<span class="u">' + esc(f.unit || '') + '</span></div>'; }).join('') + '</div>').join('')
+      + '<div class="val" data-err>' + esc(st.fieldError || st.error || '') + '</div>'; };
+  const ok = await new Promise(res => { A.dialog({ title, wide: true, html: CSS + '<div class="dvdr-pd" translate="no" style="min-height:0"><div class="fm" data-body>' + body() + '</div></div>', okText: 'Vẽ', cancelText: 'Đóng', help: false,
+    onOpen: r => { root = r; r.addEventListener('change', async ev => { const el = ev.target.closest('[data-f]'); if(!el) return;
+      try{ st = await call('slabExtraSheet', { op, xml: st.xml, set: { field: el.getAttribute('data-f'), text: el.type === 'checkbox' ? (el.checked ? 'True' : 'False') : el.value } });
+        r.querySelector('[data-body]').innerHTML = body(); }catch(err){ const e = r.querySelector('[data-err]'); if(e) e.textContent = String(err && err.message || err); } }); },
+    ok: () => res(st.error ? 'err' : true), cancel: () => res(false) }); });
+  if(ok === 'err'){ A.log ? A.log(title + ': ' + st.error) : DVDCAD.log(title + ': ' + st.error); return null; }
+  if(!ok) return null; GC179S.xml[op] = st.xml; return st.xml; }
+async function runGc179S(C, cmd, op, params, label){
+  const res = await run179S(C, cmd, 'slabExtra', Object.assign({ op, xml: GC179S.xml[op], slabs: slabItems179S() }, params), label);
+  GC179S.last = { cmd, op, res }; return res; }
+// ---------- DVDGCLOMO: hai góc lỗ mở → hộp "Gia cường lỗ mở" → thép cạnh lỗ + xiên góc (ô sàn chứa lỗ: không vượt ra ngoài ô)
+async function cmdGcOpening179S(C){
+  try{
+    if(!(await need177(C, 'slabExtra', 'DVDGCLOMO'))) return;
+    const c1 = await A.getPoint('Góc thứ nhất của lỗ mở', { rubber: false, kw: [{ k: 'ChonSan', t: 'ChonSan' }, { k: 'TuDong', t: 'TuDong' }] }); if(!c1) return;
+    if(c1.kw){ C.log('DVDGCLOMO › ' + c1.kw + ': gia cường hàng loạt lỗ mở trong ô sàn — chưa có trên bản web (bản AutoCAD: SlabOpenings125). Chọn hai góc từng lỗ.'); return; }
+    if(!c1.pt) return;
+    const c2 = await A.getPoint('Góc đối diện của lỗ mở', { base: c1.pt, rubber: false, preview: (g, p) => g.poly([c1.pt, { x: p.x, y: c1.pt.y }, p, { x: c1.pt.x, y: p.y }], true) }); if(!c2 || !c2.pt) return;
+    if(Math.abs(c2.pt.x - c1.pt.x) < 1 || Math.abs(c2.pt.y - c1.pt.y) < 1){ C.log('Kích thước lỗ mở không hợp lệ.'); return; }
+    if(!(await sheetDlg179S('opening', 'Gia cường lỗ mở (DVDGCLOMO)', 'Lỗ mở ' + fmtN(Math.abs(c2.pt.x - c1.pt.x), 0) + ' x ' + fmtN(Math.abs(c2.pt.y - c1.pt.y), 0)))) return;
+    await runGc179S(C, 'DVDGCLOMO', 'opening', { c1: [c1.pt.x, c1.pt.y], c2: [c2.pt.x, c2.pt.y] }, 'lỗ mở');
+  }catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDGCLOMO'); } }
+// ---------- DVDGCGOC: điểm góc sàn + điểm bên trong (hướng gia cường)
+async function cmdGcCorner179S(C){
+  try{
+    if(!(await need177(C, 'slabExtra', 'DVDGCGOC'))) return;
+    const c = await A.getPoint('Chọn điểm góc sàn', { rubber: false }); if(!c || !c.pt) return;
+    const q = await A.getPoint('Chọn điểm bên trong sàn (hướng gia cường)', { base: c.pt }); if(!q || !q.pt) return;
+    if(Math.hypot(q.pt.x - c.pt.x, q.pt.y - c.pt.y) < 1) return;
+    if(!(await sheetDlg179S('corner', 'Gia cường góc sàn (DVDGCGOC)', 'Thép gia cường góc sàn: thanh vuông góc phân giác, từ góc vào trong ô'))) return;
+    await runGc179S(C, 'DVDGCGOC', 'corner', { corner: [c.pt.x, c.pt.y], inside: [q.pt.x, q.pt.y] }, 'góc sàn');
+  }catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDGCGOC'); } }
+// ---------- DVDGCTUONG: điểm đầu / cuối tường xây trên sàn
+async function cmdGcWall179S(C){
+  try{
+    if(!(await need177(C, 'slabExtra', 'DVDGCTUONG'))) return;
+    const a = await A.getPoint('Điểm đầu tường', { rubber: false }); if(!a || !a.pt) return;
+    const b = await A.getPoint('Điểm cuối tường', { base: a.pt }); if(!b || !b.pt) return;
+    if(Math.hypot(b.pt.x - a.pt.x, b.pt.y - a.pt.y) < 1) return;
+    if(!(await sheetDlg179S('wall', 'Gia cường dưới tường (DVDGCTUONG)', 'Tường dài ' + fmtN(Math.hypot(b.pt.x - a.pt.x, b.pt.y - a.pt.y), 0) + ' mm'))) return;
+    await runGc179S(C, 'DVDGCTUONG', 'wall', { a: [a.pt.x, a.pt.y], b: [b.pt.x, b.pt.y] }, 'dưới tường');
+  }catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDGCTUONG'); } }
+// ---------- DVDGCTUDONG: hộp thông số trước, rồi chọn các ô sàn (đường bao SLAB; chọn sẵn được)
+async function cmdGcAuto179S(C){
+  try{
+    if(!(await need177(C, 'slabExtra', 'DVDGCTUDONG'))) return;
+    if(!(await sheetDlg179S('auto', 'Tạo gia cường tự động (DVDGCTUDONG)', 'Lớp trên tại 2 đầu nhịp, lớp dưới giữa nhịp (L = nhịp theo phương thanh) — bấm Vẽ rồi chọn các ô sàn'))) return;
+    const sel = ((await A.getSel('Lựa chọn bản vẽ sàn để tạo thép gia cường', { filter: e => e.type === 'POLYLINE' && rtype(e) === 'SLAB' })) || {}).sel || [];
+    const L = [...new Set(sel)].filter(e => rtype(e) === 'SLAB'); if(!L.length){ C.log('DVDGCTUDONG: chưa chọn ô sàn nào (đường bao ô sàn DVD Rebar).'); return; }
+    await runGc179S(C, 'DVDGCTUDONG', 'auto', { targets: L.map(e => ensureH(e)) }, L.length + ' ô sàn');
+  }catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDGCTUDONG'); } }
+DVDCAD.addCommand('DVDGCLOMO', 'DVD Rebar: gia cường lỗ mở sàn — thép cạnh lỗ + thép xiên góc (ô sàn chứa lỗ)', C => cmdGcOpening179S(C));
+DVDCAD.addCommand('DVDGCGOC', 'DVD Rebar: gia cường góc sàn (thép lớp trên vuông góc phân giác)', C => cmdGcCorner179S(C));
+DVDCAD.addCommand('DVDGCTUONG', 'DVD Rebar: gia cường sàn dưới tường xây', C => cmdGcWall179S(C));
+DVDCAD.addCommand('DVDGCTUDONG', 'DVD Rebar: tạo gia cường tự động cho các ô sàn chọn (lớp trên 2 đầu nhịp, lớp dưới giữa nhịp)', C => cmdGcAuto179S(C));
+// ---- hết Đợt 179 S (sàn)
+
+/* ---- Đợt 179 S (móng): DVDTHEPMONG — thép lưới đáy móng trong đường bao chọn (polyline kín): lõi FootingMesh.DrawCore (bản AutoCAD gọi cùng thân), RPC footMesh;
+   hộp "Thép lưới móng" dựng từ bảng thông số lõi (slabExtraSheet op footmesh). */
+async function cmdFootMesh179S(C){
+  try{
+    if(!(await need177(C, 'footMesh', 'DVDTHEPMONG'))) return;
+    const r = ST179S.auto && ST179S.auto.ent ? { ent: DVDCAD.byOid(ST179S.auto.ent) } : await A.getEnt('Chọn đường bao móng (polyline kín):', { filter: e => e.type === 'POLYLINE' }); if(!r || !r.ent) return;
+    const g = geomOf(r.ent), P = g.pts || [];
+    const closed = !!g.closed || (P.length > 2 && Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1e-6);
+    if(!closed){ C.log('Polyline phải là đường kín.'); return; }
+    if(!(await sheetDlg179S('footmesh', 'Thép lưới móng (DVDTHEPMONG)', 'Thép lưới đáy móng trong đường bao đã chọn: thép phương X / Y, lớp bảo vệ, móc.'))) return;
+    const res = await run179S(C, 'DVDTHEPMONG', 'footMesh', { xml: GC179S.xml.footmesh, outline: g }, 'lưới móng');
+    GC179S.last = { cmd: 'DVDTHEPMONG', res };
+  }catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDTHEPMONG'); } }
+DVDCAD.addCommand('DVDTHEPMONG', 'DVD Rebar: thép lưới đáy móng cho đường bao chọn (polyline kín) — phương X / Y, lớp bảo vệ, móc, đường rải, tag', C => cmdFootMesh179S(C));
+// ---- hết Đợt 179 S (móng)
+
+/* ---- Đợt 179 S (sàn): DVDXDSAN › Slab / Cantilever — khai báo polyline kín thành ô sàn (lớp sàn, nhãn "S1 (h=120)", XData SLAB như bản AutoCAD; tên tự đặt / tăng dần
+   trên xuống, trái sang phải), cờ ô công xôn; lõi SlabDefine179, RPC slabDefine. Hole / Column / Beam (mô hình sàn): chỉ bản AutoCAD. */
+const SLD179S = { thick: 120, toc: 0, last: null };
+async function cmdSlabDefine179S(C){
+  try{
+    if(!(await need177(C, 'slabDefine', 'DVDXDSAN'))) return;
+    const y = await A.getKw('Chọn loại cấu kiện để gán dữ liệu', { kw: [{ k: 'Slab', t: 'Slab' }, { k: 'Hole', t: 'Hole' }, { k: 'Column', t: 'Column' }, { k: 'Beam', t: 'Beam' }, { k: 'Cantilever', t: 'Cantilever' }], def: 'Slab' });
+    const k = kwOf177(y) || 'SLAB';
+    if(k === 'HOLE' || k === 'COLUMN' || k === 'BEAM'){ C.log('DVDXDSAN › ' + y.kw + ': gán lỗ mở / cột / dầm của mô hình sàn — chưa có trên bản web (bản AutoCAD: SlabModelBuilder).'); return; }
+    const slabEnts = slabOutlines179S(), lbls = ME().filter(e => e && !e.grp && rtype(e) === 'SLABLABEL');
+    const pack = L => { const hs = new Set(L.map(e => ensureH(e).toUpperCase())); return { outlines: slabItems179S(L),
+      labels: lbls.filter(t => hs.has(String(rkv(t).SLAB || '').toUpperCase())).map(t => ({ handle: ensureH(t), geom: geomOf(t), xdata: rx(t) })),
+      others: slabItems179S(slabEnts.filter(e => !hs.has(ensureH(e).toUpperCase()))) }; };
+    if(k === 'CANTILEVER'){
+      const sel = ((await A.getSel('Chọn các ô sàn', { filter: e => e.type === 'POLYLINE' && !!e.closed })) || {}).sel || [];
+      const L = [...new Set(sel)].filter(e => e.type === 'POLYLINE' && !e.grp); if(!L.length) return;
+      const z = await A.getKw('Ô công xôn (một cạnh gối, các cạnh khác tự do)', { kw: [{ k: 'Co', t: 'Co' }, { k: 'Khong', t: 'Khong' }, { k: 'TuDong', t: 'TuDong' }], def: 'Co' });
+      const zk = kwOf177(z) || 'CO';
+      const res = await run179S(C, 'DVDXDSAN', 'slabDefine', Object.assign({ op: 'cant', cant: zk === 'CO' ? true : zk === 'KHONG' ? false : null }, pack(L)), 'công xôn');
+      SLD179S.last = res; return; }
+    const sel = ((await A.getSel('Chọn các polyline cần chuyển', { filter: e => e.type === 'POLYLINE' && !e.grp && !barOf(e) })) || {}).sel || [];
+    const L = [...new Set(sel)].filter(e => { if(e.type !== 'POLYLINE' || e.grp) return false; const g = geomOf(e), P = g.pts || []; return P.length >= 3 && (g.closed || Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1e-6); });
+    if(!L.length){ C.log('Không có polyline kín nào được chọn.'); return; }
+    const p = pack(L);
+    const init = await call('slabDefine', Object.assign({ op: 'init' }, p));
+    const toc0 = init.toc != null ? init.toc : SLD179S.toc, th0 = init.thick != null ? init.thick : SLD179S.thick;
+    const t = await A.getNum('Nhập cao độ sàn (mm) <' + toc0 + '>', { def: toc0 }); const toc = t && typeof t.num === 'number' ? t.num : toc0;
+    const h = await A.getNum('Nhập chiều dày sàn <' + th0 + '>', { def: th0 }); const thick = h && h.num > 0 ? h.num : th0;
+    SLD179S.toc = toc; SLD179S.thick = thick;
+    SLD179S.last = await run179S(C, 'DVDXDSAN', 'slabDefine', Object.assign({ op: 'slab', name: init.name, thick, toc }, p), L.length + ' ô sàn');
+  }catch(err){ if(isEsc176(err)) return; report(C, err, 'DVDXDSAN'); } }
+DVDCAD.addCommand('DVDXDSAN', 'DVD Rebar: xác định sàn — gán dữ liệu ô sàn (tên, chiều dày, cao độ) / cờ công xôn cho polyline kín', C => cmdSlabDefine179S(C));
+// ---- hết Đợt 179 S (xác định sàn)
+
+/* ---- Đợt 179 S (ribbon): Thép › nút lớn Vẽ Thép ▾ đứng đầu panel như ribbon bản AutoCAD (Vẽ thép theo hình dạng, Thanh thép vẽ tự do); bỏ mục đã có khỏi NOT_YET */
+const NOTYET_DONE179S = ['Vẽ thép theo hình dạng', 'Thanh thép vẽ tự do', 'Gia cường lỗ vẽ riêng', 'Gia cường', 'Thép lưới móng', 'Quản lý sàn / Xác định sàn trên bản vẽ'];
+const NOTYET_LEFT179S = [['Cấu Kiện', 'Sàn: gia cường góc + dưới tường tự động, chuyển đổi gia cường, Quản lý sàn, Xác định sàn › Hole / Column / Beam']];
+function pruneNotYet179S(){ try{ for(let i = NOT_YET.length - 1; i >= 0; i--){ const row = NOT_YET[i]; row[1] = row[1].split(/([,;] )/).reduce((acc, s, j, a) => { if(j % 2) return acc; const t = s.trim(); if(t && !NOTYET_DONE179S.includes(t)) acc.push([t, a[j + 1] || '']); return acc; }, []).map(([t, sep], j, a) => t + (j < a.length - 1 ? (sep || ', ') : '')).join(''); if(!row[1].trim()) NOT_YET.splice(i, 1); }
+  for(const [p, t] of NOTYET_LEFT179S){ const row = NOT_YET.find(r => r[0] === p); if(row && !row[1].includes(t)) row[1] += '; ' + t; } }catch(_){} }
+const ribbonDef179S = ribbonDef;
+ribbonDef = function(){ const d = ribbonDef179S(); const { big, m } = RB; pruneNotYet179S();
+  try{
+    const rb = d.panels.find(p => p.id === 'dvdr-rebar');
+    if(rb && !rb.items.some(x => x.cmd === 'DVDVETHEP'))
+      rb.items.unshift(big('DVDVETHEP', 'Vẽ\nThép', 'Draw\nRebar', 'PLINE', [m('DVDVETHEP', 'Vẽ thép theo hình dạng', 'Draw rebar by shape', 'PLINE'), m('DVDTHEPTUDO', 'Thanh thép vẽ tự do', 'Free-drawn rebar', 'POLYGON')]));
+    // Sàn ▾: nhóm gia cường như menu Sàn của ribbon bản AutoCAD (Tạo gia cường tự động, Gia cường lỗ mở, Gia cường góc sàn, Gia cường dưới tường)
+    const mb = d.panels.find(p => p.id === 'dvdr-members'), sl = mb && mb.items.find(x => x.t === 'big' && x.cmd === 'DVDTHEPSAN');
+    if(sl && Array.isArray(sl.menu) && !sl.menu.some(x => Array.isArray(x) && x[0] === 'DVDGCLOMO'))
+      sl.menu.push(m('DVDXDSAN', 'Xác định sàn', 'Define slab', 'BOUNDARY'), null, m('DVDGCTUDONG', 'Tạo gia cường tự động', 'Auto reinforcement', 'REGION'), m('DVDGCLOMO', 'Gia cường lỗ mở', 'Opening reinforcement', 'RECTANG'),
+        m('DVDGCGOC', 'Gia cường góc sàn', 'Slab corner reinforcement', 'POLYGON'), m('DVDGCTUONG', 'Gia cường dưới tường', 'Under-wall reinforcement', 'MLINE'));
+    // Móng ▾: Thép lưới móng như menu Móng của ribbon bản AutoCAD
+    const fd = mb && mb.items.find(x => x.t === 'big' && x.cmd === 'DVDVEMONGCOC');
+    if(fd && Array.isArray(fd.menu) && !fd.menu.some(x => Array.isArray(x) && x[0] === 'DVDTHEPMONG')) fd.menu.push(null, m('DVDTHEPMONG', 'Thép lưới móng', 'Footing mesh', 'HATCH'));
+  }catch(err){ console.warn('dvdrebar ribbon 179 S', err); }
+  return d; };
+window.__dvdrebarS179 = { state: ST179S, prune: pruneNotYet179S };
+// ---- hết Đợt 179 S (ribbon)
+
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo
    ngôn ngữ giao diện DVDCAD. Thẻ đứng ngay sau Trang chủ; lệnh không lặp ở Add-ins › Lệnh add-in (DVDCAD.ribbonTab). */

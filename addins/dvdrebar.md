@@ -486,3 +486,19 @@ Ribbon › Hệ Thống › **Cài Đặt ▾**: Cài đặt · Cấu hình củ
 | `DVDTEMPLATE` | Nạp lớp, kiểu chữ DVD_TEXT, kiểu kích thước DVD_1-<tỉ lệ> (hiện hành), khối tag theo Cài đặt (tệp template .dwg của Cài đặt: chỉ bản AutoCAD). |
 
 Chưa có: Mẫu Excel công ty (DVDMAUEXCEL), Lớp (DVDCOPYLAYER / DVDDOICHUANLOP); bản web chưa tự ghi dấu cấu hình cho cấu kiện khi vẽ (bản AutoCAD ghi lúc vẽ), chưa hỏi khi mở bản vẽ có cấu hình khác. e2e: `tools/e2e/r178.mjs` (`run.mjs --r178 <thư mục R_files>`), `window.__dvdrebarR178.state.quiet` tắt hộp thoại.
+
+## Đợt 179 S (W4 lô cuối) — vẽ thép theo hình / tự do, gia cường sàn (03/12)
+
+Thép › nút lớn **Vẽ Thép ▾** đứng đầu panel (như ribbon bản AutoCAD); Cấu Kiện › Sàn ▾ thêm nhóm gia cường. Phần tính ở lõi `Pure\Core\W179S` — nhận dạng mã hình `ShapeFit179` (bản AutoCAD `ShapeFit.Identify` gọi chính hàm này, trùng từng bit thân cũ), `FreeBar179` vẽ vào bộ ghi; gia cường sàn gọi `SlabExtras` / `SlabReinforce` của lõi như bản AutoCAD, ô sàn đọc từ đường bao SLAB (`SlabRead179`). RPC `Web179S.cs` / `Web179SSlab.cs`.
+
+| Lệnh | Việc |
+|---|---|
+| `DVDTHEPTUDO` | Vẽ như PLINE: điểm đầu → điểm tiếp [Cung / Dong / HoanTac] (Cung tiếp tuyến đoạn trước, Thang về đoạn thẳng), Enter → hộp "Thanh thép vẽ tự do" (xem trước, chiều dài cắt, mã hình nhận dạng; Φ, mác, loại, số lượng, khoảng rải, cấu kiện; ghi kích thước / tag) → thanh FREE mang SHAPE / SVALS, nhãn đoạn BARLBL, số hiệu, tag dọc đoạn dài nhất; khoảng rải > 0: hỏi hai điểm đường rải. |
+| `DVDVETHEP` (VT) | [Hinh / Ve / Chon]: **Hinh** — hộp "Vẽ thép theo hình dạng" (lưới hình thư viện + Ln, xem trước, L cắt; Vẽ chấm thép) → điểm chèn + góc (hoặc các chấm) → thanh SHAPE + nhãn cạnh + tag dọc; **Ve** = DVDTHEPTUDO; **Chon** — Line / Polyline / Arc có sẵn thành thép (giữ đối tượng: lớp thép + XDATA), đường rải, "Tạo tag" Co → vị trí. |
+| `DVDGCLOMO` | Hai góc lỗ mở → hộp "Gia cường lỗ mở" (bảng thông số lõi) → thép cạnh lỗ + xiên góc trong ô sàn chứa lỗ. ChonSan / TuDong (hàng loạt): chỉ bản AutoCAD. |
+| `DVDGCGOC` / `DVDGCTUONG` | Điểm góc + điểm trong ô / hai đầu tường → hộp thông số → thép gia cường góc / dưới tường. |
+| `DVDGCTUDONG` | Hộp thông số trước → chọn các ô sàn (đường bao SLAB, chọn sẵn được) → lớp trên 2 đầu nhịp, lớp dưới giữa nhịp. |
+| `DVDXDSAN` | [Slab / Hole / Column / Beam / Cantilever]: **Slab** — chọn polyline kín (chọn sẵn được) → cao độ, chiều dày → lớp sàn, nhãn "S1 (h=120)" (SLABLABEL → ô), XData SLAB như bản AutoCAD (tên tự đặt / tăng dần trên xuống, trái sang phải; thép khai báo giữ nguyên); **Cantilever** Co / Khong / TuDong — cờ ô công xôn. Hole / Column / Beam (mô hình sàn): chỉ bản AutoCAD. Cấu Kiện › Sàn ▾. |
+| `DVDTHEPMONG` | Chọn đường bao móng (polyline kín) → hộp "Thép lưới móng" (bảng thông số lõi) → thanh đại diện phương X / Y trong đường bao trừ lớp bảo vệ, đường rải, tag (Cấu Kiện › Móng ▾). Thân vẽ `FootingMesh.DrawCore` ở lõi — bản AutoCAD gọi cùng thân. |
+
+Mọi lệnh một bước U. e2e: `tools/e2e/s179.mjs` (`run.mjs --s179 <thư mục S_files>` — ghi `S179_dvdcad1.dwg` cho bài AutoCAD "Đợt 179 S"); `window.__dvdrebarS179.state.auto` trả lời sẵn hộp thoại. Chưa có (còn trong DVDCHUACOWEB): sàn theo tầng / quản lý sàn / DVDXDSAN › Hole / Column / Beam / sàn dốc / nối thép sàn tự động / gia cường góc + dưới tường tự động / chuyển đổi gia cường, mạch ngừng, chuyển thép CAD, dầm cong, cấu kiện bất kỳ.
