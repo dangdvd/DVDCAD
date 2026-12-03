@@ -3797,6 +3797,214 @@ ribbonDef = function(){ const d = ribbonDef179F(); const { m } = RB; pruneNotYet
   return d; };
 window.__dvdrebar179F = { state: F179, scanEnts: scanEnts179F, existing: existing179F, prune: pruneNotYet179F, done: NOTYET_DONE179F };
 // ---- hết Đợt 179 F
+/* ---- Đợt 179 N (W4 lô cuối, nhánh N): mặt bằng thép / cọc — DVDTHEPCHO (Thép chờ cột), DVDMBTHEPCHO (Mặt bằng thép chờ vách / lõi), DVDBOTRICOC (Bố trí cọc),
+   DVDTOADOCOC (Tọa độ cọc: đánh tên, bảng tọa độ, VeLai, Excel / CSV). Tên lệnh, lời nhắc, từ khoá như bản AutoCAD; phần tính ở lõi (RPC Web179N.cs / Web179NPile.cs →
+   Pure\Core\W179N: StarterBars.CornersOf179N / Preview179N, WallStarter132.FoundationOf179N / CountedIn179N, PileLayout.Draw, PileTable.Collect179 / Order179 /
+   DrawLabels179 / DrawTable179… — cùng hàm DVD Rebar bản AutoCAD gọi). Thép / chữ tên cọc / bảng mang XDATA DVDRebar như AutoCAD (REBAR, TAG, PILENAME, PILETABLE);
+   lần đánh tên cọc ghi NOD DVDRebar › PILECOORDS (XML như DwgStore) — AutoCAD mở tệp → DVDTOADOCOC › VeLai / Excel đọc được. Mỗi lệnh một bước UNDO (hình + NOD). */
+const N179 = { cho: null, coc: null, ws: { name: null, h: 0 }, pile: { prefix: null, order: null, start: null }, last: null, dlg: null, exportAns: null };
+const isPline179N = e => !!e && !e.grp && (e.type === 'POLYLINE' || e.type === 'LWPOLYLINE');
+/** hộp thông số của lệnh không gắn cấu kiện (bảng ParamSheet của lõi: nSheet179) + hình xem trước; trả XML thông số hoặc null (huỷ) */
+function sheetDialog179N(o){
+  return new Promise(resolve => {
+    const st = { xml: o.xml, sheet: o.sheet, errs: {}, typed: {}, busy: Promise.resolve(), done: false, seq: 0, t: null, tab: null, err: null };
+    let root = null, d = null;
+    const fieldOf = n => (st.sheet.fields || []).find(f => f.name === n);
+    const row = f => { const dis = !f.enabled || f.readonly || !f.settable, id = 'dvdr179_' + f.name, val = st.typed[f.name] != null ? st.typed[f.name] : f.value, err = st.errs[f.name]; let inp;
+      if(f.kind === 'bool') inp = '<input type="checkbox" id="' + id + '" data-f="' + esc(f.name) + '" data-k="bool"' + (val === 'True' ? ' checked' : '') + (dis ? ' disabled' : '') + '>';
+      else if(f.choices && f.choices.length && f.exclusive){ const items = f.choices.includes(val) ? f.choices : [val].concat(f.choices);
+        inp = '<select id="' + id + '" data-f="' + esc(f.name) + '"' + (dis ? ' disabled' : '') + '>' + items.map(c => '<option value="' + esc(c) + '"' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>'; }
+      else { const dl = f.choices && f.choices.length ? id + '_l' : null;
+        inp = '<input type="text" id="' + id + '" data-f="' + esc(f.name) + '" value="' + esc(val) + '"' + (f.numeric ? ' inputmode="decimal"' : '') + (dis ? ' disabled' : '') + (dl ? ' list="' + dl + '"' : '') + ' spellcheck="false">'
+          + (dl ? '<datalist id="' + dl + '">' + f.choices.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' : ''); }
+      return '<div class="row' + (dis ? ' off' : '') + (err ? ' bad' : '') + '" title="' + esc(f.label + (f.description ? ': ' + f.description : '')) + '"><label for="' + id + '">' + esc(f.label) + '</label>' + inp + '<span class="u">' + esc(f.unit || '') + '</span>' + (err ? '<div class="ferr">' + esc(err) + '</div>' : '') + '</div>'; };
+    const form = () => { const sh = st.sheet; let h = st.err ? '<div class="val">⚠ ' + esc(st.err) + '</div>' : '';
+      const tabs = [...new Set((sh.groups || []).map(g => g.tab || ''))]; if(st.tab == null || !tabs.includes(st.tab)) st.tab = tabs[0] || '';
+      if(tabs.length > 1) h += '<div class="tabs">' + tabs.map(t => '<button type="button" data-tab="' + esc(t) + '" class="' + (t === st.tab ? 'on' : '') + '">' + esc(t || 'Chung') + '</button>').join('') + '</div>';
+      for(const g of sh.groups || []){ if(tabs.length > 1 && (g.tab || '') !== st.tab) continue; h += '<div class="card"><h4><span>' + esc(g.title) + '</span></h4>'; for(const n of g.fields || []){ const f = fieldOf(n); if(f) h += row(f); } h += '</div>'; }
+      return h; };
+    const paint = () => { if(!root) return; const fm = root.querySelector('.fm'); const sc = fm.scrollTop; fm.innerHTML = form(); fm.scrollTop = sc; };
+    const preview = () => { clearTimeout(st.t); st.t = setTimeout(async () => { const seq = ++st.seq; const box = root && root.querySelector('.pvb'); if(!box) return;
+      try{ const r = await o.preview(st.xml); if(seq !== st.seq || !root) return; if(r.svg) box.innerHTML = r.svg; else box.textContent = 'Không vẽ được: ' + (r.error || ''); }
+      catch(err){ if(seq === st.seq && box) box.textContent = err.code === 'cancel' ? '' : 'Xem trước lỗi: ' + err.message; } }, 250); };
+    const queue = fn => { st.busy = st.busy.then(fn).catch(err => { if(err && err.code !== 'cancel'){ st.err = err.message; paint(); } }); return st.busy; };
+    const setField = (n, text) => queue(async () => { const r = await call('nSheet179', { type: o.type, xml: st.xml, field: n, text: String(text) });
+      if(r.fieldError){ st.errs[n] = r.fieldError; st.typed[n] = text; st.sheet = r.sheet; paint(); return; }
+      delete st.errs[n]; delete st.typed[n]; st.xml = r.xml; st.sheet = r.sheet; st.err = null; paint(); preview(); });
+    const finish = v => { if(st.done) return; st.done = true; clearTimeout(st.t); N179.dlg = null; resolve(v); };
+    const ok = () => { queue(async () => { const bad = Object.keys(st.errs); if(bad.length){ st.err = 'Sửa ô có lỗi: ' + bad.map(n => (fieldOf(n) || {}).label || n).join(', '); paint(); return; } if(d) d.close(); finish(st.xml); }); };
+    const html = CSS + '<div class="dvdr-pd"><div class="fm" translate="no"></div><div class="pv"><div class="pvb" translate="no">Đang vẽ xem trước…</div><div style="color:#9aa4b2;font-size:11px;white-space:normal">' + esc(o.note || '') + ' Xem trước của lõi DVD Rebar (như hộp bản AutoCAD).</div></div></div>';
+    d = A.dialog({ title: o.title, wide: true, html, okText: o.okText || 'Vẽ', help: false, ok: () => { ok(); return false; }, cancel: () => finish(null),
+      onOpen: r => { root = r; const md = r.querySelector('.modal'); if(md){ md.style.width = 'min(1000px, calc(100vw - 40px))'; md.style.maxWidth = 'none'; }
+        r.addEventListener('change', ev => { const t = ev.target, n = t.dataset && t.dataset.f; if(!n) return; setField(n, t.dataset.k === 'bool' ? (t.checked ? 'True' : 'False') : t.value); });
+        r.addEventListener('click', ev => { const b = ev.target.closest('button'); if(b && b.dataset.tab != null){ st.tab = b.dataset.tab; paint(); } });
+        paint(); preview(); } });
+    N179.dlg = { st, set: (n, v) => setField(n, v), ok, idle: () => st.busy };
+  });
+}
+// ---------- DVDTHEPCHO: polyline tiết diện cột → hộp Thép chờ cột (xem trước: tiết diện + chi tiết thanh) → điểm chân thanh chi tiết → chấm thép + thanh L (thép thống kê)
+async function cmdStarter179N(C){
+  try{
+    if(!(await need177(C, 'starterInit', 'DVDTHEPCHO'))) return;
+    const r = await A.getEnt('Chọn tiết diện cột trên mặt bằng (polyline chữ nhật):', { filter: isPline179N }); if(!r || !r.ent) return;
+    const g = geomOf(r.ent);
+    let init; try{ init = await call('starterInit', { pts: g.pts, bulges: g.bulges, closed: g.closed, xml: N179.cho }); }catch(err){ if(err.code === 'invalid'){ C.log(err.message); return; } throw err; }
+    const rect = init.rect;
+    const xml = await sheetDialog179N({ title: 'Thép chờ cột', type: 'starter', xml: init.xml, sheet: init.sheet, note: 'Thép chờ cột: số thanh, khoảng cách tới mép cột, đoạn đứng, đoạn bẻ chân.',
+      preview: x => call('starterPreview', { rect, xml: x }) });
+    if(!xml) return; N179.cho = xml;
+    const q = await A.getPoint('Chọn điểm đặt chi tiết thanh thép chờ (chân thanh):'); if(!q || !q.pt) return;
+    const x = await call('starterDraw', { rect, xml, at: [q.pt.x, q.pt.y] });
+    const o = applyRes({ add: x.add, standards: x.standards }, 'DVDTHEPCHO: thép chờ cột');
+    N179.last = { cmd: 'DVDTHEPCHO', res: x, o, rect };
+    for(const l of x.lines || []) C.log(l);
+  }catch(err){ report(C, err, 'DVDTHEPCHO'); } }
+// ---------- DVDBOTRICOC: hộp Bố trí cọc (hình dạng, cỡ, hàng / cột, khoảng cách, tên) → tâm nhóm cọc; số bắt đầu lần sau tự tăng như AutoCAD
+async function cmdPileLayout179N(C){
+  try{
+    if(!(await need177(C, 'pileLayoutDraw', 'DVDBOTRICOC'))) return;
+    const init = await call('nSheet179', { type: 'pileLayout', xml: N179.coc });
+    const xml = await sheetDialog179N({ title: 'Bố trí cọc', type: 'pileLayout', xml: init.xml, sheet: init.sheet, note: 'Bố trí cọc theo lưới: hình dạng, kích thước, số hàng / cột, khoảng cách, tên cọc.',
+      preview: x => call('pileLayoutPreview', { xml: x }) });
+    if(!xml) return; N179.coc = xml;
+    const q = await A.getPoint('Chọn điểm chèn (tâm nhóm cọc):'); if(!q || !q.pt) return;
+    const x = await call('pileLayoutDraw', { xml, at: [q.pt.x, q.pt.y] });
+    const o = applyRes({ add: x.add, standards: x.standards }, 'DVDBOTRICOC: bố trí ' + x.piles + ' cọc');
+    try{ N179.coc = (await call('nSheet179', { type: 'pileLayout', xml, field: 'StartNo', text: String(x.next) })).xml; }catch(_){}
+    N179.last = { cmd: 'DVDBOTRICOC', res: x, o }; C.log(x.message);
+  }catch(err){ report(C, err, 'DVDBOTRICOC'); } }
+// ---------- DVDMBTHEPCHO: tên vách / lõi → chiều cao móng → điểm đặt → mặt bằng + mặt cắt đứng thép chờ (vách trên đài / móng đơn / móng bè đã thống kê: vẽ tham khảo)
+async function cmdWallStarter179N(C){
+  try{
+    if(!(await need177(C, 'wallStarterInit', 'DVDMBTHEPCHO'))) return;
+    let init; try{ init = await call('wallStarterInit', planInput178E()); }catch(err){ if(err.code === 'none'){ C.log(err.message); return; } throw err; }
+    const names = init.names || [], up = s => String(s || '').trim().toUpperCase();
+    const def = N179.ws.name && names.some(n => up(n) === up(N179.ws.name)) ? N179.ws.name : names[0];
+    const s = await A.getStr(init.prompt + ' <' + def + '>', { def }); if(!s) return;
+    let nm = String(s.str == null ? '' : s.str).trim(); if(!nm) nm = def;
+    const real = names.find(n => up(n) === up(nm)); if(!real){ C.log('Không có vách / lõi ' + nm + '.'); return; }
+    const dk = Object.keys(init.depths || {}).find(k => up(k) === up(real));
+    const hDef = N179.ws.h > 0 ? N179.ws.h : (dk != null ? +init.depths[dk] : 1500);
+    const hn = await A.getNum('Chiều cao móng tại chân vách (mm) <' + hDef + '>', { def: hDef }); if(!hn) return; const h = hn.num != null && isFinite(hn.num) ? +hn.num : hDef;
+    const q = await A.getPoint('Điểm đặt mặt bằng thép chờ ' + nm + ':'); if(!q || !q.pt) return;
+    N179.ws = { name: nm, h };
+    const notes = rebarObjs().map(e => rkv(e)).filter(k => String(k.TYPE || '').toUpperCase() === 'REBAR' && !+(k.DETAIL || 0) && k.NOTE).map(k => String(k.NOTE).replace(/\\n/g, '\r\n'));
+    const x = await call('wallStarterDraw', Object.assign(planInput178E(), { name: nm, h, at: [q.pt.x, q.pt.y], notes }), 60000);
+    const o = applyRes({ add: x.add, standards: x.standards }, 'DVDMBTHEPCHO: mặt bằng thép chờ ' + nm);
+    N179.last = { cmd: 'DVDMBTHEPCHO', res: x, o, at: [q.pt.x, q.pt.y] };
+    for(const l of x.lines || []) C.log(l);
+  }catch(err){ report(C, err, 'DVDMBTHEPCHO'); } }
+
+// ---------- DVDTOADOCOC: chọn cọc / TatCa / VeLai / Excel → thứ tự (Hang / Cot / XY / Duong) → tiền tố → số bắt đầu → điểm đặt bảng / Khong → tên cọc + bảng; xuất Excel / CSV
+const PILE_T179N = new Set(['PILENAME', 'PILETABLE']);
+/** hình của đối tượng cho bộ nhận cọc của lõi (như PileTable.Read: bỏ đối tượng DVD Rebar và đối tượng thuộc nhóm DVD*) */
+function shape179N(e){
+  const h = ensureH(e); if(rx(e) || (e.agrp || []).some(n => /^DVD/i.test(String(n)))) return { handle: h, type: 'OTHER' };
+  const g = geomOf(e); if(!g || !Array.isArray(g.pts)) return { handle: h, type: 'OTHER' };
+  const o = { handle: h, type: g.type, layer: g.layer || '0', pts: g.pts };
+  if(g.type === 'CIRCLE') o.radius = g.radius;
+  else if(g.type === 'LWPOLYLINE'){ o.bulges = g.bulges; o.closed = !!g.closed; const W = Array.isArray(e.pw) ? e.pw : []; const w0 = W.length ? +(W[0][2] || 0) : 0; o.width = W.length && W.every(w => +(w[2] || 0) === w0 && +(w[3] != null ? w[3] : w[2] || 0) === w0) ? w0 : 0; }
+  else if(g.type === 'INSERT'){ const b = bboxOf(partsOf(e)); o.bbox = b; o.block = g.block; }
+  else o.type = 'OTHER';
+  return o; }
+/** số liệu gửi lõi: hình (đối tượng chọn / mọi đối tượng), đài cọc của bản vẽ, đường bao đài (polyline kín), NOD PILECOORDS / PILECAGES */
+function pileInput179N(sel){
+  const shapes = [], seen = new Set(); for(const e of sel || []){ if(!e) continue; const k = e.grp || e; if(seen.has(k)) continue; seen.add(k); shapes.push(shape179N(e)); }
+  const outlines = {}; for(const e of ME()){ if(!e || e.grp || e.type !== 'POLYLINE' || !e.closed) continue; const g = geomOf(e); if(g && g.pts && g.pts.length >= 3) outlines[ensureH(e)] = g.pts; }
+  const nod = {}; for(const k of ['PILECOORDS', 'PILECAGES']){ const x = nodXml177(k); if(x) nod[k] = x; }
+  return { shapes, outlines, nod, members: DB.members.filter(r => r && r.kind === 'pile_cap' && r.xml).map(r => ({ kind: r.kind, name: r.name, xml: r.xml })) }; }
+const pileObjs179N = test => { const seen = new Set(), out = []; for(const e of ME()){ if(!e) continue; const k = e.grp || e; if(seen.has(k)) continue; const kv = rkv(e); const t = String(kv.TYPE || '').toUpperCase(); if(!PILE_T179N.has(t) || !test(t, kv)) continue; seen.add(k); out.push(e); } return out; };
+const pileRuns179N = () => (nodXml177('PILECOORDS').match(/<PileRun>/g) || []).length;
+/** lần đánh tên cần thao tác: một lần → lần đó; nhiều: chọn chữ tên cọc / bảng (TatCa nếu cho phép); null = không có / huỷ */
+async function pickRun179N(C, prompt, allowAll){
+  const n = pileRuns179N(); if(!n){ C.log('Bản vẽ chưa có cọc nào được đánh tên bằng DVDTOADOCOC.'); return null; }
+  if(n === 1) return { all: true };
+  while(true){ const r = await A.getEnt(prompt, Object.assign({ filter: e => PILE_T179N.has(rtype(e)) }, allowAll ? { kw: [{ k: 'TatCa', t: 'TatCa' }] } : {})); if(!r) return null;
+    if(r.kw) return { all: true }; if(!r.ent) return null; const id = String(rkv(r.ent).RUN || ''); if(id) return { id };
+    C.log('Đối tượng không phải tên cọc / bảng tọa độ của DVDTOADOCOC' + (allowAll ? '.' : ', chọn lại.')); if(allowAll) return null; } }
+/** áp kết quả lõi: xoá chữ / bảng cũ, thêm mới, ghi NOD PILECOORDS — một bước UNDO */
+function pileApply179N(x, label, eraseKeys){
+  const ks = new Set(eraseKeys || []), rs = new Set(x.eraseRuns || []);
+  const old = pileObjs179N((t, kv) => (t === 'PILENAME' && ks.has(String(kv.KEY))) || rs.has(String(kv.RUN || '')));
+  const tx = dataTx(); const o = applyRes({ add: x.add, standards: x.standards, erase: old.map(ensureH) }, label); nodSet177(tx, 'PILECOORDS', x.xml); tx.end(); return o; }
+async function pileExport179N(C, body, fmt){
+  const x = await call('pileExport179', Object.assign(body, { format: fmt, name: String(docName() || 'BanVe').replace(/\.[^.]+$/, '') }));
+  if(fmt === 'csv') DVDCAD.download(x.file, '﻿' + x.csv, 'text/csv;charset=utf-8'); else DVDCAD.download(x.file, b64bytes177(x.xlsx), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  N179.lastFile = { name: x.file, fmt, piles: x.piles }; C.log('Đã xuất ' + x.piles + ' cọc: ' + x.file); return x; }
+async function cmdPileTable179N(C){
+  try{
+    if(!(await need177(C, 'pileScan179', 'DVDTOADOCOC'))) return;
+    const r = await A.getSel('Chọn cọc cần đánh tên (đường tròn, polyline vuông, block cọc, đường bao đài cọc)', { kw: [{ k: 'TatCa', t: 'TatCa' }, { k: 'VeLai', t: 'VeLai' }, { k: 'Excel', t: 'Excel' }] });
+    if(!r) return; const kw = r.kw ? String(r.kw).toUpperCase() : null;
+    if(kw === 'VELAI'){ const pk = await pickRun179N(C, 'Chọn tên cọc hoặc bảng tọa độ cần vẽ lại', true); if(!pk) return;
+      const x = await call('pileRedraw179', Object.assign(pileInput179N(ME()), { runs: pk.id ? [pk.id] : [] }));
+      const o = pileApply179N(x, 'DVDTOADOCOC › VeLai: vẽ lại tên cọc / bảng tọa độ'); N179.last = { cmd: 'DVDTOADOCOC', kw, res: x, o }; C.log(x.message); return; }
+    if(kw === 'EXCEL'){ const pk = await pickRun179N(C, 'Chọn tên cọc hoặc bảng tọa độ cần xuất', false); if(!pk) return;
+      await pileExport179N(C, Object.assign(pileInput179N(ME()), { runId: pk.id || '', refresh: true }), 'xlsx'); return; }
+    const all = kw === 'TATCA', base = pileInput179N(all ? ME() : (r.sel || []));
+    let sc = await call('pileScan179', Object.assign({}, base, { all }));
+    if((sc.groups || []).length > 1){
+      C.log('Đối tượng giống cọc: ' + sc.groups.slice(0, 8).map(g => g.count + ' × ' + g.text).join('; ') + (sc.groups.length > 8 ? '; …' : '') + '.');
+      const s = await A.getEnt('Chọn một cọc mẫu — chỉ nhận cọc cùng loại, cỡ, layer (Enter: nhận tất cả)', { filter: e => !!e && (e.type === 'CIRCLE' || e.type === 'POLYLINE' || !!(e.grp && e.bm)) });
+      if(s && s.ent){ const sh = shape179N(s.ent); sc = await call('pileScan179', Object.assign({}, base, { all, sample: sh.handle, sampleShape: sh }));
+        C.log(sc.sampleText ? 'Chỉ nhận cọc ' + sc.sampleText + '.' : 'Đối tượng này không có dạng cọc (tròn / vuông / block cỡ 150–3000 mm) — nhận tất cả.'); } }
+    for(const n of sc.notes || []) C.log('  ' + n);
+    if(!sc.count){ C.log('Không có cọc nào: cần đường tròn / polyline vuông / block cọc (cỡ 150–3000 mm) hoặc đường bao đài cọc đã lấy bằng DVDLAYCOC / DVDLAYMONG.'); return; }
+    const KW = ['Hang', 'Cot', 'XY', 'Duong'], defOrder = N179.pile.order || sc.order || 'Hang';
+    const ok = await A.getKw('Thứ tự đánh số ' + sc.count + ' cọc', { kw: KW.map(k => ({ k, t: k })), def: defOrder }); if(!ok) return;
+    const order = KW.find(k => k.toUpperCase() === String(ok.kw || defOrder).toUpperCase()) || defOrder;
+    let path = null;
+    if(order === 'Duong'){ const pe = await A.getEnt('Chọn đường đánh số (line, polyline, cung, spline) — cọc gần đầu đường đánh trước:', { filter: e => !!e && !e.grp && ['LINE', 'POLYLINE', 'LWPOLYLINE', 'ARC', 'SPLINE'].includes(e.type) }); if(!pe || !pe.ent) return;
+      const e = pe.ent; if(e.type === 'ARC'){ path = []; let a2 = e.a2; while(a2 < e.a1) a2 += 360; for(let i = 0; i <= 32; i++){ const t = (e.a1 + (a2 - e.a1) * i / 32) * Math.PI / 180; path.push([e.cx + e.r * Math.cos(t), e.cy + e.r * Math.sin(t)]); } }
+      else { const g = geomOf(e); path = g && g.pts ? g.pts.slice() : (e.vertices || e.pts || []).map(p => [p.x, p.y]); if(g && g.closed && path.length) path.push(path[0]); } }
+    const defPrefix = N179.pile.prefix != null ? N179.pile.prefix : (sc.prefix || '');
+    const ps = await A.getStr('Tiền tố tên cọc (- = không có tiền tố) <' + (defPrefix.length ? defPrefix : '-') + '>', { def: defPrefix.length ? defPrefix : '-' }); if(!ps) return;
+    let prefix = String(ps.str == null || ps.str === '' ? (defPrefix.length ? defPrefix : '-') : ps.str).trim(); if(prefix === '-') prefix = '';
+    const defStart = N179.pile.start != null ? N179.pile.start : (sc.start != null ? sc.start : 1);
+    const sn = await A.getNum('Số thứ tự bắt đầu <' + defStart + '>', { def: defStart }); if(!sn) return; const start = Math.max(0, Math.round(sn.num != null && isFinite(sn.num) ? sn.num : defStart));
+    N179.pile = { prefix, order, start };
+    const tq = await A.getPoint('Điểm đặt góc trên trái bảng tọa độ cọc', { kw: [{ k: 'Khong', t: 'Khong' }] }); if(!tq) return;
+    const table = tq.pt ? [tq.pt.x, tq.pt.y] : undefined;
+    const labelKeys = pileObjs179N(t => t === 'PILENAME').map(e => String(rkv(e).KEY || ''));
+    const x = await call('pileName179', { run: sc.run, order, prefix, start, path, table, labelKeys, nod: base.nod });
+    const o = pileApply179N(x, 'DVDTOADOCOC: đánh tên ' + sc.count + ' cọc', x.eraseKeys);
+    N179.last = { cmd: 'DVDTOADOCOC', kw: kw || 'CHON', res: x, o, scan: sc };
+    C.log(x.message);
+    const ex = N179.exportAns || await A.getKw('Xuất bảng tọa độ cọc ra tệp', { kw: [{ k: 'Excel', t: 'Excel' }, { k: 'Csv', t: 'Csv' }, { k: 'Khong', t: 'Khong' }], def: 'Khong' });
+    const ek = String((ex && (ex.kw || ex)) || 'Khong').toUpperCase();
+    if(ek === 'EXCEL' || ek === 'CSV') await pileExport179N(C, Object.assign(pileInput179N([]), { runId: x.runId }), ek === 'CSV' ? 'csv' : 'xlsx');
+  }catch(err){ report(C, err, 'DVDTOADOCOC'); } }
+
+DVDCAD.addCommand('DVDTHEPCHO', 'DVD Rebar: thép chờ cột trong móng — chọn tiết diện cột (polyline chữ nhật), hộp thông số, điểm đặt chi tiết thanh', C => cmdStarter179N(C));
+DVDCAD.addCommand('DVDMBTHEPCHO', 'DVD Rebar: mặt bằng thép chờ vách / lõi trong đài, móng, móng bè — chấm thép theo vùng, trục / kích thước định vị, tag, mặt cắt đứng', C => cmdWallStarter179N(C));
+DVDCAD.addCommand('DVDBOTRICOC', 'DVD Rebar: bố trí cọc theo lưới — hình dạng, cỡ, số hàng / cột, khoảng cách, tên cọc', C => cmdPileLayout179N(C));
+DVDCAD.addCommand('DVDTOADOCOC', 'DVD Rebar: tọa độ cọc — đánh tên cọc (Hang / Cot / XY / Duong), bảng tọa độ + thống kê cọc, VeLai, xuất Excel / CSV', C => cmdPileTable179N(C));
+for(const c of ['DVDTHEPCHO', 'DVDMBTHEPCHO', 'DVDBOTRICOC', 'DVDTOADOCOC']) MYCMDS.add(c);
+// ribbon: Cột / Vách ▾ thêm Mặt bằng thép chờ vách / lõi (trước Tường vây), Móng ▾ thêm Bố trí cọc, Tọa độ cọc (sau Lồng thép cọc), Thép chờ cột (cuối) — như ribbon bản AutoCAD
+const NOTYET_DONE179N = ['Thép chờ vách', 'Bố trí / tọa độ cọc', 'Thép chờ cột'];
+function pruneNotYet179N(){ try{ for(let i = NOT_YET.length - 1; i >= 0; i--){ const row = NOT_YET[i]; row[1] = row[1].split(/([,;] )/).reduce((acc, s, j, a) => { if(j % 2) return acc; const t = s.trim(); if(t && !NOTYET_DONE179N.includes(t)) acc.push([t, a[j + 1] || '']); return acc; }, []).map(([t, sep], j, a) => t + (j < a.length - 1 ? (sep || ', ') : '')).join(''); if(!row[1].trim()) NOT_YET.splice(i, 1); } }catch(_){} }
+const ribbonDef179N = ribbonDef;
+ribbonDef = function(){ const d = ribbonDef179N(); const { m } = RB; pruneNotYet179N();
+  try{
+    const mb = d.panels.find(p => p.id === 'dvdr-members'); const items = mb ? mb.items : [];
+    const col = items.find(x => x.t === 'big' && x.cmd === 'DVDVECOT');
+    if(col && Array.isArray(col.menu) && !col.menu.some(x => Array.isArray(x) && x[0] === 'DVDMBTHEPCHO')){ const at = col.menu.findIndex(x => Array.isArray(x) && x[0] === 'DVDTUONGVAY');
+      col.menu.splice(at >= 0 ? at : col.menu.length, 0, m('DVDMBTHEPCHO', 'Mặt bằng thép chờ vách / lõi', 'Wall / core starter plan', 'POINT')); }
+    const fd = items.find(x => x.t === 'big' && x.cmd === 'DVDVEMONGCOC');
+    if(fd && Array.isArray(fd.menu) && !fd.menu.some(x => Array.isArray(x) && x[0] === 'DVDTOADOCOC')){ const at = fd.menu.findIndex(x => Array.isArray(x) && x[0] === 'DVDCOC');
+      fd.menu.splice(at >= 0 ? at + 1 : fd.menu.length, 0, m('DVDBOTRICOC', 'Bố trí cọc', 'Pile layout', 'ARRAYRECT'), m('DVDTOADOCOC', 'Tọa độ cọc', 'Pile coordinates', 'TABLE'));
+      fd.menu.push(m('DVDTHEPCHO', 'Thép chờ cột', 'Column starter bars', 'POINT')); }
+  }catch(err){ console.warn('dvdrebar ribbon 179 N', err); }
+  return d; };
+// lưu DXF / DWG: DVDCAD đánh lại handle — handle cọc trong NOD PILECOORDS (<Src> của từng cọc, như DwgStore của AutoCAD) đổi sang handle của tệp đang ghi để AutoCAD
+// (DVDTOADOCOC › VeLai / Excel) và lần mở sau nhận đúng cọc (sau khi lưu DVDCAD gán handle mới cho đối tượng trong bộ nhớ — NOD vẫn khớp)
+function onSaveNod179N(ev){
+  try{ const x = nodXml177('PILECOORDS'); if(!x || !ev || typeof ev.handleOf !== 'function') return; let n = 0;
+    const y = x.replace(/<Src>([0-9A-Fa-f]{1,16})<\/Src>/g, (m, h) => { const e = byH(h); const nh = e ? ev.handleOf(e) : null; if(!nh || String(nh).toUpperCase() === h.toUpperCase()) return m; n++; return '<Src>' + String(nh).toUpperCase() + '</Src>'; });
+    if(!n) return; const all = (DVDCAD.dictionary('DVDRebar') || []).filter(k => String(k.name).toUpperCase() !== 'PILECOORDS'); const it = []; for(let i = 0; i < y.length; i += 1000) it.push([1, y.slice(i, i + 1000)]);
+    DVDCAD.setDictionary('DVDRebar', all.concat([{ name: 'PILECOORDS', type: 'XRECORD', items: it }])); N179.saveRemap = n; }catch(err){ console.warn('dvdrebar 179N save', err); } }
+try{ DVDCAD.on('beforeSaveNod', onSaveNod179N); }catch(_){}window.__dvdrebar179N = { state: N179, prune: pruneNotYet179N, shape: shape179N, input: pileInput179N, objs: pileObjs179N };
+// ---- hết Đợt 179 N
 
 /* ======================================================================= ribbon: thẻ "DVD Rebar" (vòng 170) — bố trí như ribbon DVD Rebar bản AutoCAD
    Panel, nhãn, thứ tự, nút lớn / nút nhỏ / danh sách ▾ theo bản AutoCAD; chỉ đặt nút có lệnh thật ở bản web (nút AutoCAD chưa có → DVDCHUACOWEB). Nhãn: tiếng Việt / tiếng Anh theo
@@ -3885,5 +4093,5 @@ ribbon();
 startWatch();
 // W2: trang chủ DVD Rebar (DVD_HOST.config.dvdrebar.docks) / DVDBANGNEO: dựng bảng neo + nạp lõi ngay (bảng Thuộc tính)
 if(docksOn()){ try{ ensureDocks(); core().catch(() => {}); }catch(err){ console.warn('dvdrebar docks', err); } }
-window.__dvdrebarBridge = { dispose(){ window.removeEventListener('message', onMessage); stopWatch(); closePanel(); dropCore(); docksDetach(); clearTimeout(NODT.t); try{ DVDCAD.off('drawingLoaded', onLoadedNod); DVDCAD.off('beforeSaveNod', onBeforeSaveNod); }catch(_){} }, nod: NODT, nodRefresh, schedData, dk: DK, pushSelection, pushSchedule, pushMembers, state: S, core: CORE, db: DB, call, recOfEnt, insertsOf, hitOf, srcEnts, present,
+window.__dvdrebarBridge = { dispose(){ try{ DVDCAD.off('beforeSaveNod', onSaveNod179N); }catch(_){} window.removeEventListener('message', onMessage); stopWatch(); closePanel(); dropCore(); docksDetach(); clearTimeout(NODT.t); try{ DVDCAD.off('drawingLoaded', onLoadedNod); DVDCAD.off('beforeSaveNod', onBeforeSaveNod); }catch(_){} }, nod: NODT, nodRefresh, schedData, dk: DK, pushSelection, pushSchedule, pushMembers, state: S, core: CORE, db: DB, call, recOfEnt, insertsOf, hitOf, srcEnts, present,
   insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd, buildV3, rebarObjs, barOf, byH, hOf, geomOf, ev: EV, idle: () => EV.q, looseEnts, memberItems176 };
