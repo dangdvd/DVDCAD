@@ -14,6 +14,7 @@
 //   --cad-dir <bản dựng tools/build-cad.ps1>   bài /cad/: DVDCAD trong thư mục con của trang lõi (cùng nguồn, tiêu đề tools/cad-headers.txt)
 //   --s176 <thư mục DvdWebTest s176>   Đợt 176 S: bài sàn với mẫu tường + cột + lỗ (bài sàn DVDTHEPSAN / DVDSANPHANG chạy khi có lõi thật)
 //   --r178 <thư mục>                   Đợt 178 R: nhóm Cài đặt của add-in (tools/e2e/r178.mjs) — đọc R178_acad.json / .dwg, ghi R178_dvdcad1.dwg trong thư mục
+//   --s179 <thư mục>                   Đợt 179 S: vẽ thép của add-in (tools/e2e/s179.mjs) — DVDTHEPTUDO / DVDVETHEP, ghi S179_dvdcad1.dwg trong thư mục
 //   --d177 <thư mục>                   Đợt 177 D: lệnh DVDTANG / DVDLUOITRUC của add-in (tools/e2e/d177.mjs) — đọc D177_acad.dwg, ghi D177_dvdcad1.dwg trong thư mục
 //   --e178 <thư mục>                   Đợt 178 E: lệnh DVDVEMB / DVDMAUCK của add-in (tools/e2e/e178.mjs) — đọc E178_acad.dwg, ghi E178_dvdcad1.dwg trong thư mục
 //   --q178 <thư mục>                   Đợt 178 Q: DVDETABS / DVDNHAPIFC của add-in (tools/e2e/q178.mjs) — đọc Q178_mau.e2k / .ifc + Q178_expect.json, ghi Q178_dvdcad*.dwg trong thư mục
@@ -707,6 +708,15 @@ if (WURL && !FAKE && process.argv.includes("--n179")) {
     await ev(HELP);
     const nd = arg("--n179");
     await n179Tests({ step, ev, sleep, getBig, DIR: nd && !nd.startsWith("--") ? resolve(nd) : null });
+}
+
+// ---- Đợt 179 S: vẽ thép (DVDTHEPTUDO, DVDVETHEP › Hinh / Ve / Chon) của add-in — lõi thật (--s179 <thư mục S_files: ghi S179_dvdcad1.dwg cho bài AutoCAD 'Đợt 179 S'>, tools/e2e/s179.mjs)
+if (WURL && !FAKE && process.argv.includes("--s179")) {
+    const { s179Tests } = await import("./s179.mjs");
+    await ev("localStorage.removeItem('dvdrebar:mode'), 1");
+    await ev(HELP);
+    const sd = arg("--s179");
+    await s179Tests({ step, ev, waitFor, sleep, saveText, getBig, DIR: sd && !sd.startsWith("--") ? resolve(sd) : null });
 }
 // ------------------------------------------------------------------ Đợt 176 S: sàn đầy đủ (DVDTHEPSAN / DVDSANPHANG) — lõi thật, chèn rời (gói v3: XDATA SLAB / SLABBEAM / SLABCOL / SLABHOLE + DVDSAN / DVDOSAN)
 //   --s176 <thư mục ra của DvdWebTest s176>: mẫu tường + cột + lỗ (S176_cot_lo.xml); tệp DXF / DWG DVDCAD ghi ra (files/S176_*) cho phần DxfIn của bài AutoCAD "Đợt 176 S"
