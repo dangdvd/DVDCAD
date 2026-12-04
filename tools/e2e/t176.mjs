@@ -116,7 +116,8 @@ export async function t176Tests(ctx) {
             if (!b) return { ok: false, detail: "không có thanh để sửa" };
             await ev("(() => { try { selEnts.clear(); } catch (_) { } selEnts.add(__dvdrebarBridge.byH(__tb.h)); DVDCmd.run('DVDSUATHANH'); return 1; })()");
             const dlg = await waitFor("!!__e.okBtn('Sửa') && !!document.querySelector('.overlay [data-k=dia]') ? 1 : 0", 60000);
-            if (!dlg) return { ok: false, detail: "không thấy hộp sửa thanh: " + await ev("(__e.dlgText().slice(0, 200) + ' | ' + __e.cmdLog(6)).replace(/\\s+/g, ' ')") };
+            if (!dlg) return { ok: false, detail: "không thấy hộp sửa thanh: " + await ev("(__e.dlgText().slice(0, 200) + ' | ' + __e.cmdLog(6)).replace(/\\s+/g, ' ')")
+              + " · " + JSON.stringify(await ev("({ busy: DVDAcad.busy(), prompt: String(window.__prompt || '').slice(0, 80), sel: selEnts.size, b: !!__dvdrebarBridge.byH(__tb.h), hist: [...document.querySelectorAll('#cmdHistory div, #cmdHist div, .hist div, #history div')].slice(-6).map(x => x.textContent.slice(0, 90)), newForm: !!__dvdrebarBridge.dk.newForm, pend: __dvdrebarBridge.dk.pend })")) };
             await ev(`(() => { const i = document.querySelector('.overlay [data-k=dia]'); i.value = '${b.nd}'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
             await ev("__e.clickOk('Sửa'), 1");
             const ok = await waitFor(`(() => { const e = __dvdrebarBridge.byH(__tb.h); return e && +__t.kv(e).DIA === ${b.nd} && !DVDAcad.busy() ? 1 : 0; })()`, 60000);

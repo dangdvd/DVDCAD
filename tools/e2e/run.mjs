@@ -861,17 +861,30 @@ if (CADDIR) {
               && /nhung=bang/.test(r.core) && /muc=1/.test(r.core) && /Thuộc tính/i.test(r.tt) && r.daOk && r.home === "/du-an" && r.sb.length === 2;
             return { ok, detail: (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
         });
-        await step("W2", "bảng Dự án › DẦM ＋ → hộp thông số → điểm chèn → D1 trên bản vẽ + trong bảng Dự án", async () => {
+        // G2 (05/12): "+" mở cấu kiện mới trong bảng Thuộc tính (cùng ParamSheet như /du-an), "Lưu · chèn…" mới hỏi điểm chèn
+        await step("W2", "bảng Dự án › DẦM ＋ → bảng Thuộc tính (cấu kiện mới) → Huỷ bỏ được; ＋ lại → sửa b → Lưu · chèn… → điểm chèn → D1 trên bản vẽ + bảng Dự án", async () => {
             await w2(); await ev("__e.fresh()");
-            const n = await ev(`(() => { const b = __w2.da().querySelector('#tree button[data-new=beam]'); if (!b || b.disabled) return 0; b.click(); return 1; })()`);
-            if (!n) return { ok: false, detail: "bảng Dự án chưa có danh sách loại: " + await ev("__w2.txt('dvdrebar-duan').slice(0, 200)") };
-            const okd = await ev("__e.clickOk('Vẽ', 120000)", 130000);
-            if (!okd) return { ok: false, detail: "không thấy hộp thông số: " + await ev("__e.dlgText().slice(0, 200)") };
-            await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
+            const plus = `(() => { const b = __w2.da().querySelector('#tree button[data-new=beam]'); if (!b || b.disabled) return 0; b.click(); return 1; })()`;
+            const form = "(() => { const d = __w2.tt(); return d && /\\(mới\\)/.test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0 && __w2.btn(d, /^Lưu · chèn/) ? 1 : 0; })()";
+            if (!await ev(plus)) return { ok: false, detail: "bảng Dự án chưa có danh sách loại: " + await ev("__w2.txt('dvdrebar-duan').slice(0, 200)") };
+            if (!await waitFor(form, 30000)) return { ok: false, detail: "bảng Thuộc tính không mở cấu kiện mới: " + await ev("__w2.txt('dvdrebar-thuoctinh').slice(0, 200)") + " · hộp: " + await ev("__e.dlgText().slice(0, 100)") };
+            const noDlg = !(await ev("__e.dlgText()"));
+            await ev("__w2.btn(__w2.tt(), /^Huỷ$/).click(), 1");
+            const gone = await waitFor("(() => { const d = __w2.tt(); return d && !/\\(mới\\)/.test(d.body.innerText) ? 1 : 0; })()", 15000);
+            await ev(plus);
+            if (!await waitFor(form, 30000)) return { ok: false, detail: "＋ lần hai không mở" };
+            const bIn = "(() => { const d = __w2.tt(); const lab = [...d.querySelectorAll('.ps-body *')].find(x => x.children.length === 0 && /^Bề rộng b/.test((x.textContent || '').trim())); let r = lab; while (r && !r.querySelector('input')) r = r.parentElement; return r ? r.querySelector('input') : null; })()";
+            const b0 = await ev(`(() => { const i = ${bIn}; if (!i) return null; const v0 = i.value; __w2.setVal(i, '250'); return v0; })()`);
+            await sleep(300);
+            await ev("__w2.btn(__w2.tt(), /^Lưu · chèn/).click(), 1");
+            const pr = await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '') ? 1 : 0", 60000);
             await ev("(async () => { DVDCmd.run('5000,3000'); await __e.idle(60000); return 1; })()", 70000);
             const da = await waitFor("[...__w2.da().querySelectorAll('#tree .it:not(.prj)')].some(x => /D1/.test(x.innerText)) ? __w2.txt('dvdrebar-duan') : null", 20000);
-            const r = await ev("({ mem: __w2.mem(), bars: __dvdrebarBridge.rebarObjs().length })");
-            return { ok: r.mem.includes("D1") && r.bars > 10 && !!da, detail: JSON.stringify(r) + " · bảng: " + String(da || "").replace(/\s+/g, " ").slice(0, 160) };
+            const tt = await waitFor("(() => { const d = __w2.tt(); return d && /D1/.test(d.body.innerText) && !/\\(mới\\)/.test(d.body.innerText) && /Lưu · vẽ lại/.test(d.body.innerText) ? d.body.innerText.replace(/\\s+/g, ' ').slice(0, 100) : null; })()", 20000);
+            const r = await ev("({ mem: __w2.mem(), bars: __dvdrebarBridge.rebarObjs().length, sel: selEnts.size })");
+            r.b250 = await ev(`(() => { const i = ${bIn}; return i ? i.value : null; })()`) === "250";
+            return { ok: noDlg && !!gone && !!pr && r.mem.includes("D1") && r.bars > 10 && !!da && r.b250 && r.sel > 0 && !!tt,
+              detail: `không hộp thoại ${noDlg} · Huỷ ${!!gone} · b ${b0}→250 · hỏi điểm ${!!pr} · ` + JSON.stringify(r) + " · Thuộc tính: " + tt };
         });
         await step("W2", "nhấp D1 trong bảng Dự án → bản vẽ chọn + phóng tới; bảng Thuộc tính hiện thông số dầm (ParamSheet)", async () => {
             await w2();
@@ -1009,6 +1022,7 @@ if (CADDIR) {
             await ev("DVDCAD.propertiesPalette(true), 1");
             const card = await waitFor("(() => { const d = __w2.tt(); return d && /D1/.test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0 ? 1 : 0; })()", 20000);
             if (!card) return { ok: false, detail: "bảng Thuộc tính không hiện D1: " + await ev("__w2.txt('dvdrebar-thuoctinh').slice(0, 200)") };
+            await sleep(500); await B.shot(join(SHOTS, "g2_properties_d1.png"));
             const pick = await ev(`(() => { const d = __w2.tt(); const i = [...d.querySelectorAll('.ps-body input')].filter(i => i.type !== 'checkbox' && !i.disabled && !i.readOnly && /^\\d{3,4}$/.test(i.value))[0];
               if (!i) return null; window.__g2 = { xml: __dvdrebarBridge.db.members.find(m => m.name === 'D1').xml }; const v0 = i.value; __w2.setVal(i, String(+v0 + 50)); return v0; })()`);
             if (!pick) return { ok: false, detail: "không có ô số" };

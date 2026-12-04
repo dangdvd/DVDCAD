@@ -997,7 +997,18 @@ const catOf = k => (CORE.kinds || []).find(x => x.kind === k) || null;
 function uniqueName(kind, prefix){ prefix = prefix || 'CK'; for(let i = 1; i < 10000; i++){ const n = prefix + i; if(!findRec(kind, n)) return n; } return prefix + Date.now().toString(36); }
 const dupMsg = (cat, name) => 'Bản vẽ đã có ' + String(cat || 'cấu kiện').toLowerCase() + ' tên ' + name + ' — đặt tên khác (hoặc DVDSUA để sửa cấu kiện đó).';
 
+// G2: cấu kiện mới từ bảng Thuộc tính (preset.tt) → báo kết quả cho bảng: chèn xong = "applied" + chọn cấu kiện; huỷ / lỗi = "error" (bảng giữ thông số để thử lại)
 async function drawNew(C, kindId, preset, tweak){
+  const tp = !preset && DK.preset && DK.preset.tt ? DK.preset : null, n0 = DB.members.length;
+  await drawNew0(C, kindId, preset, tweak);
+  if(!tp) return;
+  const r = DB.members.length > n0 ? DB.members[DB.members.length - 1] : null;
+  if(!r){ bangPost(DK.ids.tt, { op: 'error', message: 'Chưa chèn (huỷ hoặc lỗi — xem dòng lệnh). Bấm "Lưu · chèn…" để chọn lại điểm chèn.' }); return; }
+  DK.newForm = null;
+  bangPost(DK.ids.tt, { op: 'applied', xml: r.xml, name: r.name });
+  setTimeout(() => { try{ selectInserts(r); }catch(_){} }, 0);
+}
+async function drawNew0(C, kindId, preset, tweak){
   // W2: bảng neo — loại chọn ở bảng Dự án (DK.newKind), hoặc chèn cấu kiện của dự án web (preset = { kind, name, xml }: bỏ hộp thoại thông số)
   if(!kindId && DK.newKind){ kindId = DK.newKind; DK.newKind = null; }
   if(!preset && DK.preset){ preset = DK.preset; DK.preset = null; kindId = preset.kind; }
@@ -1473,6 +1484,9 @@ async function pushSelection(ents){
   const kinds = {}; for(const e of ents){ const k = e.grp ? 'khối' : e.type; kinds[k] = (kinds[k] || 0) + 1; }
   let msg = { op: 'select', count: objs, summary: Object.entries(kinds).slice(0, 4).map(([k, n]) => n + ' ' + k).join(', ') };
   DK.sel = null;
+  // G2: cấu kiện mới từ "+" (chưa chèn) đang mở trong bảng Thuộc tính — còn hiện tới khi chọn đối tượng khác
+  if(ents.length) DK.newForm = null;
+  else if(DK.newForm){ msg.member = Object.assign({}, DK.newForm); bangPost(DK.ids.tt, msg); pushMembers(); return; }
   const onlyBar = bars.length === 1 && ents.every(e => barOf(e) === bars[0] || ['TAG', 'DIST', 'BARLBL'].includes(rtype(e)));
   if(onlyBar && canV3()){
     const b = bars[0], k = rkv(b), r = DB.members.find(x => mkey(x.kind, x.name) === mkey(x.kind, k.MEMBER)) || null;
@@ -1502,6 +1516,13 @@ async function onBang(id, d){
     if(op === 'auth'){ if(d.signedIn) pushProject(); return; }
     if(op === 'apply'){ DK.pend = { op, kind: d.kind, name: d.name, xml: d.xml }; runPend('DVDBANGLUU'); return; }
     if(op === 'editBar'){ DK.pend = { op, handle: d.handle, edit: d.edit || {} }; runPend('DVDBANGSUATHANH'); return; }
+    if(op === 'cancelNew'){ DK.newForm = null; pushSelection([...selEnts]); return; }
+    // G2: cấu kiện mới trong bảng → kiểm trùng tên → DVDVE (bỏ hộp thoại thông số) hỏi điểm chèn
+    if(op === 'insertNew'){ const k = catOf(String(d.kind || ''));
+      if(findRec(d.kind, d.name)){ bangPost(id, { op: 'error', message: dupMsg(k && k.catalog, d.name) }); return; }
+      DK.preset = { kind: String(d.kind), name: String(d.name || ''), xml: String(d.xml || ''), tt: true };
+      if(DK.newForm) DK.newForm = Object.assign({}, DK.newForm, { name: DK.preset.name, xml: DK.preset.xml });
+      runCmd('DVDVE'); return; }
     if(op === 'zoom' || op === 'selectMember'){ const r = findRec(d.kind, d.name); if(r) selectInserts(r); return; }
     return;
   }
@@ -1527,7 +1548,18 @@ async function onBang(id, d){
       return; }
     const MA = { insert: 'ins', rename: 'ren', copy: 'dup', delete: 'del' };
     if(MA[op] && r){ DK.manage = { a: MA[op], r }; runCmd('DVDQUANLY'); return; }
-    if(op === 'new' && d.kind){ DK.newKind = String(d.kind); runCmd('DVDVE'); return; }
+    if(op === 'new' && d.kind){
+      // G2: "+" → cấu kiện mới mở trong bảng Thuộc tính (cùng bảng thông số như /du-an); "Lưu · chèn…" mới hỏi điểm chèn. Không có mục Thuộc tính → hộp thoại như cũ
+      if(docksOn() && hasSec() && DK.ttReady && DVDCAD.propertiesPalette){
+        try{ const ks = await kinds(), k = ks.find(x => x.kind === String(d.kind));
+          if(!k || !k.create || !k.draw){ status(id, (k ? k.catalog : d.kind) + ': bản web chưa vẽ được loại này.', true); return; }
+          const m = await newMember(k);
+          DK.newForm = { kind: k.kind, catalog: k.catalog, name: m.name, xml: m.xml, isNew: true, where: 'Cấu kiện mới — chưa chèn: sửa thông số rồi bấm "Lưu · chèn…" để chọn điểm chèn' };
+          try{ if(!DVDCAD.propertiesPalette()) DVDCAD.propertiesPalette(true); }catch(_){}
+          if(selEnts.size) DVDCAD.setSelection([]); else pushSelection([]);
+        }catch(err){ status(id, err.message || String(err), true); }
+        return; }
+      DK.newKind = String(d.kind); runCmd('DVDVE'); return; }
     if(op === 'schedule'){ try{ DVDCAD.dock(DK.ids.tk).show(); }catch(_){} schedSoon(50); return; }
     if(op === 'projectReload'){ pushProject(); return; }
     if(op === 'projectInsert'){ try{ const m = await call('projectGet', { kind: d.kind, name: d.name }); DK.preset = { kind: m.kind, name: m.name, xml: m.xml }; runCmd('DVDVE'); }
