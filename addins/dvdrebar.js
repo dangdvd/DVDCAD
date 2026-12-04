@@ -151,7 +151,12 @@ function core(){
       if(now - t0 > CORE_LOAD_MS || (loadedAt && now - loadedAt > CORE_AFTER_LOAD_MS)){ clearInterval(CORE.timer); CORE.timer = null; const fr = CORE.frame; CORE.loading = null; CORE._res = null; if(fr === f){ if(!CORE.dock) f.remove(); CORE.frame = null; }
         rej(new CoreError('offline', 'Không nạp được lõi DVD Rebar từ ' + o + ' sau ' + Math.round((now - t0) / 1000) + ' s (mất mạng, máy chủ chưa chạy, hoặc trang chưa hỗ trợ ?nhung=api). Kiểm địa chỉ: DVDREBAR › Địa chỉ.')); return; }
       try{ f.contentWindow.postMessage({ type: 'dvdcad.hello', v: 1, app: 'DVDCAD', version: String(DVDCAD.version || ''), api: true }, o); }catch(_){} };
-    f.addEventListener('load', () => { loadedAt = Date.now(); send(); });
+    // G2: khung lõi tự nạp lại sau khi đã bắt tay (bản web mới kích hoạt, trang tự tải lại…) → lõi mới chưa biết nguồn cha, lời gọi đang chờ / gọi sau đều treo
+    // tới hết hạn → bỏ lõi cũ (huỷ lời gọi đang chờ) rồi bắt tay lại với chính khung đó
+    // (một bộ nghe cho mỗi khung — khung bảng neo dùng lại qua nhiều lần core(): CORE.onLoad trỏ tới lần nạp hiện hành)
+    CORE.onLoad = () => { loadedAt = Date.now(); if(CORE.ready){ dropCore();
+        core().then(() => { if(!CORE.dock) return; try{ bangPost(DK.ids.tt, { op: 'theme', theme: theme() }); pushSelection([...selEnts]); }catch(_){} }).catch(() => {}); return; } send(); };
+    if(!f.__dvdCoreLoad){ f.__dvdCoreLoad = true; f.addEventListener('load', () => { if(CORE.frame === f && CORE.onLoad) CORE.onLoad(); }); }
     CORE.timer = setInterval(send, 500);
   });
   return CORE.loading;
@@ -1485,14 +1490,18 @@ async function pushSelection(ents){
 }
 
 // ---- yêu cầu từ bảng
-function runCmd(name){ try{ DVDCmd.focus && DVDCmd.focus(); }catch(_){} DVDCmd.run(name); }
+// G2: đang có lệnh chạy (vd hộp "sửa thanh" của DVDSUATHANH đang mở, lệnh vẽ dở) → DVDCmd.run đưa tên lệnh vào lệnh đó như một dòng nhập, lệnh của bảng
+// không chạy, bảng Thuộc tính treo ở "Đang vẽ lại…" → huỷ lệnh đang chạy trước (như nút ribbon); vẫn không chạy được thì báo lỗi cho bảng
+function runCmd(name){ try{ if(A.busy && A.busy() && A.cancel) A.cancel(true); }catch(_){} try{ DVDCmd.focus && DVDCmd.focus(); }catch(_){} DVDCmd.run(name); }
+function runPend(name){ const p = DK.pend; runCmd(name);
+  setTimeout(() => { if(DK.pend !== p) return; DK.pend = null; bangPost(DK.ids.tt, { op: 'error', message: 'Không chạy được ' + name + ' (đang có lệnh khác chạy) — bấm Esc rồi bấm lại.' }); }, 1500); }
 async function onBang(id, d){
   const op = String(d.op || '');
   if(id === DK.ids.tt){
     if(op === 'ready'){ DK.ttReady = true; bangPost(id, { op: 'theme', theme: theme() }); try{ pushSelection([...selEnts]); }catch(_){} return; }
     if(op === 'auth'){ if(d.signedIn) pushProject(); return; }
-    if(op === 'apply'){ DK.pend = { op, kind: d.kind, name: d.name, xml: d.xml }; runCmd('DVDBANGLUU'); return; }
-    if(op === 'editBar'){ DK.pend = { op, handle: d.handle, edit: d.edit || {} }; runCmd('DVDBANGSUATHANH'); return; }
+    if(op === 'apply'){ DK.pend = { op, kind: d.kind, name: d.name, xml: d.xml }; runPend('DVDBANGLUU'); return; }
+    if(op === 'editBar'){ DK.pend = { op, handle: d.handle, edit: d.edit || {} }; runPend('DVDBANGSUATHANH'); return; }
     if(op === 'zoom' || op === 'selectMember'){ const r = findRec(d.kind, d.name); if(r) selectInserts(r); return; }
     return;
   }

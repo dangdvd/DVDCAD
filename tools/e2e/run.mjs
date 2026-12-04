@@ -999,6 +999,50 @@ if (CADDIR) {
             const r = await ev("({ mem: __w2.mem(), src: __dvdrebarBridge.db.members.map(m => m.name + (m.src ? ':gốc' : '')) })");
             return { ok: !!da && r.mem.includes("D1"), detail: JSON.stringify(r) };
         });
+        // G2 (04/12): đóng bảng Properties → chọn cấu kiện (cây) → mở lại bảng → sửa → Lưu · vẽ lại phải xong (trước: treo "Đang vẽ lại…")
+        await step("W2", "G2 bảng Properties đóng → chọn D1 → mở lại → sửa ô số → Lưu · vẽ lại xong (không treo)", async () => {
+            await w2();
+            await ev("(() => { DVDAcad.cancel(true); DVDCAD.setSelection([]); DVDCAD.propertiesPalette(false); return 1; })()");
+            await sleep(400);
+            await ev("(() => { const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => /D1/.test(x.innerText)); it.click(); return 1; })()");
+            await sleep(800);
+            await ev("DVDCAD.propertiesPalette(true), 1");
+            const card = await waitFor("(() => { const d = __w2.tt(); return d && /D1/.test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0 ? 1 : 0; })()", 20000);
+            if (!card) return { ok: false, detail: "bảng Thuộc tính không hiện D1: " + await ev("__w2.txt('dvdrebar-thuoctinh').slice(0, 200)") };
+            const pick = await ev(`(() => { const d = __w2.tt(); const i = [...d.querySelectorAll('.ps-body input')].filter(i => i.type !== 'checkbox' && !i.disabled && !i.readOnly && /^\\d{3,4}$/.test(i.value))[0];
+              if (!i) return null; window.__g2 = { xml: __dvdrebarBridge.db.members.find(m => m.name === 'D1').xml }; const v0 = i.value; __w2.setVal(i, String(+v0 + 50)); return v0; })()`);
+            if (!pick) return { ok: false, detail: "không có ô số" };
+            const can = await waitFor("__w2.btn(__w2.tt(), /^Lưu/) ? 1 : 0", 15000);
+            if (!can) return { ok: false, detail: "nút Lưu không bật: " + await ev("__w2.txt('dvdrebar-thuoctinh').slice(0, 300)") };
+            await ev("__w2.btn(__w2.tt(), /^Lưu/).click(), 1");
+            const done = await waitFor("(() => { const m = __dvdrebarBridge.db.members.find(m => m.name === 'D1'); return m && m.xml !== __g2.xml && !DVDAcad.busy() ? 1 : 0; })()", 30000);
+            const diag = await ev("({ pend: __dvdrebarBridge.dk.pend ? __dvdrebarBridge.dk.pend.op : null, core: __dvdrebarBridge.core.pend.size, busy: DVDAcad.busy(), prompt: String(window.__prompt || '').slice(0, 80), tt: __w2.txt('dvdrebar-thuoctinh').replace(/\\s+/g, ' ').slice(0, 120), log: [...document.querySelectorAll('#cmdHist div, .cmd-hist div, #dvdCmdLog div')].slice(-4).map(x => x.textContent.slice(0, 100)) })");
+            return { ok: !!done && !diag.pend && !diag.busy, detail: `${pick} → +50 · vẽ lại ${!!done} · ` + JSON.stringify(diag) };
+        });
+        // G2: gốc lỗi treo — bấm Lưu khi đang có lệnh khác chạy (hộp "sửa thanh", lệnh vẽ dở): DVDCmd.run đưa DVDBANGLUU vào lệnh đó như dòng nhập
+        await step("W2", "G2 Lưu · vẽ lại khi đang có lệnh khác chạy (LINE dở) → huỷ lệnh đó, vẽ lại xong", async () => {
+            await w2();
+            const pick = await ev(`(() => { const d = __w2.tt(); const i = [...d.querySelectorAll('.ps-body input')].filter(i => i.type !== 'checkbox' && !i.disabled && !i.readOnly && /^\\d{3,4}$/.test(i.value))[0];
+              if (!i) return null; window.__g2 = { xml: __dvdrebarBridge.db.members.find(m => m.name === 'D1').xml }; const v0 = i.value; __w2.setVal(i, String(+v0 - 50)); return v0; })()`);
+            if (!pick) return { ok: false, detail: "không có ô số: " + await ev("__w2.txt('dvdrebar-thuoctinh').slice(0, 200)") };
+            const can = await waitFor("__w2.btn(__w2.tt(), /^Lưu/) ? 1 : 0", 15000);
+            if (!can) return { ok: false, detail: "nút Lưu không bật" };
+            await ev("DVDCmd.run('LINE'), 1"); await sleep(300);
+            const busy0 = await ev("DVDAcad.busy()");
+            await ev("__w2.btn(__w2.tt(), /^Lưu/).click(), 1");
+            const done = await waitFor("(() => { const m = __dvdrebarBridge.db.members.find(m => m.name === 'D1'); return m && m.xml !== __g2.xml && !DVDAcad.busy() ? 1 : 0; })()", 30000);
+            const diag = await ev("({ pend: __dvdrebarBridge.dk.pend ? __dvdrebarBridge.dk.pend.op : null, busy: DVDAcad.busy(), tt: __w2.txt('dvdrebar-thuoctinh').replace(/\\s+/g, ' ').slice(0, 120) })");
+            return { ok: !!busy0 && !!done && !diag.pend, detail: `LINE đang chạy ${busy0} · ${pick} → −50 · vẽ lại ${!!done} · ` + JSON.stringify(diag) };
+        });
+        // G2: khung lõi (trang Thuộc tính) tự nạp lại (bản web mới kích hoạt…) → add-in bắt tay lại, lời gọi sau vẫn chạy
+        await step("W2", "G2 lõi DVD Rebar nạp lại giữa phiên → add-in bắt tay lại, gọi lõi được", async () => {
+            await w2();
+            await ev("(() => { __dvdrebarBridge.core.frame.contentWindow.location.reload(); return 1; })()");
+            await sleep(500);
+            const back = await waitFor("__dvdrebarBridge.core.ready ? 1 : 0", 60000);
+            const r = await ev("(async () => { try { const k = await __dvdrebarBridge.call('kinds', {}); return { ok: true, n: (k.kinds || k || []).length }; } catch (e) { return { ok: false, e: e.message }; } })()");
+            return { ok: !!back && r.ok, detail: JSON.stringify(r) };
+        });
         await step("W2", "giao diện tối / sáng của DVDCAD áp cho trang trong bảng neo (Thuộc tính, Dự án)", async () => {
             await w2();
             const th = () => ev("({ tt: __w2.tt().documentElement.getAttribute('data-theme'), da: __w2.da().documentElement.getAttribute('data-theme'), bg: getComputedStyle(__w2.da().body).backgroundColor })");
