@@ -700,7 +700,7 @@
     if(!hasDoc()){ updateDyn(); return; }
     const r = cur && cur.req;
     // ô nắm dưới con trỏ (hồng)
-    if(!r && mouseIn && mouse && !win){ const gh = gripHit(mouse); if(gh){ const P = toScreen(gh.x, gh.y); cC.fillStyle = '#ff5fd2'; cC.fillRect(Math.round(P.x) - 5, Math.round(P.y) - 5, 10, 10); } }
+    if(!r && mouseIn && mouse && !win){ const xg = xGripHit(mouse); if(xg) drawXGrips(cC, xg); const gh = xg ? null : gripHit(mouse); if(gh){ const P = toScreen(gh.x, gh.y); cC.fillStyle = '#ff5fd2'; cC.fillRect(Math.round(P.x) - 5, Math.round(P.y) - 5, 10, 10); } }
     // làm nổi đối tượng dưới con trỏ (xem trước lựa chọn)
     if(hoverEnt && mouseIn && (!r || r.type === 'sel') && !win){
       if(hoverEnt !== _hovFor){ _hovFor = hoverEnt; _hovSet = hoverEnt.grp && !hoverEnt.gns && SET.pickGroup !== false ? A.groupMembers(hoverEnt.grp) : [hoverEnt]; }
@@ -1235,7 +1235,43 @@
     return null;
   }
   A.gripHit = gripHit;
+  /* ô nắm của add-in (DVDCAD.gripProvider): ô cam hình thoi trên đối tượng đang chọn — kéo = add-in đổi dữ liệu của nó (vd thông số cấu kiện) rồi tự vẽ lại.
+     Nhà cung cấp: { grips(sel) → [{ x, y, dir: 'x' | 'y' | 'xy', tip }], drag(g, to) (có thể async), preview?(gfx, g, to) }. grips() gọi mỗi lần vẽ lớp chọn → phải nhanh
+     (add-in tự nhớ theo tập chọn). Không giới hạn GRIP_MAX: một cấu kiện có thể hơn nghìn đối tượng mà chỉ vài ô nắm. */
+  const XGP = new Map();
+  A.setGripProvider = (id, o) => { id = String(id); if(o && typeof o.grips === 'function' && typeof o.drag === 'function') XGP.set(id, o); else XGP.delete(id); paintSelSoon(); };
+  function xGrips(){
+    if(!XGP.size || !idleDesk() || !selEnts.size) return [];
+    const sel = [...selEnts], out = [];
+    for(const [id, pr] of XGP){ let L = null; try{ L = pr.grips(sel); }catch(err){ console.warn('gripProvider ' + id, err); }
+      for(const g of (Array.isArray(L) ? L : []).slice(0, 200)) if(g && isFinite(g.x) && isFinite(g.y)) out.push(Object.assign({}, g, { _pr: pr })); }
+    return out;
+  }
+  function xGripHit(p){ for(const g of xGrips()){ const P = toScreen(g.x, g.y); if(Math.abs(P.x - p.x) <= 8 && Math.abs(P.y - p.y) <= 8) return g; } return null; }
+  A.xGrips = () => xGrips().map(g => ({ x: g.x, y: g.y, dir: g.dir || 'xy', tip: g.tip || '' }));
+  function drawXGrips(c2, hot){
+    const L = xGrips(); if(!L.length) return; c2.save(); c2.lineWidth = 1;
+    for(const g of L){ const P = toScreen(g.x, g.y); if(P.x < -10 || P.y < -10 || P.x > cv.clientWidth + 10 || P.y > cv.clientHeight + 10) continue;
+      const on = hot && hot.x === g.x && hot.y === g.y, s = on ? 7 : 5.5, x = Math.round(P.x), y = Math.round(P.y);
+      c2.beginPath(); c2.moveTo(x, y - s); c2.lineTo(x + s, y); c2.lineTo(x, y + s); c2.lineTo(x - s, y); c2.closePath();
+      c2.fillStyle = on ? '#ff5fd2' : '#ff9f1a'; c2.strokeStyle = '#1d1203'; c2.fill(); c2.stroke(); }
+    c2.restore();
+  }
+  function startXGrip(g){
+    const pr = g._pr, dir = g.dir || 'xy', hot = { x: g.x, y: g.y };
+    const fix = p => dir === 'x' ? { x: p.x, y: hot.y } : dir === 'y' ? { x: hot.x, y: p.y } : { x: p.x, y: p.y };
+    A.run('DVDGRIP', async () => {
+      const r = await A.getPoint('** ' + (g.tip || 'NẮM') + ' ** Chỉ định điểm mới' + (dir === 'x' ? ' (theo phương ngang; gõ số = dời bấy nhiêu mm)' : dir === 'y' ? ' (theo phương đứng; gõ số = dời bấy nhiêu mm)' : ''),
+        { base: hot, num: dir !== 'xy', preview: (gx, p) => { const q = fix(p); gx.ent({ type: 'LINE', layer: '0', x1: hot.x, y1: hot.y, x2: q.x, y2: q.y }, '#ff9f1a', [6, 4]); if(pr.preview){ try{ pr.preview(gx, g, q); }catch(_){} } } });
+      let to = null;
+      if(r.pt) to = fix(r.pt); else if(r.num != null && isFinite(r.num)) to = dir === 'x' ? { x: hot.x + r.num, y: hot.y } : { x: hot.x, y: hot.y + r.num };
+      if(!to || (Math.abs(to.x - hot.x) < 1e-9 && Math.abs(to.y - hot.y) < 1e-9)) return;
+      const clean = Object.assign({}, g); delete clean._pr;
+      await pr.drag(clean, to);
+    });
+  }
   function drawGrips(c2){
+    drawXGrips(c2, null);
     const sel = gripSel(); if(!sel) return;
     c2.save(); c2.lineWidth = 1; const seen = new Set();
     for(const e of sel){ if(isHiddenE(e)) continue; for(const g of gripsOf(e)){ const P = toScreen(g.x, g.y); const k = Math.round(P.x) + ',' + Math.round(P.y); if(seen.has(k)) continue; seen.add(k); if(P.x < -10 || P.y < -10 || P.x > cv.clientWidth + 10 || P.y > cv.clientHeight + 10) continue;
@@ -1318,6 +1354,8 @@
       // như AutoCAD, nhấp đúp vẫn là nhấp đúp; chỉ khi rê chuột mới vào kéo nắm
       const now = Date.now(), dbl = !!lastPress && now - lastPress.t < 500 && Math.hypot(p.x - lastPress.x, p.y - lastPress.y) <= 5;
       lastPress = dbl ? null : { t: now, x: p.x, y: p.y };
+      // ô nắm của add-in (thoi cam) trước ô nắm thường; lần nhấn thứ hai của nhấp đúp để nhấp đúp xử lý
+      if(!dbl && !ev.shiftKey){ const xg = xGripHit(p); if(xg){ ev.stopPropagation(); ev.preventDefault(); mouse = p; mouseIn = true; startXGrip(xg); return; } }
       const gh = gripHit(p);
       if(gh){ ev.stopPropagation(); ev.preventDefault(); mouse = p; mouseIn = true; gripDrag = { id: ev.pointerId, x: p.x, y: p.y, moved: false, pend: dbl ? gh : null }; try{ cv.setPointerCapture(ev.pointerId); }catch(_){} if(!dbl) startGrip(gh); return; }
       // trúng nắm kéo / tay cầm / đối tượng đã chọn -> để app xử lý (kéo sửa, kéo di chuyển)

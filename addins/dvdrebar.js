@@ -892,7 +892,12 @@ function stopWatch(){ if(!EV.on || !DVDCAD.off) return; EV.on = false; DVDCAD.of
 function onLoaded(){ HSEQ = 0; }
 // thanh của một đối tượng: chính nó (REBAR), hoặc thanh mà tag / đường rải / nhãn đoạn trỏ tới (1005 REBAR)
 function barOf(e){ if(!e || !rx(e)) return null; const t = rtype(e); if(t === 'REBAR') return e; if(t === 'TAG' || t === 'DIST' || t === 'BARLBL'){ const b = byH(rkv(e).REBAR); return b && rtype(b) === 'REBAR' ? b : null; } return null; }
-function onDbl(ev){ const b = barOf(ev.entity); if(!b) return; ev.preventDefault(); EV.pick = b; setTimeout(() => DVDCmd.run('DVDSUATHANH'), 0); }
+function onDbl(ev){ const b = barOf(ev.entity);
+  // G3 (05/12): có bảng Thuộc tính neo → nhấp đúp mở bảng (thanh: Φ / số lượng / khoảng cách; khung / đường bao cấu kiện: thông số) thay hộp thoại
+  if(dockProps()){ const r = b ? null : recOfEnt(ev.entity); if(!b && !r) return; ev.preventDefault();
+    try{ if(!DVDCAD.propertiesPalette()) DVDCAD.propertiesPalette(true); }catch(_){}
+    setTimeout(() => { try{ if(b) DVDCAD.setSelection([b]); else if(!selectInserts(r, { noZoom: true })) pushSelection([]); }catch(_){} }, 0); return; }
+  if(!b) return; ev.preventDefault(); EV.pick = b; setTimeout(() => DVDCmd.run('DVDSUATHANH'), 0); }
 
 /* ---- lệnh sửa từng thanh */
 async function pickBar(C, msg){ let b = EV.pick && DVDCAD.live(EV.pick); EV.pick = null; if(b) return (EV.lastPick = b);
@@ -1301,12 +1306,12 @@ async function cmdSchedule(C){
   }catch(err){ report(C, err, 'DVDTHONGKE'); }
 }
 
-function selectInserts(r){ const ins = insertsOf(r.block); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+function selectInserts(r, opt){ const ins = insertsOf(r.block); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   try{ selEnts.clear(); }catch(_){}
   const src = srcEnts(r); if(src.length) ins.set('__src', src);   // hình AutoCAD gốc đã nạp
   const lo = looseEnts(r); if(lo.length) ins.set('__loose', lo);   // X3: cấu kiện chèn rời
   for(const mem of ins.values()) for(const e of mem){ try{ selEnts.add(e); }catch(_){} let b = null; try{ b = entBBox(e); }catch(_){} if(b){ x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); } }
-  if(isFinite(x0) && typeof zoomToWorldRect === 'function'){ const m = Math.max(x1 - x0, y1 - y0) * 0.08; try{ zoomToWorldRect(x0 - m, y0 - m, x1 + m, y1 + m); }catch(_){} }
+  if(isFinite(x0) && !(opt && opt.noZoom) && typeof zoomToWorldRect === 'function'){ const m = Math.max(x1 - x0, y1 - y0) * 0.08; try{ zoomToWorldRect(x0 - m, y0 - m, x1 + m, y1 + m); }catch(_){} }
   try{ DVDCmd.refreshPalette && DVDCmd.refreshPalette(true); }catch(_){} try{ draw(); }catch(_){} try{ if(A.onSelChange) A.onSelChange(); }catch(_){}   // W2: báo sự kiện chọn (bảng Thuộc tính)
   return ins.size; }
 
@@ -1419,16 +1424,16 @@ function ensureDocks(){
   }catch(err){ DVDCAD.log('DVD Rebar: không dựng được bảng neo — ' + (err.message || err)); return null; }
   for(const id of [DK.ids.duan, DK.ids.tk]) peerHello(id);
   if(!DK.on){ DK.on = true; DVDCAD.on('selectionChanged', onSelChanged); DVDCAD.on('themeChanged', onTheme); DVDCAD.on('dockChanged', onDockChanged);
-    for(const n of ['commandEnded', 'undo', 'redo', 'drawingLoaded']) DVDCAD.on(n, onDrawingChanged); }
+    for(const n of ['commandEnded', 'undo', 'redo', 'drawingLoaded']) DVDCAD.on(n, onDrawingChanged); gripsOn(true); }
   return tt.frame;
 }
 // nạp lại add-in: giữ các bảng (khung không nạp lại), chỉ gỡ bộ nghe / bộ hẹn giờ của lần nạp cũ
 function docksDetach(){ for(const p of Object.values(DK.peers)) if(p.timer) clearInterval(p.timer); DK.peers = {};
-  if(DK.on && DVDCAD.off){ DK.on = false; DVDCAD.off('selectionChanged', onSelChanged); DVDCAD.off('themeChanged', onTheme); DVDCAD.off('dockChanged', onDockChanged); for(const n of ['commandEnded', 'undo', 'redo', 'drawingLoaded']) DVDCAD.off(n, onDrawingChanged); } }
+  if(DK.on && DVDCAD.off){ DK.on = false; DVDCAD.off('selectionChanged', onSelChanged); DVDCAD.off('themeChanged', onTheme); DVDCAD.off('dockChanged', onDockChanged); for(const n of ['commandEnded', 'undo', 'redo', 'drawingLoaded']) DVDCAD.off(n, onDrawingChanged); gripsOn(false); } }
 function undockAll(){ for(const id of Object.values(DK.ids)) try{ DVDCAD.undock && DVDCAD.undock(id); }catch(_){}
   try{ if(hasSec()) DVDCAD.removePropSection(SEC); }catch(_){}
   for(const p of Object.values(DK.peers)) if(p.timer) clearInterval(p.timer); DK.peers = {};
-  if(DK.on && DVDCAD.off){ DK.on = false; DVDCAD.off('selectionChanged', onSelChanged); DVDCAD.off('themeChanged', onTheme); DVDCAD.off('dockChanged', onDockChanged); for(const n of ['commandEnded', 'undo', 'redo', 'drawingLoaded']) DVDCAD.off(n, onDrawingChanged); } }
+  if(DK.on && DVDCAD.off){ DK.on = false; DVDCAD.off('selectionChanged', onSelChanged); DVDCAD.off('themeChanged', onTheme); DVDCAD.off('dockChanged', onDockChanged); for(const n of ['commandEnded', 'undo', 'redo', 'drawingLoaded']) DVDCAD.off(n, onDrawingChanged); gripsOn(false); } }
 // bắt tay với bảng tĩnh (lặp hello tới khi bảng báo ready; khung nạp lại → bắt tay lại)
 function peerHello(id){
   const p = DK.peers[id] || (DK.peers[id] = { ready: false, timer: 0, frame: null });
@@ -1440,7 +1445,7 @@ const theme = () => { try{ return DVDCAD.theme ? DVDCAD.theme() : 'dark'; }catch
 function onTheme(){ for(const id of Object.values(DK.ids)) bangPost(id, { op: 'theme', theme: theme() }); }
 function onDockChanged(ev){ if(ev && ev.id === DK.ids.tk && ev.open && !ev.collapsed && /open|expand|drawer|create/.test(ev.reason)) schedSoon(50); }
 function tkVisible(){ try{ const d = DVDCAD.docks().find(x => x.id === DK.ids.tk); return !!(d && d.open && (!d.collapsed || d.drawer)); }catch(_){ return false; } }
-function onDrawingChanged(){ clearTimeout(DK.memT); DK.memT = setTimeout(() => { pushMembers(); }, 200); if(DK.auto) schedSoon(700); }
+function onDrawingChanged(){ G3.key = null; clearTimeout(DK.memT); DK.memT = setTimeout(() => { pushMembers(); }, 200); if(DK.auto) schedSoon(700); }
 function schedSoon(ms){ clearTimeout(DK.tkT); DK.tkT = setTimeout(() => { if(!tkVisible()) return; if(A.busy && A.busy()){ schedSoon(500); return; } pushSchedule(); }, ms); }
 function status(id, text, bad){ bangPost(id, { op: 'status', text: String(text || '').slice(0, 400), bad: !!bad }); }
 
@@ -1496,7 +1501,7 @@ async function pushSelection(ents){
     msg.bar = { handle: hOf(b), mark: k.MARK || null, member: k.MEMBER || null, memberKind: r ? r.kind : null, detail: String(k.DETAIL || '0') !== '0', lines: descText(d),
       dia: +(d && d.dia != null ? d.dia : k.DIA) || 0, count: +(d && d.count != null ? d.count : k.COUNT) || 0, spacing: +(d && d.spacing != null ? d.spacing : k.SPACING) || 0 };
   } else if(recs.length === 1){
-    const r = recs[0], x = present().find(p => p.r === r) || { n: 0, s: 0, l: 0 }; DK.sel = { r };
+    const r = recs[0], x = present().find(p => p.r === r) || { n: 0, s: 0, l: 0 }; DK.sel = { r }; gripsFetch(r);
     msg.member = { kind: r.kind, catalog: r.catalog, name: r.name, xml: r.xml,
       where: [x.l ? 'thép rời · nhóm ' + (r.loose && r.loose.group) : '', x.n - (x.l ? 1 : 0) > 0 ? (x.n - (x.l ? 1 : 0)) + ' bản chèn khối ' + r.block : '', x.s ? 'hình AutoCAD gốc (' + x.s + ' đối tượng)' : ''].filter(Boolean).join(' · ') };
   }
@@ -1605,6 +1610,50 @@ async function cmdPanelEditBar(C){
     bangPost(DK.ids.tt, { op: 'applied' });
     setTimeout(() => { const nb = byH(p.handle); if(nb){ try{ DVDCAD.setSelection ? DVDCAD.setSelection([nb]) : pushSelection([nb]); }catch(_){} } }, 0);
   }catch(err){ bangPost(DK.ids.tt, { op: 'error', message: err.message || String(err) }); report(C, err, 'DVDSUATHANH'); }
+}
+
+/* ---- G3 (05/12): ô nắm theo thông số (DVDCAD.gripProvider) — một cấu kiện đang chọn (bảng Thuộc tính): lõi grips180 cho các ô (dầm: gối = L trục, đáy nhịp = H)
+   theo hệ gốc của hình; vị trí trên bản vẽ = gốc từng bản chèn / nhóm thép rời / hình gốc (originOf177). Kéo → lõi gripApply180 (thông số mới) → lệnh ẩn DVDBANGNAM
+   vẽ lại như "Lưu" của bảng (một lần U). Khối xoay / co giãn: không có ô. */
+const G3 = { key: null, r: null, list: [], seq: 0, busy: false, last: null };
+function dockProps(){ return !!(DK.on && hasSec() && DK.ttReady && DVDCAD.propertiesPalette); }
+function gripsOn(on){ try{ if(DVDCAD.gripProvider) DVDCAD.gripProvider('dvdrebar', on ? { grips: gripsList, drag: gripDrag } : null); }catch(_){} if(!on){ G3.key = null; G3.list = []; } }
+function gripOrigins(r){ const out = [], ok = e => !e.bm || (Math.abs(e.bm.a - 1) < 1e-9 && Math.abs(e.bm.d - 1) < 1e-9 && Math.abs(e.bm.b) < 1e-9 && Math.abs(e.bm.c) < 1e-9);
+  for(const mem of insertsOf(r.block).values()){ const e = mem.find(x => x.bm); if(e && ok(e)){ const o = originOf177(r, e); if(o) out.push(o); } }
+  const lo = looseEnts(r); if(lo.length){ const o = originOf177(r, lo[0]); if(o) out.push(o); }
+  if(srcEnts(r).length){ const o = originOf177(r, {}); if(o) out.push(o); }
+  return out.filter((o, i) => out.findIndex(q => Math.abs(q.x - o.x) < 1e-6 && Math.abs(q.y - o.y) < 1e-6) === i); }   // thép rời + hình gốc cùng gốc → một bộ ô
+const gripKey = r => r.kind + '\u0001' + r.name + '\u0001' + r.xml;
+async function gripsFetch(r){
+  if(!r || !CORE.ready || !CORE.methods.includes('grips180')) return;
+  const key = gripKey(r); if(G3.key === key && G3.r === r) return; if(G3.busy === key) return;
+  const seq = ++G3.seq; G3.busy = key;
+  try{ const res = await call('grips180', { kind: r.kind, xml: r.xml }); if(seq !== G3.seq) return;
+    const os = gripOrigins(r), list = [];
+    for(const o of os) for(const g of (res.grips || [])) list.push({ id: g.id, x: o.x + g.x, y: o.y + g.y, dir: g.dir, tip: g.tip });
+    G3.key = key; G3.r = r; G3.list = list; try{ DVDCAD.refreshGrips(); }catch(_){} }
+  catch(_){ if(seq === G3.seq){ G3.key = key; G3.r = r; G3.list = []; } }
+  finally{ if(G3.busy === key) G3.busy = false; } }
+function gripsList(){ const r = DK.sel && !DK.sel.bar ? DK.sel.r : null; if(!r) return [];
+  if(G3.key !== gripKey(r) || G3.r !== r){ if(G3.busy !== gripKey(r)) gripsFetch(r); return []; }
+  return G3.list; }
+async function gripDrag(g, to){
+  const r = G3.r; if(!r || !CORE.methods.includes('gripApply180')) return;
+  const res = await call('gripApply180', { kind: r.kind, xml: r.xml, id: g.id, dx: to.x - g.x, dy: to.y - g.y });
+  DK.pend = { op: 'grip', kind: r.kind, name: r.name, xml: res.xml, text: res.text };
+  setTimeout(() => runPend('DVDBANGNAM'), 30); }
+async function cmdPanelGrip(C){
+  const p = DK.pend; DK.pend = null; if(!p || p.op !== 'grip') return;
+  try{
+    const r = findRec(p.kind, p.name); if(!r){ bangPost(DK.ids.tt, { op: 'error', message: 'Bản vẽ không còn cấu kiện ' + p.name + '.' }); return; }
+    const m = await call('describe', { kind: r.kind, xml: p.xml }); if(m.error) throw new Error(m.error);
+    if(mkey(r.kind, m.name) !== mkey(r.kind, r.name) && findRec(r.kind, m.name)) throw new Error(dupMsg(r.catalog, m.name));
+    const x = await editAny176(C, r, { xml: m.xml, name: m.name }, 'DVDSUA');
+    G3.last = { kind: r.kind, name: r.name, text: p.text };
+    C.log('DVD Rebar (ô nắm): ' + r.catalog + ' ' + r.name + ' — ' + p.text + ' · ' + x.text + '. U: trả lại.');
+    bangPost(DK.ids.tt, { op: 'applied', xml: r.xml, name: r.name });
+    setTimeout(() => { try{ if(!selectInserts(r, { noZoom: true })) pushSelection([]); }catch(_){} }, 0);
+  }catch(err){ bangPost(DK.ids.tt, { op: 'error', message: err.message || String(err) }); report(C, err, 'DVDBANGNAM'); }
 }
 
 /* ======================================================================= W2 / W0 phần /cad: NOD "DVDRebar" như bản AutoCAD (DwgStore)
@@ -1910,6 +1959,7 @@ DVDCAD.addCommand('DVDCHUACOWEB', 'DVD Rebar: các nút của ribbon DVD Rebar b
 // W2: bảng neo — lệnh ẩn chạy yêu cầu của bảng Thuộc tính (không ở ribbon / Lệnh add-in), lệnh bật / tắt bảng neo
 DVDCAD.addCommand('DVDBANGLUU', 'DVD Rebar: (bảng Thuộc tính) vẽ lại cấu kiện theo thông số vừa sửa trong bảng', C => cmdPanelApply(C), { ribbon: false });
 DVDCAD.addCommand('DVDBANGSUATHANH', 'DVD Rebar: (bảng Thuộc tính) sửa thanh thép theo bảng', C => cmdPanelEditBar(C), { ribbon: false });
+DVDCAD.addCommand('DVDBANGNAM', 'DVD Rebar: (ô nắm) vẽ lại cấu kiện theo thông số vừa kéo', C => cmdPanelGrip(C), { ribbon: false });
 DVDCAD.addCommand('DVDBANGNEO', 'DVD Rebar: bật / tắt bảng neo cạnh bản vẽ (Dự án, Thống kê) + mục DVD Rebar trong bảng Thuộc tính (Properties) của DVDCAD', C => { if(typeof DVDCAD.dock !== 'function'){ C.log('DVDBANGNEO: DVDCAD này chưa có bảng neo (DVDCAD.dock).'); return; } const on = !docksOn(); put(KEY.docks, on === HOST_DOCKS ? null : (on ? '1' : '0')); dropCore(); if(on){ ensureDocks(); core().catch(() => {}); C.log('DVDBANGNEO: đã bật bảng neo DVD Rebar' + (hasSec() ? ' (Dự án, Thống kê) + mục DVD Rebar trong bảng Thuộc tính (Ctrl+1).' : '.')); } else { undockAll(); C.log('DVDBANGNEO: đã tắt bảng neo (lõi chạy ngầm như trước).'); } });
 
 /* ---- Đợt 176 C (W4 lô 1): lệnh panel Thép / Kiểm tra của bản AutoCAD — tên lệnh, lời nhắc, từ khoá như bản AutoCAD. Logic ở lõi (RPC của Web176C.cs → Pure\Core\W176C,
@@ -4862,4 +4912,4 @@ startWatch();
 // W2: trang chủ DVD Rebar (DVD_HOST.config.dvdrebar.docks) / DVDBANGNEO: dựng bảng neo + nạp lõi ngay (bảng Thuộc tính)
 if(docksOn()){ try{ ensureDocks(); core().catch(() => {}); }catch(err){ console.warn('dvdrebar docks', err); } }
 window.__dvdrebarBridge = { dispose(){ try{ DVDCAD.off('beforeSaveNod', onSaveNod179N); }catch(_){} window.removeEventListener('message', onMessage); stopWatch(); closePanel(); dropCore(); docksDetach(); clearTimeout(NODT.t); try{ DVDCAD.off('drawingLoaded', onLoadedNod); DVDCAD.off('beforeSaveNod', onBeforeSaveNod); }catch(_){} }, nod: NODT, nodRefresh, schedData, dk: DK, pushSelection, pushSchedule, pushMembers, state: S, core: CORE, db: DB, call, recOfEnt, insertsOf, hitOf, srcEnts, present,
-  insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd, buildV3, rebarObjs, barOf, byH, hOf, geomOf, ev: EV, idle: () => EV.q, looseEnts, memberItems176 };
+  insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd, buildV3, rebarObjs, barOf, byH, hOf, geomOf, ev: EV, idle: () => EV.q, looseEnts, memberItems176, g3: G3, gripsList, originOf177 };

@@ -402,6 +402,24 @@ Tay cầm: `id`, `el`, `frame`, `window`, `visible`, `collapsed`, `collapse(true
 - Sự kiện `propSectionChanged` `{ id, title, url, visible, collapsed, height, reason }` — `reason`: `create` · `update` · `show` · `hide` · `collapse` · `expand` · `remove`.
 - Bố cục bảng: tiêu đề "Thuộc tính" → dòng loại / số đối tượng đang chọn → **các mục của add-in** → Chung → Hình học… (như mục của ứng dụng trong Properties của các phần mềm CAD lớn).
 
+### Ô nắm của add-in (v6v)
+
+Add-in thêm **ô nắm riêng** (hình thoi màu cam) lên đối tượng đang chọn — ví dụ ô ở gối dầm: kéo = đổi thông số của cấu kiện rồi add-in tự vẽ lại. Ô nắm của add-in không bị giới hạn 400 đối tượng như ô nắm thường (một cấu kiện có thể hơn nghìn đối tượng mà chỉ vài ô).
+
+```js
+DVDCAD.gripProvider('vidu', {
+  grips: sel => [{ x: 1000, y: 0, dir: 'x', tip: 'GỐI 2' }],   // gọi mỗi lần vẽ lớp chọn → phải nhanh (tự nhớ theo tập chọn)
+  drag: async (g, to) => { /* đổi dữ liệu, vẽ lại */ },          // trong lệnh DVDGRIP (một bước UNDO nếu add-in sửa bản vẽ trong đó)
+  preview: (gfx, g, to) => gfx.ent({ type: 'LINE', layer: '0', x1: g.x, y1: g.y, x2: to.x, y2: to.y })   // tuỳ chọn
+});
+DVDCAD.refreshGrips();   // dữ liệu ô nắm vừa có (tính bất đồng bộ)
+```
+
+| Hàm | Mô tả |
+|---|---|
+| `gripProvider(id, { grips, drag, preview? })` · `gripProvider(id, null)` | Đăng ký / gỡ nhà cung cấp ô nắm. `dir`: `'x'` (chỉ kéo ngang), `'y'` (chỉ kéo đứng), `'xy'`; với `'x'` / `'y'` gõ số ở dòng lệnh = dời bấy nhiêu đơn vị. Nhấn vào ô → lệnh `DVDGRIP` hỏi điểm mới (có đường xem trước), xong gọi `drag(g, to)` |
+| `refreshGrips()` · `grips()` | Vẽ lại lớp chọn · danh sách ô nắm của add-in đang hiện `[{ x, y, dir, tip }]` (kiểm thử) |
+
 ### Kiểm đầu–cuối (`tools/e2e/`)
 
 `node tools/e2e/run.mjs [--only <biểu thức>] [--out <thư mục>]` — máy chủ tĩnh (cổng 5390) + Edge / Chromium headless qua CDP (chỉ thư viện có sẵn của Node ≥ 22): bài sự kiện (gom theo lệnh, COPY / MIRROR / ARRAY + nguồn, UNDO, kéo nắm bằng chuột thật, nhấp đúp), XDATA, nhóm, khối lồng, kiểu kích thước, lưu–mở DXF / DWG, **bảng neo** (v6s, 8 bài: 3 bảng trái / phải / dưới với trang thử `tools/e2e/dock-panel.html` cùng nguồn và khác nguồn, kéo thanh chia bằng chuột, thu gọn / đóng / bật lại, tải lại nhớ bố cục, canvas vẽ đúng + giữ tâm, `selectionChanged` → bảng qua `postMessage`, tối / sáng, màn hình 800 px thành ngăn trượt, `undock`). Kết quả `out/e2e.md` + `e2e.json`, tệp `out/files/*.dxf|dwg` (thư mục `out/` không commit). `tools/e2e/acad/check.ps1 -Dir out/files` mở từng tệp bằng AutoCAD (accoreconsole, khoá `%TEMP%\dvdcad_acad.lock`) → AUDIT + `check.lsp` (nhóm, DIMSTYLE, XDATA, khối, handle 1005). Bài add-in DVD Rebar: xem `addins/dvdrebar.md`.

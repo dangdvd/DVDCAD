@@ -151,6 +151,12 @@
   // đối tượng cũ (đã bị thay bởi lệnh sửa trước đó) → đối tượng đang sống cùng mã _oid
   const live = e => { if(!e) return null; const L0 = ME(); if(L0.includes(e)) return e; return (e._oid && L0.find(x => x._oid === e._oid)) || null; };
   API.live = live;
+  // ô nắm của add-in (thoi cam) trên đối tượng đang chọn: DVDCAD.gripProvider(id, { grips(sel) → [{ x, y, dir, tip }], drag(g, to), preview?(gfx, g, to) }) — null = gỡ;
+  // DVDCAD.refreshGrips() vẽ lại khi dữ liệu ô nắm của add-in vừa có (tính bất đồng bộ). Xem ADDIN-API.md "Ô nắm của add-in".
+  API.gripProvider = (id, o) => { if(!A.setGripProvider) throw new Error('DVDCAD.gripProvider: bản DVDCAD này chưa có ô nắm add-in'); if(!/^[\w.-]{1,64}$/.test(String(id || ''))) throw new Error('DVDCAD.gripProvider: id chỉ gồm chữ, số, _ . -');
+    A.setGripProvider(id, o || null); };
+  API.refreshGrips = () => { try{ A.paint(); }catch(_){} };
+  API.grips = () => (A.xGrips ? A.xGrips() : []);
   const holders = e => e.grp ? ME().filter(x => x.grp === e.grp) : [e];
   const listOf = (e, k) => e[k] || null;
   function setX(ents, app, items, msg){

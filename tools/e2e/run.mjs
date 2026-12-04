@@ -1065,6 +1065,62 @@ if (CADDIR) {
             const c = await th();
             return { ok: a.tt === "dark" && a.da === "dark" && b.tt === "light" && b.da === "light" && c.tt === "dark" && a.bg !== b.bg, detail: JSON.stringify([a, b, c]) };
         });
+        // G3 (05/12): ô nắm theo thông số (thoi cam) trên cấu kiện đang chọn — gối dầm = L trục, đáy nhịp = H; nhấp đúp mở bảng Thuộc tính
+        await step("W2", "G3 chọn D1 → ô nắm thoi cam ở gối / đáy nhịp (lõi grips180); kéo gối 2 (gõ 300) → L nhịp 1 +300, một U; kéo đáy nhịp 1 (gõ −100) → H +100", async () => {
+            await w2();
+            const selD1 = async () => { await ev("(() => { DVDAcad.cancel(true); DVDCAD.setSelection([]); const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => /D1/.test(x.innerText)); it.click(); return 1; })()");
+                return waitFor("(() => { const g = DVDCAD.grips(); return g.length ? g : null; })()", 30000); };
+            const g0 = await selD1();
+            if (!g0) return { ok: false, detail: "không có ô nắm: " + await ev("JSON.stringify({ sel: !!__dvdrebarBridge.dk.sel, g3: { key: !!__dvdrebarBridge.g3.key, n: __dvdrebarBridge.g3.list.length, busy: !!__dvdrebarBridge.g3.busy }, m: __dvdrebarBridge.core.methods.includes('grips180') })") };
+            await sleep(300); await B.shot(join(SHOTS, "g3_grips.png"));
+            const lens = "(() => { const x = __dvdrebarBridge.db.members.find(m => m.name === 'D1').xml; return { L: [...x.matchAll(/<Length>([^<]*)<\\/Length>/g)].map(m => +m[1]), H: [...x.matchAll(/<H>([^<]*)<\\/H>/g)].map(m => +m[1]) }; })()";
+            const a = await ev(lens), u0 = await ev("editUndoStack.length");
+            const L = await ev("__dvdrebarBridge.g3.list.map(g => ({ id: g.id, x: g.x, y: g.y, dir: g.dir }))");
+            const s1 = L.find(g => g.id === "sup:1"); if (!s1) return { ok: false, detail: "không có ô gối 2: " + JSON.stringify(L) };
+            // nhấp ô gối 2 → DVDGRIP hỏi điểm mới → gõ 300 (dời 300 theo phương ngang)
+            await click(await ev(`__e.scr(${s1.x}, ${s1.y})`));
+            const pr = await waitFor("DVDAcad.busy() && /GỐI 2/.test(window.__prompt || '') ? window.__prompt : null", 15000);
+            if (!pr) return { ok: false, detail: "nhấp ô nắm không mở DVDGRIP: " + await ev("String(window.__prompt || '')") };
+            await ev("DVDCmd.run('300'), 1");
+            const ch = await waitFor(`(() => { const m = __dvdrebarBridge.db.members.find(m => m.name === 'D1'); const L = [...m.xml.matchAll(/<Length>([^<]*)<\\/Length>/g)].map(m => +m[1]); return L[0] === ${a.L[0] + 300} && !DVDAcad.busy() ? 1 : 0; })()`, 60000);
+            const b = await ev(lens), u1 = await ev("editUndoStack.length");
+            const tt = await waitFor(`(() => { const d = __w2.tt(); return d && /D1/.test(d.body.innerText) && !/●/.test(d.body.innerText) ? 1 : 0; })()`, 15000);
+            // ô nắm dời theo (lấy lại sau vẽ lại) → ô đáy nhịp 1: nhấp, rồi nhấp điểm thấp hơn 100
+            const g1 = await waitFor(`(() => { const L = __dvdrebarBridge.g3.list; const s = L.find(g => g.id === 'sup:1'); return s && Math.abs(s.x - ${s1.x}) > 1 ? L.map(g => ({ id: g.id, x: g.x, y: g.y })) : null; })()`, 30000);
+            const h0 = (g1 || []).find(g => g.id === "h:0"); let hOk = false, hDet = "không có ô đáy nhịp 1";
+            if (h0) {
+                await click(await ev(`__e.scr(${h0.x}, ${h0.y})`));
+                const pr2 = await waitFor("DVDAcad.busy() && /ĐÁY NHỊP 1/.test(window.__prompt || '') ? 1 : 0", 15000);
+                await ev("DVDCmd.run('-100'), 1");   // gõ số (nhấp chuột thì OSNAP có thể bắt điểm gần — như AutoCAD)
+                const hc = await waitFor(`(() => { const x = __dvdrebarBridge.db.members.find(m => m.name === 'D1').xml; const H = [...x.matchAll(/<H>([^<]*)<\\/H>/g)].map(m => +m[1]); return JSON.stringify(H) !== ${JSON.stringify(JSON.stringify(b.H))} && !DVDAcad.busy() ? H : null; })()`, 60000);
+                hOk = !!pr2 && !!hc && hc.some((v, i) => Math.abs(v - (b.H[i] || 0) - 100) < 1e-6); hDet = `H ${JSON.stringify(b.H)} → ${JSON.stringify(hc)}`;
+            }
+            const dup = L.length !== new Set(L.map(g => g.id + "@" + g.x + "," + g.y)).size || L.filter(g => g.id === "sup:1").length !== 1;
+            const okL = !dup && !!ch && b.L[0] === a.L[0] + 300 && (a.L.length < 2 || b.L[1] === a.L[1] - 300);
+            return { ok: okL && u1 - u0 === 1 && !!tt && !!g1 && hOk, detail: `ô nắm ${L.map(g => g.id).join(",")} · L ${JSON.stringify(a.L)} → ${JSON.stringify(b.L)} · U +${u1 - u0} · Thuộc tính ${!!tt} · ô dời ${!!g1} · ${hDet}` };
+        });
+        await step("W2", "G3 nhấp đúp nét khung D1 → bảng Thuộc tính (thông số dầm, không hộp thoại); nhấp đúp thanh thép → bảng hiện thanh", async () => {
+            await w2();
+            await ev("(() => { DVDAcad.cancel(true); DVDCAD.setSelection([]); DVDCAD.propertiesPalette(false); return 1; })()");
+            const pt = await ev(`(() => { const B = __dvdrebarBridge, r = B.db.members.find(m => m.name === 'D1'), L = B.looseEnts(r);
+              const mid = e => e.type === 'LINE' ? { x: (e.x1 + e.x2) / 2, y: (e.y1 + e.y2) / 2 } : null;
+              const fr = L.filter(e => !B.barOf(e) && e.type === 'LINE' && Math.hypot(e.x2 - e.x1, e.y2 - e.y1) > 300).sort((p, q) => Math.hypot(q.x2 - q.x1, q.y2 - q.y1) - Math.hypot(p.x2 - p.x1, p.y2 - p.y1))[0];
+              const bb = L.map(e => entBBox(e)).filter(Boolean); const x0 = Math.min(...bb.map(b => b.x0)), y0 = Math.min(...bb.map(b => b.y0)), x1 = Math.max(...bb.map(b => b.x1)), y1 = Math.max(...bb.map(b => b.y1));
+              __e.zoomTo(x0, y0, x1, y1); return fr ? mid(fr) : null; })()`);
+            if (!pt) return { ok: false, detail: "không có nét khung" };
+            await sleep(300);
+            await click(await ev(`__e.scr(${pt.x}, ${pt.y})`), 2);
+            const m = await waitFor("(() => { const d = __w2.tt(); return DVDCAD.propertiesPalette() === true && d && /D1/.test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0 && selEnts.size > 0 ? 1 : 0; })()", 20000);
+            const dlg1 = await ev("__e.dlgText()");
+            await ev("(() => { DVDAcad.cancel(true); DVDCAD.setSelection([]); return 1; })()"); await sleep(300);
+            const bp = await ev(`(() => { const B = __dvdrebarBridge, r = B.db.members.find(m => m.name === 'D1'); const b = B.looseEnts(r).find(e => B.barOf(e) === e && (e.type === 'LINE' || (e.type === 'POLYLINE' && (e.vertices || []).length >= 2)));
+              if (!b) return null; if (b.type === 'LINE') return { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2 }; const v = b.vertices; return { x: (v[0].x + v[1].x) / 2, y: (v[0].y + v[1].y) / 2 }; })()`);
+            let bar = null;
+            if (bp) { await click(await ev(`__e.scr(${bp.x}, ${bp.y})`), 2);
+                bar = await waitFor("(() => { const d = __w2.tt(); return d && /Thanh/.test(d.body.innerText) && d.querySelector('.pal-form input') ? d.body.innerText.replace(/\\s+/g, ' ').slice(0, 80) : null; })()", 20000); }
+            const dlg2 = await ev("__e.dlgText()"); await ev("DVDAcad.cancel(true), 1");
+            return { ok: !!m && !dlg1 && !!bar && !dlg2, detail: `khung → thông số ${!!m} (hộp: ${dlg1 ? dlg1.slice(0, 60) : "không"}) · thanh → ${bar} (hộp: ${dlg2 ? dlg2.slice(0, 60) : "không"})` };
+        });
         // ---- Đợt 176 T (W3): hai chiều AutoCAD ↔ DVDCAD, vẽ lại giữ sửa tay — --t176 <thư mục T176_acad.dwg của bài tự kiểm AutoCAD "Đợt 176 T"> (tools/e2e/t176.mjs)
         if (arg("--t176")) { const { t176Tests } = await import("./t176.mjs"); await t176Tests({ step, ev, waitFor, sleep, getBig, HELP, W2H, CBASE, login, LIC, FAKE, DIR: resolve(arg("--t176")), DWG, B }); }
         // ---- Đợt 176 G: Thuộc tính DVD Rebar = mục trong bảng Thuộc tính của DVDCAD (DVDCAD.propSection) — --g176 [thư mục ảnh g176_*.png] (tools/e2e/g176.mjs)
