@@ -224,8 +224,11 @@
      ===================================================================== */
   const PAPERS = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], A0: [841, 1189] };
   const LK = () => 'ulay::' + bkey();
-  const ulays = () => { try{ return JSON.parse(localStorage.getItem(LK()) || '[]'); }catch(_){ return []; } };
-  const usave = L => { try{ localStorage.setItem(LK(), JSON.stringify(L)); }catch(_){} };
+  // bộ nhớ trình duyệt đầy (QuotaExceeded): giữ định nghĩa layout trong phiên (UMEM) thay vì mất lặng lẽ — layout vẫn hiện, lưu bản vẽ để giữ lâu
+  const UMEM = new Map();
+  const ulays = () => { const k = LK(); try{ return JSON.parse((UMEM.has(k) ? UMEM.get(k) : localStorage.getItem(k)) || '[]'); }catch(_){ return []; } };
+  const usave = L => { const k = LK(), s = JSON.stringify(L); try{ localStorage.setItem(k, s); UMEM.delete(k); return true; }catch(err){ UMEM.set(k, s); console.warn('layout', err);
+      if(!usave.warned){ usave.warned = true; say('Bộ nhớ trình duyệt đầy — layout chỉ giữ trong phiên này; lưu bản vẽ (DWG/DXF) để giữ lâu dài.'); } return false; } };
   const mmU = () => { try{ return unitToMM() || 1; }catch(_){ return 1; } };
   function frameOf(D){ const [W, H] = D.size; const big = Math.max(W, H) > 420; const m = big ? 10 : 5; return { x0: 20, y0: m, x1: W - m, y1: H - m }; }
   function sheetPrims(D){
@@ -301,7 +304,7 @@
   function convertFile(i, quiet){
     const L = dwgLayouts[i]; const D = fileDef(L); if(!D) return null;
     const LL = ulays().filter(x => !(x.from === D.from)); LL.push(D);
-    try{ localStorage.setItem(LK(), JSON.stringify(LL)); }catch(err){ say('Không lưu được layout "' + D.name + '" (bộ nhớ trình duyệt đầy?).'); console.warn('layout', err); return null; }
+    usave(LL);
     PSLIVE.set(bkey() + '::' + D.name, D.ps); for(const e of D.ps) if(e) e.userAdded = true;
     const cur = currentLayout === i; installLayouts(); const j = dwgLayouts.findIndex(x => x.user && x.name === D.name);
     if(j >= 0 && cur){ currentLayout = j; entities = buildPaperEntities(dwgLayouts[j]); bbDirty = true; try{ invalidateSnap(); }catch(_){} try{ draw(); A.paint(); }catch(_){} }

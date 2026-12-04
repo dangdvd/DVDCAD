@@ -26,7 +26,7 @@ const PAGE = `(() => { if (window.__l) return 1;
 
 export async function l178Tests({ step, ev, waitFor, click, sleep, saveText, saveB64, getBig }) {
     await ev(PAGE);
-    const stepL = (n, f) => step("L178", n, async () => { let r; try { r = await f(); } catch (err) { r = { ok: false, detail: "lỗi: " + (err && err.message || err) }; } if (r && !r.ok) r.detail = (r.detail || "") + " ‖ dòng lệnh: " + String(await ev("__l.log(14)")).replace(/\s+/g, " ").slice(-900); return r; });
+    const stepL = (n, f) => step("L178", n, async () => { let r; try { r = await f(); } catch (err) { r = { ok: false, detail: "lỗi: " + (err && err.message || err) }; } if (r && !r.ok) r.detail = (r.detail || "") + " ‖ localStorage: " + (await ev("(() => { let n = 0, u = 0; for (const k of Object.keys(localStorage)) { const s = (localStorage.getItem(k) || '').length + k.length; n += s; if (k.startsWith('ulay::')) u += s; } return Math.round(n / 1024) + ' KB (ulay:: ' + Math.round(u / 1024) + ' KB)'; })()")) + " ‖ dòng lệnh: " + String(await ev("__l.log(14)")).replace(/\s+/g, " ").slice(-900); return r; });
     await ev("(async () => { await __e.fresh(); localStorage.removeItem('dvdrebar:mode'); return 1; })()");
 
     await stepL("ribbon: Xuất Bản › Dàn Trang ▾ (DVDDANTRANG, DVDXUATLAYOUT, DVDKHUNGTEN, DVDGHICHU, DVDDANHMUCBV, DVDSOTO) + nút Xuất PDF; DVDCHUACOWEB không còn Dàn trang / Xuất Layout / Danh mục / Đánh số tờ / Xuất PDF", async () => {
@@ -153,5 +153,17 @@ export async function l178Tests({ step, ev, waitFor, click, sleep, saveText, sav
           return { frames: F.length, b0, b1, at0, at1, inF, dAt: [at1[0] - at0[0], at1[1] - at0[1]], dB: [b1.x0 - b0.x0, b1.y1 - b0.y1], last: __l.last() }; })()`, 300000);
         const same = r.dAt && Math.abs(r.dAt[0] - r.dB[0]) < 1 && Math.abs(r.dAt[1] - r.dB[1]) < 1;
         return { ok: !r.err && r.frames >= 1 && r.inF && same && Math.abs(r.dB[0]) > 1000, detail: JSON.stringify(r) };
+    });
+
+    await stepL("localStorage đầy (QuotaExceeded): DVDCAD.layouts.put vẫn tạo Layout (giữ trong phiên), danh sách có, đổi tên được; dọn bộ đệm thử", async () => {
+        const r = await ev(`(async () => { const keys = []; let filled = 0; const chunk = 'x'.repeat(256 * 1024);
+          try { for (let i = 0; i < 200; i++) { const k = '__e2e_fill_' + i; localStorage.setItem(k, chunk); keys.push(k); filled++; } } catch (_) { }
+          let small = 0; try { for (let i = 0; i < 4000; i++) { const k = '__e2e_fs_' + i; localStorage.setItem(k, 'x'.repeat(1024)); keys.push(k); small++; } } catch (_) { }
+          let full = false; try { localStorage.setItem('__e2e_probe', 'x'.repeat(64 * 1024)); localStorage.removeItem('__e2e_probe'); } catch (_) { full = true; }
+          let res = null, lays = [], ren = false; try { res = DVDCAD.layouts.put([{ name: 'Q-01', paper: 'A3' }, { name: 'Q-02', paper: 'A4' }]); lays = DVDCAD.layouts.list().map(x => x.name); ren = DVDCAD.layouts.rename('Q-02', 'Q-03'); lays.push('|', ...DVDCAD.layouts.list().map(x => x.name)); }
+          finally { for (const k of keys) localStorage.removeItem(k); }
+          DVDCAD.layouts.remove('Q-01'); DVDCAD.layouts.remove('Q-03');
+          return { filledKB: filled * 256 + small, full, made: res && res.made, lays, ren }; })()`, 120000);
+        return { ok: r.full && r.made && r.made.length === 2 && r.lays.includes("Q-01") && r.lays.includes("Q-02") && r.ren && r.lays.includes("Q-03"), detail: JSON.stringify(r) };
     });
 }
