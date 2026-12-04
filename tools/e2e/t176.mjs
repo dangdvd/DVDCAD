@@ -65,10 +65,10 @@ export async function t176Tests(ctx) {
     };
     // sửa một ô số của bảng Thuộc tính cho cấu kiện tên n (như bài W2): nhấp cấu kiện trong bảng Dự án → ô số đầu tiên + 50 → Lưu · vẽ lại
     const panelEdit = async n => {
-        await ev(`(() => { const it = [...__w2.da().querySelectorAll('#dwg .it')].find(x => new RegExp('\\\\b' + ${JSON.stringify(n)} + '\\\\b').test(x.innerText)); if (it) it.click(); return !!it; })()`);
+        await ev(`(() => { const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => new RegExp('\\\\b' + ${JSON.stringify(n)} + '\\\\b').test(x.innerText)); if (it) it.click(); return !!it; })()`);
         let card = 0;
         for (let i = 0; i < 4 && !card; i++) {   // bảng có thể chưa kịp nhận chọn (vừa mở bản vẽ): nhấp lại
-            if (i) await ev(`(() => { DVDAcad.cancel(true); const it = [...__w2.da().querySelectorAll('#dwg .it')].find(x => new RegExp('\\\\b' + ${JSON.stringify(n)} + '\\\\b').test(x.innerText)); if (it) it.click(); return !!it; })()`);
+            if (i) await ev(`(() => { DVDAcad.cancel(true); const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => new RegExp('\\\\b' + ${JSON.stringify(n)} + '\\\\b').test(x.innerText)); if (it) it.click(); return !!it; })()`);
             card = await waitFor(`(() => { const d = __w2.tt(); return d && new RegExp(${JSON.stringify(n)}).test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0 ? 1 : 0; })()`, 10000);
         }
         if (!card) return { err: "bảng Thuộc tính không hiện " + n + ": " + await ev("__w2.txt('dvdrebar-thuoctinh').slice(0, 200)") };
@@ -95,7 +95,7 @@ export async function t176Tests(ctx) {
             await openDwg(src, "/__t176/" + encodeURIComponent(src));
             const auto = await waitFor(`(() => { const r = __t.mem(${JSON.stringify(want.name)}); return r && (r.src && r.src.group || r.loose) && !DVDAcad.busy() ? 1 : 0; })()`, 120000);
             if (!auto) return { ok: false, detail: "không tự nạp: " + await ev("JSON.stringify({ mem: __w2.mem(), nod: (DVDCAD.dictionary('DVDRebar') || []).map(n => n.name), dlg: __e.dlgText().slice(0, 200) })") };
-            const da = await waitFor(`[...__w2.da().querySelectorAll('#dwg .it')].some(x => /${want.name}/.test(x.innerText)) ? 1 : 0`, 30000);
+            const da = await waitFor(`[...__w2.da().querySelectorAll('#tree .it:not(.prj)')].some(x => /${want.name}/.test(x.innerText)) ? 1 : 0`, 30000);
             const r = await ev(`(async () => { const r = __t.mem(${JSON.stringify(want.name)}); const E = __t.ents(r); const s = await __t.sched(null);
               return { src: r.src ? { group: r.src.group, at: r.src.at } : null, loose: !!r.loose, n: __t.uniq(E).length, bars: __t.counted(E).length, s, dang: __t.dangling(),
                 edited: ${want.edited ? `__t.nDia(E, ${want.edited.dia})` : "null"}, members: __w2.mem() }; })()`, 120000);

@@ -1433,7 +1433,9 @@ function pushMembers(){
   if(!DK.peers[DK.ids.duan] || !DK.peers[DK.ids.duan].ready) return;
   const members = present().map(x => ({ kind: x.r.kind, catalog: x.r.catalog, name: x.r.name, n: x.l ? x.n - 1 : x.n, loose: x.l, src: x.s, data: !!x.r.src }));
   const ks = (CORE.kinds || []).filter(k => k.create && k.draw).map(k => ({ id: k.kind, catalog: k.catalog }));
-  bangPost(DK.ids.duan, { op: 'members', members, kinds: ks, selected: DK.sel && DK.sel.r ? { kind: DK.sel.r.kind, name: DK.sel.r.name } : null });
+  // G1 (04/12): mọi loại theo thứ tự của lõi (cây như /du-an — cả loại chưa có cấu kiện, "+" chỉ khi bản web tạo + vẽ được)
+  const all = (CORE.kinds || []).map(k => ({ id: k.kind, catalog: k.catalog, canNew: !!(k.create && k.draw) }));
+  bangPost(DK.ids.duan, { op: 'members', members, kinds: ks, allKinds: all, selected: DK.sel && DK.sel.r ? { kind: DK.sel.r.kind, name: DK.sel.r.name } : null });
 }
 async function pushProject(){
   if(!DK.peers[DK.ids.duan] || !DK.peers[DK.ids.duan].ready) return;
@@ -1498,7 +1500,22 @@ async function onBang(id, d){
     if(id === DK.ids.duan){ try{ if(!CORE.kinds) await kinds(); }catch(_){} pushMembers(); pushProject(); } else { bangPost(id, { op: 'auto', on: DK.auto }); if(tkVisible()) pushSchedule(); } return; }
   if(id === DK.ids.duan){
     const r = d.kind != null ? findRec(d.kind, d.name) : null;
-    if(op === 'select'){ if(r){ const n = selectInserts(r); if(!n) bangPost(DK.ids.tt, { op: 'select', count: 0, member: { kind: r.kind, catalog: r.catalog, name: r.name, xml: r.xml, where: 'chỉ dữ liệu (không có hình trên bản vẽ)' } }); } return; }
+    if(op === 'select' || op === 'open'){ if(r){
+        // G1: nhấp đúp trong cây = mở bảng Properties (mục DVD Rebar hiện thông số) — mở TRƯỚC khi chọn (chọn lúc bảng đóng rồi mới mở: mục DVD Rebar treo ở lần Lưu sau)
+        if(op === 'open') try{ if(DVDCAD.propertiesPalette && !DVDCAD.propertiesPalette()) DVDCAD.propertiesPalette(true); }catch(_){}
+        const n = selectInserts(r); if(!n) bangPost(DK.ids.tt, { op: 'select', count: 0, member: { kind: r.kind, catalog: r.catalog, name: r.name, xml: r.xml, where: 'chỉ dữ liệu (không có hình trên bản vẽ)' } }); }
+      return; }
+    // G1: thanh đầu bảng (Mới / đổi tên / Mở JSON / Xuất JSON / Dự án đã lưu) gọi lõi qua add-in — chỉ các lệnh dự án web; Xuất JSON kèm cấu kiện của bản vẽ
+    if(op === 'rpc'){
+      const RPC = ['projectNew', 'projectRename', 'projectOpenJson', 'projectExportJson', 'projectsSaved', 'projectsOpen'], m = String(d.method || '');
+      const reply = o => bangPost(id, Object.assign({ op: 'rpc', id: d.id }, o));
+      if(!RPC.includes(m)){ reply({ ok: false, error: 'Lệnh không được phép: ' + m }); return; }
+      try{ if(!CORE.ready) await core(); if(!has(m)){ reply({ ok: false, error: 'Lõi DVD Rebar chưa có lệnh ' + m + ' (cập nhật trang DVD Rebar web).' }); return; }
+        const p = Object.assign({}, d.params || {});
+        if(m === 'projectExportJson'){ p.items = DB.members.map(x => ({ kind: x.kind, name: x.name, xml: x.xml })); p.title = String(docName() || 'Bản vẽ').replace(/\.[^.]+$/, ''); }
+        reply({ ok: true, result: await call(m, p) }); }
+      catch(err){ reply({ ok: false, error: (err && err.message) || String(err) }); }
+      return; }
     const MA = { insert: 'ins', rename: 'ren', copy: 'dup', delete: 'del' };
     if(MA[op] && r){ DK.manage = { a: MA[op], r }; runCmd('DVDQUANLY'); return; }
     if(op === 'new' && d.kind){ DK.newKind = String(d.kind); runCmd('DVDVE'); return; }

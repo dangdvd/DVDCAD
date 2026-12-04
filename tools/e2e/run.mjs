@@ -854,30 +854,30 @@ if (CADDIR) {
             const ready = await waitFor("(() => { const B = window.__dvdrebarBridge; return B && B.core.ready && B.core.dock && B.dk.peers['dvdrebar-duan'] && B.dk.peers['dvdrebar-duan'].ready ? 1 : 0; })()", 150000);
             // lần đầu mở /cad/ service worker của DVDCAD cài xong có thể tải lại trang: đọc lại tới khi trang ổn định (hàm trợ giúp cài lại sau mỗi lần nạp)
             const r = await waitFor(`(() => { const B = window.__dvdrebarBridge; if (!window.DVDCAD || !B || !B.core.ready || !(B.dk.peers['dvdrebar-duan'] || {}).ready) return null; ${W2H};
-              const tt = __w2.txt('dvdrebar-thuoctinh'), da = __w2.txt('dvdrebar-duan'); if (!/Thuộc tính/i.test(tt) || !/Bản vẽ/i.test(da)) return null;
-              return { docks: DVDCAD.docks().map(d => d.id + ':' + d.side + ':' + (d.open ? 'mở' : 'đóng')), secs: DVDCAD.propSections().map(s => s.id), pal: DVDCAD.propertiesPalette(), core: B.core.url, tt: tt.slice(0, 160), da: da.slice(0, 160), daOk: /Bản vẽ/i.test(da), home: DVD_HOST.home, sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent) }; })()`, 120000) || {};
+              const tt = __w2.txt('dvdrebar-thuoctinh'), da = __w2.txt('dvdrebar-duan'); if (!/Thuộc tính/i.test(tt) || !/DẦM/.test(da)) return null;
+              return { docks: DVDCAD.docks().map(d => d.id + ':' + d.side + ':' + (d.open ? 'mở' : 'đóng')), secs: DVDCAD.propSections().map(s => s.id), pal: DVDCAD.propertiesPalette(), core: B.core.url, tt: tt.slice(0, 160), da: da.slice(0, 160), daOk: /DẦM/.test(da) && __w2.da().querySelectorAll('#tree .cat').length >= 10, home: DVD_HOST.home, sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent) }; })()`, 120000) || {};
             await w2();
             const ok = !!old && !!ready && !!r.docks && ["dvdrebar-duan:left:mở", "dvdrebar-thongke:bottom:đóng"].every(x => r.docks.includes(x)) && !r.docks.some(x => /thuoctinh/.test(x)) && (r.secs || []).includes("dvdrebar") && r.pal === true
               && /nhung=bang/.test(r.core) && /muc=1/.test(r.core) && /Thuộc tính/i.test(r.tt) && r.daOk && r.home === "/du-an" && r.sb.length === 2;
             return { ok, detail: (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
         });
-        await step("W2", "bảng Dự án › ＋ Vẽ mới › Dầm → hộp thông số → điểm chèn → D1 trên bản vẽ + trong bảng Dự án", async () => {
+        await step("W2", "bảng Dự án › DẦM ＋ → hộp thông số → điểm chèn → D1 trên bản vẽ + trong bảng Dự án", async () => {
             await w2(); await ev("__e.fresh()");
-            const n = await ev(`(() => { const d = __w2.da(), s = d.getElementById('newKind'); if (![...s.options].some(o => o.value === 'beam')) return 0; __w2.setVal(s, 'beam'); return s.options.length; })()`);
+            const n = await ev(`(() => { const b = __w2.da().querySelector('#tree button[data-new=beam]'); if (!b || b.disabled) return 0; b.click(); return 1; })()`);
             if (!n) return { ok: false, detail: "bảng Dự án chưa có danh sách loại: " + await ev("__w2.txt('dvdrebar-duan').slice(0, 200)") };
             const okd = await ev("__e.clickOk('Vẽ', 120000)", 130000);
             if (!okd) return { ok: false, detail: "không thấy hộp thông số: " + await ev("__e.dlgText().slice(0, 200)") };
             await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
             await ev("(async () => { DVDCmd.run('5000,3000'); await __e.idle(60000); return 1; })()", 70000);
-            const da = await waitFor("[...__w2.da().querySelectorAll('#dwg .it')].some(x => /D1/.test(x.innerText)) ? __w2.txt('dvdrebar-duan') : null", 20000);
+            const da = await waitFor("[...__w2.da().querySelectorAll('#tree .it:not(.prj)')].some(x => /D1/.test(x.innerText)) ? __w2.txt('dvdrebar-duan') : null", 20000);
             const r = await ev("({ mem: __w2.mem(), bars: __dvdrebarBridge.rebarObjs().length })");
             return { ok: r.mem.includes("D1") && r.bars > 10 && !!da, detail: JSON.stringify(r) + " · bảng: " + String(da || "").replace(/\s+/g, " ").slice(0, 160) };
         });
         await step("W2", "nhấp D1 trong bảng Dự án → bản vẽ chọn + phóng tới; bảng Thuộc tính hiện thông số dầm (ParamSheet)", async () => {
             await w2();
-            await ev("(() => { const it = __w2.da().querySelector('#dwg .it'); it.click(); return 1; })()");
+            await ev("(() => { const it = __w2.da().querySelector('#tree .it:not(.prj)'); it.click(); return 1; })()");
             const tt = await waitFor("(() => { const d = __w2.tt(); return d && /D1/.test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0 ? d.body.innerText : null; })()", 30000);
-            const r = await ev("({ sel: selEnts.size, cards: __w2.tt().querySelectorAll('.ps-card').length, on: !!__w2.da().querySelector('#dwg .it.on') })");
+            const r = await ev("({ sel: selEnts.size, cards: __w2.tt().querySelectorAll('.ps-card').length, on: !!__w2.da().querySelector('#tree .it.on') })");
             return { ok: !!tt && r.sel > 0 && r.cards > 0 && r.on, detail: JSON.stringify(r) + " · " + String(tt || "").replace(/\s+/g, " ").slice(0, 200) };
         });
         await step("W2", "sửa một ô trong bảng Thuộc tính → Lưu · vẽ lại → dữ liệu + hình đổi, một U trả lại", async () => {
@@ -915,23 +915,50 @@ if (CADDIR) {
             const rows = await ev("__w2.tk().querySelectorAll('tbody tr').length");
             return { ok: /kg/.test(t1) && rows > 3, detail: `${t1} · ${rows} dòng` };
         });
-        await step("W2", "Dự án web: Ghi bản vẽ → dự án (kho trình duyệt của /du-an); xoá D1 khỏi bản vẽ; Chèn D1 từ dự án web lại vào bản vẽ", async () => {
+        await step("W2", "Dự án web: Ghi vào dự án (kho trình duyệt của /du-an); xoá D1 khỏi bản vẽ; Chèn D1 từ dự án web lại vào bản vẽ", async () => {
             await w2();
             await ev("__w2.da().getElementById('btnPut').click(), 1");
             const st = await waitFor("/Đã ghi/.test(__w2.da().getElementById('status').textContent) ? __w2.da().getElementById('status').textContent : null", 30000);
             const saved = await ev("(() => { const t = localStorage.getItem('dvdrebar.web.project.v1') || ''; return /D1/.test(t) ? t.length : 0; })()");
-            await ev("(() => { const it = [...__w2.da().querySelectorAll('#dwg .it')].find(x => /D1/.test(x.innerText)); it.querySelector('[data-a=delete]').click(); return 1; })()");
+            await ev("(() => { const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => /D1/.test(x.innerText)); it.dispatchEvent(new (__w2.da().defaultView.MouseEvent)('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 200 })); const mb = __w2.da().querySelector('#menu [data-a=delete]'); mb.click(); return 1; })()");
             const del = await ev("__e.clickOk('Xoá', 30000)", 40000);
             await ev("__e.idle(30000)", 40000);
             const gone = await waitFor("!__w2.mem().includes('D1') ? 1 : 0", 20000);
             await ev("__w2.da().getElementById('btnReload').click(), 1");
-            const can = await waitFor("(() => { const it = [...__w2.da().querySelectorAll('#web .it')].find(x => /D1/.test(x.innerText)); const b = it && it.querySelector('[data-a=projectInsert]'); return b && !b.disabled ? 1 : 0; })()", 20000);
+            const can = await waitFor("(() => { const it = [...__w2.da().querySelectorAll('#tree .it.prj')].find(x => /D1/.test(x.innerText)); if (!it) return 0; it.dispatchEvent(new (__w2.da().defaultView.MouseEvent)('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 200 })); const mb = __w2.da().querySelector('#menu [data-a=projectInsert]'); const ok = mb && !mb.disabled ? 1 : 0; __w2.da().getElementById('menu').hidden = true; return ok; })()", 20000);
             if (!can) return { ok: false, detail: `ghi: ${st} · lưu ${saved} B · xoá ${del}/${!!gone} · không thấy D1 ở dự án web: ` + await ev("__w2.txt('dvdrebar-duan').slice(0, 300)") };
-            await ev("(() => { const it = [...__w2.da().querySelectorAll('#web .it')].find(x => /D1/.test(x.innerText)); it.querySelector('[data-a=projectInsert]').click(); return 1; })()");
+            await ev("(() => { const it = [...__w2.da().querySelectorAll('#tree .it.prj')].find(x => /D1/.test(x.innerText)); it.dispatchEvent(new (__w2.da().defaultView.MouseEvent)('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 200 })); const mb = __w2.da().querySelector('#menu [data-a=projectInsert]'); mb.click(); return 1; })()");
             await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
             await ev("(async () => { DVDCmd.run('7000,2000'); await __e.idle(60000); return 1; })()", 70000);
             const back = await waitFor("__w2.mem().includes('D1') ? 1 : 0", 20000);
             return { ok: !!st && saved > 0 && del && !!gone && !!back, detail: `ghi: ${st} · kho ${saved} B · xoá ${del}/${!!gone} · chèn lại từ dự án web: ${!!back}` };
+        });
+        // G1 (04/12): bảng Dự án là cây như /du-an — mọi loại + số đếm + "+", gộp bản vẽ / dự án web; thanh đầu: đổi tên, Xuất JSON, Mới, Mở JSON, Dự án đã lưu; nhấp đúp = Properties
+        await step("W2", "G1 cây cấu kiện: đủ loại (DẦM 1, loại trống ghi Chưa có.) · đổi tên dự án · Xuất JSON có D1 · Mới (dự án trống) · Mở JSON lấy lại D1 · Dự án đã lưu · nhấp đúp D1 → Properties", async () => {
+            await w2();
+            const rpcT = (m, p) => ev(`new Promise(res => { const w = __w2.da().defaultView, id = 900000 + (++window.__g1n || (window.__g1n = 1)); const f = e => { const d = e.data; if (d && d.op === 'rpc' && d.id === id) { w.removeEventListener('message', f); res(d); } };
+              w.addEventListener('message', f); w.dvdBang.send({ op: 'rpc', id, method: ${JSON.stringify(m)}, params: ${JSON.stringify(p || {})} }); setTimeout(() => res({ ok: false, error: 'hết giờ' }), 60000); })`, 70000);
+            const tree = await ev(`(() => { const d = __w2.da(), cats = [...d.querySelectorAll('#tree .cat')].map(c => c.innerText.replace(/\\s+/g, ' ').trim());
+              return { n: cats.length, beam: cats.find(c => /^DẦM\\b/.test(c)) || '', none: [...d.querySelectorAll('#tree .cat')].filter(c => +c.querySelector('.cc').textContent > 0 || (c.nextElementSibling && c.nextElementSibling.classList.contains('none'))).length - cats.length, add: d.querySelectorAll('#tree button[data-new]:not(:disabled)').length }; })()`);
+            await ev(`(() => { const t = __w2.da().getElementById('title'); t.value = 'Dự án G1'; t.dispatchEvent(new (__w2.da().defaultView.Event)('change')); return 1; })()`);
+            const ren = await waitFor("(() => { try { return JSON.parse(localStorage.getItem('dvdrebar.web.project.v1') || '{}').title === 'Dự án G1' ? 1 : 0; } catch (_) { return 0; } })()", 30000);
+            const ex = await rpcT("projectExportJson");
+            const exOk = !!(ex.ok && ex.result && /D1/.test(ex.result.json) && ex.result.title === "Dự án G1" && /\.json$/.test(ex.result.file));
+            const nw = await rpcT("projectNew", { title: "Dự án trống" });
+            await ev("__w2.da().getElementById('btnReload').click(), 1");
+            const empty = await waitFor("(() => { const d = __w2.da(); return d.getElementById('title').value === 'Dự án trống' && !d.querySelector('#tree .it.prj') ? 1 : 0; })()", 20000);
+            // Mở JSON: tệp vừa xuất đặt vào biến trang rồi gửi như bảng gửi
+            await ev(`window.__g1json = ${JSON.stringify(ex.result ? ex.result.json : "")}, 1`);
+            const op2 = await ev(`new Promise(res => { const w = __w2.da().defaultView, id = 800001; const f = e => { const d = e.data; if (d && d.op === 'rpc' && d.id === id) { w.removeEventListener('message', f); res(d); } };
+              w.addEventListener('message', f); w.dvdBang.send({ op: 'rpc', id, method: 'projectOpenJson', params: { json: window.__g1json } }); setTimeout(() => res({ ok: false, error: 'hết giờ' }), 60000); })`, 70000);
+            await ev("__w2.da().getElementById('btnReload').click(), 1");
+            const back = await waitFor("(() => { const d = __w2.da(); return d.getElementById('title').value === 'Dự án G1' ? 1 : 0; })()", 20000);
+            const sv = await rpcT("projectsSaved");
+            await ev("(() => { try { DVDCAD.propertiesPalette(false); } catch (_) {} return 1; })()");
+            await ev(`(() => { const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => /D1/.test(x.innerText)); it.dispatchEvent(new (__w2.da().defaultView.MouseEvent)('dblclick', { bubbles: true })); return 1; })()`);
+            const pal = await waitFor("DVDCAD.propertiesPalette() === true && selEnts.size > 0 ? 1 : 0", 15000);
+            const r = { tree, ren: !!ren, exOk, nw: nw.ok, empty: !!empty, open: op2.ok && op2.result && op2.result.total, back: !!back, saved: sv.ok && Array.isArray(sv.result.projects), pal: !!pal };
+            return { ok: tree.n >= 10 && /^DẦM 1\b/.test(tree.beam) && tree.none === 0 && tree.add > 3 && r.ren && exOk && nw.ok && r.empty && r.open >= 1 && r.back && r.saved && r.pal, detail: JSON.stringify(r) };
         });
         await step("W2", "lưu DXF 2018 + DWG 2018 ở /cad → NOD DVDRebar (BEAMS) có D1, LinkGroup = handle mới của nhóm DVDR_beam_D1; mở lại DXF / DWG vẫn khớp", async () => {
             await w2();
@@ -968,7 +995,7 @@ if (CADDIR) {
             const dlg = await waitFor("__w2.mem().includes('D1') && !DVDAcad.busy() ? 1 : 0", 60000);
             if (!dlg) return { ok: false, detail: "không tự nạp: " + await ev("JSON.stringify({ mem: __w2.mem(), nod: (DVDCAD.dictionary('DVDRebar') || []).map(n => n.name), dlg: __e.dlgText().slice(0, 200) })") };
             await ev("__e.idle(60000)", 70000);
-            const da = await waitFor("[...__w2.da().querySelectorAll('#dwg .it')].some(x => /D1/.test(x.innerText)) ? 1 : 0", 30000);
+            const da = await waitFor("[...__w2.da().querySelectorAll('#tree .it:not(.prj)')].some(x => /D1/.test(x.innerText)) ? 1 : 0", 30000);
             const r = await ev("({ mem: __w2.mem(), src: __dvdrebarBridge.db.members.map(m => m.name + (m.src ? ':gốc' : '')) })");
             return { ok: !!da && r.mem.includes("D1"), detail: JSON.stringify(r) };
         });

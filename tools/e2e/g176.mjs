@@ -78,7 +78,7 @@ export async function g176Tests(ctx) {
 
     await step("G176", "chọn cấu kiện D1 (bảng Dự án) → mục DVD Rebar: ParamSheet; sửa một ô → Lưu · vẽ lại → dữ liệu + hình đổi, một U", async () => {
         await ensure();
-        await ev("(() => { const it = [...__w2.da().querySelectorAll('#dwg .it')].find(x => /D1/.test(x.innerText)); if (it) it.click(); return !!it; })()");
+        await ev("(() => { const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => /D1/.test(x.innerText)); if (it) it.click(); return !!it; })()");
         let card = await waitSec("/D1/.test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0", 30000);
         await sleep(900);
         const g = await ev("__g.geo()");
