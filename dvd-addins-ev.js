@@ -16,7 +16,7 @@
   A.newOid = newOid;
 
   /* ---------------- người nghe ---------------- */
-  const NAMES = ['appended', 'modified', 'erased', 'commandWillStart', 'commandEnded', 'commandCancelled', 'grip', 'doubleclick', 'undo', 'redo', 'drawingLoaded', 'selectionChanged', 'dockChanged', 'themeChanged', 'beforeSaveNod', 'propSectionChanged'];   // selectionChanged / dockChanged / themeChanged / propSectionChanged (G176): dvd-addins-dock.js (W1); beforeSaveNod: dvd-acad-dxf.js (W2)
+  const NAMES = ['appended', 'modified', 'erased', 'commandWillStart', 'commandEnded', 'commandCancelled', 'grip', 'doubleclick', 'undo', 'redo', 'drawingLoaded', 'selectionChanged', 'dockChanged', 'themeChanged', 'beforeSaveNod', 'propSectionChanged', 'layoutChanged'];   // selectionChanged / dockChanged / themeChanged / propSectionChanged (G176): dvd-addins-dock.js (W1); beforeSaveNod: dvd-acad-dxf.js (W2)
   const L = new Map(NAMES.map(n => [n, []]));
   const norm = n => { const k = NAMES.find(x => x.toLowerCase() === String(n || '').toLowerCase()); if(!k) throw new Error('Sự kiện không có: ' + n + ' (có: ' + NAMES.join(', ') + ')'); return k; };
   const emit = (name, ev) => { const a = L.get(name); if(!a || !a.length) return ev; for(const f of a.slice()){ try{ f(ev); }catch(err){ console.error('DVDCAD.on(' + name + ')', err); try{ A.log('Add-in lỗi trong sự kiện ' + name + ': ' + (err && err.message || err)); }catch(_){} } } return ev; };
@@ -157,6 +157,36 @@
     A.setGripProvider(id, o || null); };
   API.refreshGrips = () => { try{ A.paint(); }catch(_){} };
   API.grips = () => (A.xGrips ? A.xGrips() : []);
+  // thanh thẻ của add-in trên vùng vẽ (v6w): DVDCAD.viewBar(id, { items: [{ id, text, title, on, disabled }], onClick(itemId, rect) }) — null = gỡ. Nút nổi giữa mép trên
+  // vùng vẽ (như thẻ Xem trước / Thống kê / 3D của một ứng dụng), không co vùng vẽ; nhiều add-in → mỗi add-in một nhóm. Xem ADDIN-API.md "Thanh thẻ trên vùng vẽ".
+  const VB = new Map();
+  function vbEl(){ let el = document.getElementById('acadVB'); if(el) return el; const st = document.querySelector('.stage'); if(!st) return null;
+    if(!document.getElementById('acadVBcss')){ const s = document.createElement('style'); s.id = 'acadVBcss'; s.textContent =
+      '#acadVB{position:absolute;top:5px;left:50%;transform:translateX(-50%);z-index:7;display:flex;gap:8px;font:12px system-ui,sans-serif;pointer-events:none;max-width:calc(100% - 330px);overflow:hidden}' +
+      '#acadVB .vbg{display:flex;gap:1px;pointer-events:auto;background:rgba(20,25,33,.82);border:1px solid #3d4654;border-radius:5px;padding:2px}' +
+      '#acadVB button{font:inherit;color:#c4ccd8;background:transparent;border:0;border-radius:3px;padding:3px 10px;cursor:pointer;white-space:nowrap}' +
+      '#acadVB button:hover:not(:disabled){background:rgba(70,82,100,.9);color:#fff}#acadVB button.on{background:#2f6fd6;color:#fff}#acadVB button:disabled{opacity:.45;cursor:default}' +
+      '#acadVB.lt .vbg{background:rgba(246,248,251,.92);border-color:#c5ccd6}#acadVB.lt button{color:#2b3340}#acadVB.lt button:hover:not(:disabled){background:#dfe5ee;color:#000}#acadVB.lt button.on{background:#2f6fd6;color:#fff}';
+      document.head.appendChild(s); }
+    el = document.createElement('div'); el.id = 'acadVB'; st.appendChild(el);
+    el.addEventListener('pointerdown', e => e.stopPropagation()); el.addEventListener('mousedown', e => e.stopPropagation()); el.addEventListener('wheel', e => e.stopPropagation());
+    el.addEventListener('click', e => { const b = e.target.closest('button[data-vb]'); if(!b || b.disabled) return; e.stopPropagation(); const o = VB.get(b.dataset.vb);
+      if(o && o.onClick) try{ o.onClick(b.dataset.it, b.getBoundingClientRect()); }catch(err){ console.error('DVDCAD.viewBar(' + b.dataset.vb + ')', err); } });
+    return el; }
+  function vbRender(){ const el = vbEl(); if(!el) return; const q = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    el.innerHTML = [...VB].map(([id, o]) => '<span class="vbg">' + o.items.map(it => '<button data-vb="' + q(id) + '" data-it="' + q(it.id) + '"' + (it.on ? ' class="on"' : '') + (it.disabled ? ' disabled' : '') + (it.title ? ' title="' + q(it.title) + '"' : '') + '>' + q(it.text) + '</button>').join('') + '</span>').join('');
+    el.style.display = VB.size ? '' : 'none'; let lt = false; try{ lt = API.theme && API.theme() === 'light'; }catch(_){} el.classList.toggle('lt', !!lt); }
+  API.viewBar = (id, def) => { id = String(id || ''); if(!/^[\w.-]{1,64}$/.test(id)) throw new Error('DVDCAD.viewBar: id chỉ gồm chữ, số, _ . -');
+    if(!def) VB.delete(id);
+    else VB.set(id, { items: (Array.isArray(def.items) ? def.items : []).slice(0, 16).filter(x => x && x.id != null).map(x => ({ id: String(x.id), text: String(x.text == null ? x.id : x.text), title: x.title ? String(x.title) : '', on: !!x.on, disabled: !!x.disabled })), onClick: typeof def.onClick === 'function' ? def.onClick : null });
+    vbRender(); return true; };
+  API.viewBars = () => [...VB].map(([id, o]) => ({ id, items: o.items.map(x => Object.assign({}, x)) }));
+  API.on('themeChanged', () => { if(VB.size) vbRender(); });
+  // layoutChanged (v6w): đổi giữa Model và layout giấy { name: tên layout | 'Model', model: true | false }
+  if(typeof window.switchLayout === 'function'){ const _sl = window.switchLayout; window.switchLayout = function(){ const r = _sl.apply(this, arguments);
+    try{ const Lc = (typeof dwgLayouts !== 'undefined' && typeof currentLayout !== 'undefined') ? dwgLayouts[currentLayout] : null; emit('layoutChanged', { name: Lc && !Lc.isModel ? Lc.name : 'Model', model: !Lc || !!Lc.isModel }); }catch(_){}
+    return r; }; }
+  API.currentLayout = () => { try{ const Lc = dwgLayouts[currentLayout]; return Lc && !Lc.isModel ? Lc.name : 'Model'; }catch(_){ return 'Model'; } };
   const holders = e => e.grp ? ME().filter(x => x.grp === e.grp) : [e];
   const listOf = (e, k) => e[k] || null;
   function setX(ents, app, items, msg){

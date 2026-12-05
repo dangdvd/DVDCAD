@@ -60,7 +60,7 @@
   document.addEventListener('pointerdown', e => {
     if(!multi() || e.button > 1) return; const c = document.getElementById('cv'); if(!c) return; const rc = c.getBoundingClientRect();
     const x = e.clientX - rc.left, y = e.clientY - rc.top; if(x < 0 || y < 0 || x > rc.width || y > rc.height) return;
-    if(!e.target || !(e.target === c || (e.target.closest && e.target.closest('.stage')) )) return; if(e.target.closest && e.target.closest('button,input,select,.zoom,#dvdCmd,#dvdProps,#acadVP')) return;
+    if(!e.target || !(e.target === c || (e.target.closest && e.target.closest('.stage')) )) return; if(e.target.closest && e.target.closest('button,input,select,.zoom,#dvdCmd,#dvdProps,#acadVP,#acadVB')) return;
     const i = VP.tiles.findIndex(t => { const R = rectOf(t); return x >= R.x && x <= R.x + R.w && y >= R.y && y <= R.y + R.h; });
     if(i >= 0 && i !== VP.active){ activateTile(i); e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);

@@ -355,6 +355,19 @@ Người dùng chọn **một bảng** (như AutoCAD): bảng neo phải "Thuộ
 - Bảng Thuộc tính **mở mặc định** ở trang chủ DVD Rebar: lần đầu sau bản này (`localStorage` `dvdrebar:g176props` chưa có) add-in mở bảng một lần (người dùng trước đó đã đóng bảng Thuộc tính DVD Rebar cũ); sau đó theo lựa chọn của người dùng (Ctrl+1 / nút trên thanh trạng thái).
 - Bảng neo trái "Dự án DVD Rebar" và dưới "Thống kê thép" giữ nguyên; thanh trạng thái còn hai nút; `DVDBANGNEO` / DVDCAIDAT bật / tắt cả hai bảng + mục; bố cục cũ của bảng phải (`dvd:dock:dvdrebar-thuoctinh`) được xoá.
 
+### G5 (05/12) — thanh thẻ trên vùng vẽ
+
+Khi có bảng neo, add-in đặt nhóm thẻ `DVDCAD.viewBar('dvdrebar', …)` (ADDIN-API.md › "Thanh thẻ trên vùng vẽ") giữa mép trên vùng vẽ, như thanh thẻ của trang `/du-an`:
+
+| Thẻ | Làm gì |
+|---|---|
+| **Bản vẽ** | về Model (sáng khi đang ở Model) |
+| **Xem trước 2D** | layout **"Xem trước"** của cấu kiện đang chọn (cây trái hoặc nhấp trên bản vẽ): khổ A3 ngang, một khung nhìn lề 10 mm, tỉ lệ chuẩn nhỏ nhất vừa hình (1:50, 1:100…); thẻ ghi tên cấu kiện. Khi đang xem: chọn cấu kiện khác → dựng lại cho cấu kiện đó; **Lưu · vẽ lại** / **Sửa thanh** trong bảng Thuộc tính → về Model vẽ lại (hình thuộc Model) rồi quay lại "Xem trước" dựng theo hình mới. Chưa chọn cấu kiện: thẻ tắt. Ô nắm G3 chỉ hiện ở Model |
+| **Thống kê thép** | bật / tắt bảng dưới (sáng khi bảng mở) |
+| **Mặt bằng** · **3D** · **Kiểm lỗi** | chạy `DVDVEMB` · `DVDMOHINH3D` · `DVDKIEMTRA` |
+
+Layout "Xem trước" là layout giấy bình thường (ghi ra DXF / DWG, xoá bằng LAYOUT như mọi layout). Tải SVG / DXF / PDF theo khoá bản quyền: chưa làm (dùng `DVDXUATPDF` / lưu tệp như cũ). e2e (`--w2`): "G5 thanh thẻ…"; ảnh `g5_preview.png`.
+
 ### G3 (05/12) — ô nắm theo thông số, nhấp đúp mở bảng Thuộc tính
 
 - **Ô nắm thoi cam** (`DVDCAD.gripProvider('dvdrebar', …)`, ADDIN-API.md › "Ô nắm của add-in") trên **một cấu kiện** đang chọn (bảng Thuộc tính đang hiện thông số của nó). Lõi `grips180 { kind, xml }` trả ô theo hệ gốc của hình; vị trí trên bản vẽ = gốc từng bản chèn khối / nhóm thép rời / hình gốc (`originOf177`; khối xoay / co giãn: không có ô). Hiện có cho **dầm**: mỗi gối (trừ gối đầu, kéo ngang) = đổi L trục hai nhịp kề (gối cuối / mút công xôn: chỉ nhịp cuối); đáy giữa mỗi nhịp (không công xôn, kéo đứng) = đổi H (nhịp có H riêng: H nhịp; không: H của dầm). Toạ độ theo hình đã cắt nhịp dài (`BeamBreakPlan.Map / Unmap`), dời làm tròn 10 mm.

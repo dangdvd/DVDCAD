@@ -420,6 +420,25 @@ DVDCAD.refreshGrips();   // dữ liệu ô nắm vừa có (tính bất đồng 
 | `gripProvider(id, { grips, drag, preview? })` · `gripProvider(id, null)` | Đăng ký / gỡ nhà cung cấp ô nắm. `dir`: `'x'` (chỉ kéo ngang), `'y'` (chỉ kéo đứng), `'xy'`; với `'x'` / `'y'` gõ số ở dòng lệnh = dời bấy nhiêu đơn vị. Nhấn vào ô → lệnh `DVDGRIP` hỏi điểm mới (có đường xem trước), xong gọi `drag(g, to)` |
 | `refreshGrips()` · `grips()` | Vẽ lại lớp chọn · danh sách ô nắm của add-in đang hiện `[{ x, y, dir, tip }]` (kiểm thử) |
 
+### Thanh thẻ trên vùng vẽ (v6w)
+
+Add-in thêm **một nhóm nút thẻ** nổi giữa mép trên vùng vẽ (như thanh thẻ Xem trước / Thống kê / 3D của một ứng dụng) — không co vùng vẽ, theo giao diện tối / sáng; mỗi add-in một nhóm.
+
+```js
+DVDCAD.viewBar('vidu', {
+  items: [{ id: 'model', text: 'Bản vẽ', on: true }, { id: 'tk', text: 'Thống kê', title: 'Mở bảng thống kê' }, { id: '3d', text: '3D', disabled: true }],
+  onClick: (id, rect) => { /* mở bảng, đổi layout, chạy lệnh… rồi gọi lại viewBar để đổi nút sáng */ }
+});
+DVDCAD.on('layoutChanged', ev => { /* ev = { name: 'Model' | tên layout, model } */ });
+```
+
+| Hàm | Mô tả |
+|---|---|
+| `viewBar(id, { items, onClick })` · `viewBar(id, null)` | Đặt / gỡ nhóm nút. `items`: tối đa 16 `{ id, text, title, on, disabled }`; gọi lại cùng `id` để đổi (vd nút sáng) |
+| `viewBars()` | `[{ id, items }]` (kiểm thử) |
+| `currentLayout()` | `'Model'` hoặc tên layout giấy đang xem |
+| sự kiện `layoutChanged` | đổi giữa Model và layout giấy: `{ name, model }` |
+
 ### Kiểm đầu–cuối (`tools/e2e/`)
 
 `node tools/e2e/run.mjs [--only <biểu thức>] [--out <thư mục>]` — máy chủ tĩnh (cổng 5390) + Edge / Chromium headless qua CDP (chỉ thư viện có sẵn của Node ≥ 22): bài sự kiện (gom theo lệnh, COPY / MIRROR / ARRAY + nguồn, UNDO, kéo nắm bằng chuột thật, nhấp đúp), XDATA, nhóm, khối lồng, kiểu kích thước, lưu–mở DXF / DWG, **bảng neo** (v6s, 8 bài: 3 bảng trái / phải / dưới với trang thử `tools/e2e/dock-panel.html` cùng nguồn và khác nguồn, kéo thanh chia bằng chuột, thu gọn / đóng / bật lại, tải lại nhớ bố cục, canvas vẽ đúng + giữ tâm, `selectionChanged` → bảng qua `postMessage`, tối / sáng, màn hình 800 px thành ngăn trượt, `undock`). Kết quả `out/e2e.md` + `e2e.json`, tệp `out/files/*.dxf|dwg` (thư mục `out/` không commit). `tools/e2e/acad/check.ps1 -Dir out/files` mở từng tệp bằng AutoCAD (accoreconsole, khoá `%TEMP%\dvdcad_acad.lock`) → AUDIT + `check.lsp` (nhóm, DIMSTYLE, XDATA, khối, handle 1005). Bài add-in DVD Rebar: xem `addins/dvdrebar.md`.

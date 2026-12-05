@@ -1121,6 +1121,42 @@ if (CADDIR) {
             const dlg2 = await ev("__e.dlgText()"); await ev("DVDAcad.cancel(true), 1");
             return { ok: !!m && !dlg1 && !!bar && !dlg2, detail: `khung → thông số ${!!m} (hộp: ${dlg1 ? dlg1.slice(0, 60) : "không"}) · thanh → ${bar} (hộp: ${dlg2 ? dlg2.slice(0, 60) : "không"})` };
         });
+        // G5 (05/12): thanh thẻ trên vùng vẽ (DVDCAD.viewBar) — Bản vẽ · Xem trước 2D (layout "Xem trước" của cấu kiện đang chọn, tự dựng lại khi Lưu) · Thống kê thép · Mặt bằng · 3D · Kiểm lỗi
+        await step("W2", "G5 thanh thẻ: chọn D1 → Xem trước 2D (layout 'Xem trước', khung nhìn vừa D1) → sửa L nhịp 1 +1000 · Lưu → layout tự dựng lại; Thống kê thép bật / tắt bảng dưới; Bản vẽ về Model; Kiểm lỗi chạy DVDKIEMTRA", async () => {
+            await w2();
+            const btn = id => `document.querySelector('#acadVB button[data-it=${id}]')`;
+            const bar0 = await ev("(() => { const b = DVDCAD.viewBars().find(x => x.id === 'dvdrebar'); return b ? b.items.map(i => i.id + (i.on ? '*' : '') + (i.disabled ? '-' : '')) : null; })()");
+            if (!bar0) return { ok: false, detail: "không có thanh thẻ: " + await ev("JSON.stringify(DVDCAD.viewBars ? DVDCAD.viewBars() : 'chưa có API')") };
+            await ev("(() => { DVDAcad.cancel(true); DVDCAD.layouts.switchTo(null); DVDCAD.setSelection([]); const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => /D1/.test(x.innerText)); it.click(); return 1; })()");
+            const en = await waitFor(`(() => { const b = ${btn('prev')}; return b && !b.disabled ? 1 : 0; })()`, 20000);
+            await ev(`${btn('prev')}.click(), 1`);
+            const lay = await waitFor("DVDCAD.currentLayout() === 'Xem trước' ? JSON.stringify(DVDCAD.layouts.list().find(x => x.name === 'Xem trước').vps[0]) : null", 20000);
+            await sleep(400); await B.shot(join(SHOTS, "g5_preview.png"));
+            const on1 = await ev(`(() => { const b = ${btn('prev')}; return b ? b.className + ' ' + b.textContent : null; })()`);
+            // sửa L nhịp 1 trong bảng Thuộc tính (đang ở layout) → Lưu → khung nhìn dựng lại theo hình mới
+            const L0 = await ev("+(__dvdrebarBridge.db.members.find(m => m.name === 'D1').xml.match(/<Length>([^<]*)<\\/Length>/) || [])[1]");
+            const k0 = await ev("__dvdrebarBridge.g5.key");
+            const set = await ev(`(() => { const d = __w2.tt(); const i = [...d.querySelectorAll('.ps-body input')].find(i => i.type !== 'checkbox' && !i.disabled && (i.value.match(/\\d+/g) || []).includes(String(${L0}))); if (!i) return 0; __w2.setVal(i, i.value.replace(String(${L0}), String(${L0} + 1000))); return 1; })()`);
+            const setDiag = set ? '' : await ev("(() => { const d = __w2.tt(); return d ? [...d.querySelectorAll('.ps-body input')].filter(i => i.type !== 'checkbox').slice(0, 12).map(i => i.value).join(' | ') + ' · ' + d.body.innerText.replace(/\\s+/g, ' ').slice(0, 120) : 'không có bảng'; })()");
+            let rebuilt = null;
+            if (set) { await waitFor("__w2.btn(__w2.tt(), /^Lưu/) ? 1 : 0", 15000); await ev("__w2.btn(__w2.tt(), /^Lưu/).click(), 1");
+                rebuilt = await waitFor(`(() => { const G = __dvdrebarBridge.g5; return G.key && G.key !== ${JSON.stringify(k0)} && DVDCAD.currentLayout() === 'Xem trước' && !DVDAcad.busy() ? G.key : null; })()`, 60000); }
+            // Thống kê thép bật / tắt
+            const tk0 = await ev("!!(DVDCAD.docks().find(x => x.id === 'dvdrebar-thongke') || {}).open");
+            const tkIs = open => `(() => { const d = DVDCAD.docks().find(x => x.id === 'dvdrebar-thongke'); const b = ${btn('tk')}; return d && !!d.open === ${open} && b && /on/.test(b.className) === ${open} ? 1 : 0; })()`;
+            await ev(`${btn('tk')}.click(), 1`);
+            const tkOn = await waitFor(tkIs(!tk0), 10000);
+            await ev(`${btn('tk')}.click(), 1`);
+            const tkOff = await waitFor(tkIs(tk0), 10000);
+            await ev(`${btn('model')}.click(), 1`);
+            const model = await waitFor(`DVDCAD.currentLayout() === 'Model' && /on/.test(${btn('model')}.className) ? 1 : 0`, 10000);
+            await ev("(() => { window.__g5c = []; DVDCAD.on('commandWillStart', e => __g5c.push(e.command)); return 1; })()");
+            await ev(`${btn('kt')}.click(), 1`);
+            const kt = await waitFor("__g5c.includes('DVDKIEMTRA') ? 1 : 0", 15000);
+            await sleep(800); await ev("(() => { DVDAcad.cancel(true); for (const o of document.querySelectorAll('.overlay')) { const b = [...o.querySelectorAll('button')].find(x => /Đóng|Huỷ|Hủy|OK/i.test(x.textContent)); if (b && o.getClientRects().length) b.click(); } return 1; })()");
+            const r = { bar0, prevEnabled: !!en, layout: lay, on1, L0, set: !!set, setDiag, rebuilt: !!rebuilt, tk0, tkOn: !!tkOn, tkOff: !!tkOff, model: !!model, kt: !!kt };
+            return { ok: bar0.length === 6 && bar0[0] === "model*" && !!en && !!lay && /on/.test(on1 || "") && !!set && !!rebuilt && !!tkOn && !!tkOff && !!model && !!kt, detail: JSON.stringify(r) };
+        });
         // ---- Đợt 176 T (W3): hai chiều AutoCAD ↔ DVDCAD, vẽ lại giữ sửa tay — --t176 <thư mục T176_acad.dwg của bài tự kiểm AutoCAD "Đợt 176 T"> (tools/e2e/t176.mjs)
         if (arg("--t176")) { const { t176Tests } = await import("./t176.mjs"); await t176Tests({ step, ev, waitFor, sleep, getBig, HELP, W2H, CBASE, login, LIC, FAKE, DIR: resolve(arg("--t176")), DWG, B }); }
         // ---- Đợt 176 G: Thuộc tính DVD Rebar = mục trong bảng Thuộc tính của DVDCAD (DVDCAD.propSection) — --g176 [thư mục ảnh g176_*.png] (tools/e2e/g176.mjs)
