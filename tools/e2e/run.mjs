@@ -1157,6 +1157,91 @@ if (CADDIR) {
             const r = { bar0, prevEnabled: !!en, layout: lay, on1, L0, set: !!set, setDiag, rebuilt: !!rebuilt, tk0, tkOn: !!tkOn, tkOff: !!tkOff, model: !!model, kt: !!kt };
             return { ok: bar0.length === 6 && bar0[0] === "model*" && !!en && !!lay && /on/.test(on1 || "") && !!set && !!rebuilt && !!tkOn && !!tkOff && !!model && !!kt, detail: JSON.stringify(r) };
         });
+        // G4 (06/12): vẽ tay theo luật bản AutoCAD trong giao diện bảng neo — xoá thanh / kéo nắm đổi hình / COPY (hình thể hiện) / DVDTHEPTUDO → bảng Thống kê tự tính lại;
+        // Lưu ở bảng Thuộc tính (đổi L nhịp 1) → vẽ lại GIỮ sửa tay (thanh đã xoá không sinh lại, hình kéo giữ nguyên, bản chép trỏ thanh mới, thép tự do không đụng tới)
+        await step("W2", "G4 vẽ tay trong giao diện bảng neo: ERASE thanh D1 → Thống kê giảm; kéo nắm đầu thanh → đổi hình (editBar); COPY thanh → hình thể hiện, Thống kê không đổi; DVDTHEPTUDO → Thống kê tăng; sửa L nhịp 1 · Lưu → giữ sửa tay (thanh xoá không sinh lại, hình kéo giữ, bản chép trỏ thanh mới)", async () => {
+            await w2();
+            await ev(`(() => { if (window.__g4) return 1; const B = () => window.__dvdrebarBridge; window.__g4 = {
+              kv(e) { const L = (e && DVDCAD.xdata.get(e, 'DVDRebar')) || []; const o = {}; for (let i = 0; i + 1 < L.length; i += 2) if (L[i][0] === 1000) o[String(L[i][1]).toUpperCase()] = L[i + 1][1]; return o; },
+              bars(m) { return B().rebarObjs().filter(e => this.kv(e).TYPE === 'REBAR' && (!m || this.kv(e).MEMBER === m)); },
+              counted(m) { return this.bars(m).filter(e => +this.kv(e).DETAIL !== 1); },
+              h(e) { return B().hOf(e); }, byH(h) { return B().byH(h); },
+              sel(list) { selEnts.clear(); for (const e of list) for (const p of (e.grp ? modelEntities.filter(x => x.grp === e.grp) : [e])) selEnts.add(p); },
+              async kg() { const s = await B().schedData(); return s && s.s ? +s.s.totalKg || 0 : 0; },
+              panel() { const d = __w2.tk(); const t = d && d.getElementById('total'); return t ? t.textContent : null; },
+              async idle(ms = 40000) { const t0 = Date.now(); await __e.w(80); while (Date.now() - t0 < ms) { await B().idle(); await __e.w(60); if (!DVDAcad.busy()) { await B().idle(); return true; } } return false; },
+              async run(...xs) { for (const x of xs) { DVDCmd.run(x); await __e.w(90); } await __e.idle(30000); return this.idle(); },
+              pr() { let h = ''; try { h = DVDAcad.promptHTML ? String(DVDAcad.promptHTML()).replace(/<[^>]+>/g, '') : ''; } catch (_) { } return h + ' ' + (window.__prompt || ''); },
+              async feed(re, txt, ms = 60000) { const t0 = Date.now(); while (!(DVDAcad.busy() && new RegExp(re).test(this.pr())) && Date.now() - t0 < ms) await __e.w(60); if (!new RegExp(re).test(this.pr())) return 'không thấy lời nhắc /' + re + '/ (đang: ' + this.pr() + ')'; await __e.w(120); window.__prompt = ''; DVDCmd.run(txt); await __e.w(150); return null; }
+            }; return 1; })()`);
+            // bảng Thống kê mở, tự tính lại
+            await ev("(() => { DVDAcad.cancel(true); DVDCAD.layouts.switchTo(null); DVDCAD.setSelection([]); const d = DVDCAD.docks().find(x => x.id === 'dvdrebar-thongke'); if (!d || !d.open) document.querySelector('#dvdDockSB [data-dock=dvdrebar-thongke]').click(); __dvdrebarBridge.dk.auto = true; return 1; })()");
+            const p0 = await waitFor("(() => { const t = __g4.panel(); return t && /kg/.test(t) ? t : null; })()", 60000);
+            const kg0 = await ev("__g4.kg()", 60000);
+            // panel đổi chữ sau mỗi thao tác (tự tính lại sau lệnh)
+            const panelAfter = async prev => waitFor(`(() => { const t = __g4.panel(); return t && t !== ${JSON.stringify(prev)} ? t : null; })()`, 30000);
+            // 1. ERASE một thanh thống kê của D1 (không có bản chép) → Thống kê giảm
+            const er = await ev(`(async () => { try { const L = __g4.counted('D1').filter(b => !__g4.bars().some(x => +__g4.kv(x).CPYD === 1 && String(__g4.kv(x).SRC || '').toUpperCase() === __g4.h(b)));
+              const b = L.find(b => b.type === 'LINE' || (b.type === 'POLYLINE' && (b.vertices || []).length === 2)) || L[0]; if (!b) return null; const h = __g4.h(b), k = __g4.kv(b);
+              __g4.sel([b]); await __g4.run('ERASE'); return { h, mark: k.MARK, gone: !__g4.byH(h) }; } catch (x) { return { err: String(x && x.stack || x).slice(0, 300) }; } })()`, 60000);
+            if (!er || !er.gone) return { ok: false, detail: "ERASE không xoá được thanh: " + JSON.stringify(er) + " · " + JSON.stringify(await ev("(() => { try { const B = __dvdrebarBridge; const m = {}; for (const e of B.rebarObjs()) { const k = __g4.kv(e); const key = k.TYPE + ':' + k.MEMBER + ':' + (+k.DETAIL === 1 ? 'det' : 'cnt') + ':' + e.type; m[key] = (m[key] || 0) + 1; } return { g4: typeof __g4, m }; } catch (x) { return { err: String(x) }; } })()")) };
+            const p1 = await panelAfter(p0); const kg1 = await ev("__g4.kg()", 60000);
+            // 2. kéo nắm đầu thanh (chuột thật) → editBar{path}
+            const g = await ev(`(async () => { const b = __g4.counted('D1').find(b => b.type === 'POLYLINE' && (b.vertices || []).length >= 3); if (!b) return null; window.__g4b = b; const V = b.vertices, v = V[V.length - 1], v0 = V[V.length - 2];
+              const L = Math.hypot(v.x - v0.x, v.y - v0.y), d = { x: (v.x - v0.x) / L, y: (v.y - v0.y) / L };
+              __e.zoomTo(v.x - 300, v.y - 300, v.x + 300, v.y + 300); await __e.w(80);
+              const out = []; for (const f of [0.12, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) { const q = { x: v.x + (v0.x - v.x) * f, y: v.y + (v0.y - v.y) * f }; const s = __e.scr(q.x, q.y), c = document.getElementById('cv').getBoundingClientRect(); if (s.x > c.left + 5 && s.x < c.right - 5 && s.y > c.top + 5 && s.y < c.bottom - 5) out.push(s); }
+              return { h: __g4.h(b), end: __e.scr(v.x, v.y), to: __e.scr(v.x + d.x * 150, v.y + d.y * 150), cands: out, pts: JSON.stringify(b.vertices) }; })()`);
+            if (!g) return { ok: false, detail: "không có thanh polyline để kéo nắm" };
+            let near = null, selH = [];
+            for (const c of g.cands) { await ev("selEnts.clear(), draw(), 1"); await sleep(150); await click(c); await sleep(250);
+                selH = await ev("[...selEnts].filter(e => __g4.kv(e).TYPE === 'REBAR').map(e => __g4.h(e))"); if (selH.length === 1 && selH[0] === g.h) { near = c; break; } }
+            if (!near) return { ok: false, detail: `không nhấp chọn được riêng thanh ${g.h} (lần cuối ${JSON.stringify(selH)})` };
+            await sleep(300);
+            const { end, to } = g;
+            await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: end.x, y: end.y }); await sleep(60); await mouse("mousePressed", end); await sleep(60);
+            for (let i = 1; i <= 6; i++) { await B.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: end.x + (to.x - end.x) * i / 6, y: end.y + (to.y - end.y) * i / 6, button: "left", buttons: 1 }); await sleep(40); }
+            await mouse("mouseReleased", to); await sleep(300); await ev("__g4.idle()", 40000);
+            const sh = await ev(`(() => { const b = __g4.byH(${JSON.stringify(g.h)}); const L = __dvdrebarBridge.ev.last; return { changed: !!b && JSON.stringify(b.vertices) !== ${JSON.stringify(g.pts)}, op: L && L.op, pts: b ? JSON.stringify(b.vertices) : null }; })()`);
+            await ev("(() => { selEnts.clear(); draw(); return 1; })()");
+            const p2 = sh.changed ? await panelAfter(p1) : null;
+            // 3. COPY một thanh thống kê → hình thể hiện (DETAIL, SRC), Thống kê không đổi
+            const cp = await ev(`(async () => { const b = __g4.counted('D1').find(x => __g4.h(x) !== ${JSON.stringify(g.h)}); const h = __g4.h(b), old = new Set(__g4.bars()), kgA = await __g4.kg();
+              __g4.sel([b]); await __g4.run('COPY', '0,0', '0,-6000', ''); const cl = __g4.bars().filter(e => !old.has(e) && String(__g4.kv(e).SRC || '').toUpperCase() === h);
+              return { src: h, n: cl.length, det: cl.map(e => +__g4.kv(e).DETAIL), ch: cl.length ? __g4.h(cl[0]) : null, kgA, kgB: await __g4.kg() }; })()`, 120000);
+            // 4. DVDTHEPTUDO (thép tự do chữ L) → Thống kê tăng
+            const fb = await ev(`(async () => { const kgA = await __g4.kg(), n0 = __g4.bars().length; DVDCmd.run('DVDTHEPTUDO');
+              const e = await __g4.feed('Điểm đầu thanh', '40000,400', 90000) || await __g4.feed('Điểm tiếp theo', '40000,0') || await __g4.feed('Điểm tiếp theo', '43000,0') || await __g4.feed('Điểm tiếp theo', '');
+              if (e) return { e }; if (!(await __e.clickOk('Vẽ', 60000))) return { e: 'không thấy nút Vẽ' }; await __e.idle(60000); await __g4.idle();
+              const nb = __g4.bars().filter(x => +__g4.kv(x).FREE === 1); const f = nb[nb.length - 1];
+              return { n: __g4.bars().length - n0, h: f ? __g4.h(f) : null, kgA, kgB: await __g4.kg() }; })()`, 240000);
+            const p4 = fb && !fb.e ? await panelAfter(p2 || p1) : null;
+            // 5. sửa L nhịp 1 (+100) ở bảng Thuộc tính → Lưu · vẽ lại → giữ sửa tay
+            await ev("(() => { DVDAcad.cancel(true); DVDCAD.setSelection([]); const it = [...__w2.da().querySelectorAll('#tree .it:not(.prj)')].find(x => /D1/.test(x.innerText)); it.click(); return 1; })()");
+            await waitFor("(() => { const d = __w2.tt(); return d && /D1/.test(d.body.innerText) && d.querySelectorAll('.ps-card').length > 0 ? 1 : 0; })()", 30000);
+            const L0 = await ev("+(__dvdrebarBridge.db.members.find(m => m.name === 'D1').xml.match(/<Length>([^<]*)<\\/Length>/) || [])[1]");
+            const x0 = await ev("__dvdrebarBridge.db.members.find(m => m.name === 'D1').xml");
+            const set = await ev(`(() => { const d = __w2.tt(); const i = [...d.querySelectorAll('.ps-body input')].find(i => i.type !== 'checkbox' && !i.disabled && (i.value.match(/[0-9]+/g) || []).includes(String(${L0}))); if (!i) return 0; __w2.setVal(i, i.value.replace(String(${L0}), String(${L0} + 100))); return 1; })()`);
+            let kp = null;
+            if (set) { await waitFor("__w2.btn(__w2.tt(), /^Lưu/) ? 1 : 0", 15000); await ev("__dvdrebarBridge.ev.lastKeep = null, __w2.btn(__w2.tt(), /^Lưu/).click(), 1");
+                const done = await waitFor(`(() => { const m = __dvdrebarBridge.db.members.find(m => m.name === 'D1'); return m && m.xml !== ${JSON.stringify(x0)} && !DVDAcad.busy() ? 1 : 0; })()`, 90000);
+                await ev("__g4.idle()", 40000);
+                kp = await ev(`(() => { const K = __dvdrebarBridge.ev.lastKeep || {}; const cps = __g4.bars().filter(e => +__g4.kv(e).DETAIL === 1 && __g4.byH(${JSON.stringify(cp.ch)}) === e);
+                  const c = __g4.byH(${JSON.stringify(cp.ch)}), src = c ? String(__g4.kv(c).SRC || '').toUpperCase() : null;
+                  const marks = __g4.counted('D1').map(b => String(__g4.kv(b).MARK));
+                  return { done: ${done ? "true" : "false"}, comparable: K.comparable, erased: K.erased | 0, shape: K.shape | 0, kept: K.kept | 0, lost: K.lost | 0, summary: K.summary || null,
+                    copyLive: !!c, copySrcOk: !!src && !!__g4.byH(src) && src !== ${JSON.stringify(cp.src)} ? 'thanh mới' : (src === ${JSON.stringify(cp.src)} && __g4.byH(src) ? 'thanh cũ còn' : 'mất nguồn'),
+                    free: !!__g4.byH(${JSON.stringify(fb && fb.h)}), erasedBack: marks.filter(m => m === String(${JSON.stringify(er.mark)})).length, nMarks: marks.length }; })()`);
+            }
+            const p5 = kp ? await panelAfter(p4 || p2 || p1) : null;
+            await B.shot(join(SHOTS, "g4_manual.png"));
+            const r = { kg0, er, kg1, p1: !!p1, shape: sh, p2: !!p2, copy: cp, free: fb, p4: !!p4, set: !!set, keep: kp, p5: !!p5 };
+            const ok = !!p0 && kg1 < kg0 - 0.01 && !!p1 && sh.changed && sh.op === "PATH" && !!p2
+                && cp.n === 1 && cp.det[0] === 1 && Math.abs(cp.kgB - cp.kgA) < 0.01
+                && !!fb && !fb.e && fb.n >= 1 && !!fb.h && fb.kgB > fb.kgA + 0.01 && !!p4
+                && !!kp && kp.done && kp.comparable && kp.erased >= 1 && kp.shape >= 1 && kp.copyLive && kp.copySrcOk !== "mất nguồn" && kp.free && !!p5;
+            return { ok, detail: JSON.stringify(r) };
+        });
         // ---- Đợt 176 T (W3): hai chiều AutoCAD ↔ DVDCAD, vẽ lại giữ sửa tay — --t176 <thư mục T176_acad.dwg của bài tự kiểm AutoCAD "Đợt 176 T"> (tools/e2e/t176.mjs)
         if (arg("--t176")) { const { t176Tests } = await import("./t176.mjs"); await t176Tests({ step, ev, waitFor, sleep, getBig, HELP, W2H, CBASE, login, LIC, FAKE, DIR: resolve(arg("--t176")), DWG, B }); }
         // ---- Đợt 176 G: Thuộc tính DVD Rebar = mục trong bảng Thuộc tính của DVDCAD (DVDCAD.propSection) — --g176 [thư mục ảnh g176_*.png] (tools/e2e/g176.mjs)
