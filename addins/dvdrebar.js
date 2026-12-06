@@ -155,7 +155,8 @@ function core(){
     // tới hết hạn → bỏ lõi cũ (huỷ lời gọi đang chờ) rồi bắt tay lại với chính khung đó
     // (một bộ nghe cho mỗi khung — khung bảng neo dùng lại qua nhiều lần core(): CORE.onLoad trỏ tới lần nạp hiện hành)
     CORE.onLoad = () => { loadedAt = Date.now(); if(CORE.ready){ dropCore();
-        core().then(() => { if(!CORE.dock) return; try{ bangPost(DK.ids.tt, { op: 'theme', theme: theme() }); pushSelection([...selEnts]); }catch(_){} }).catch(() => {}); return; } send(); };
+        core().then(() => { if(!CORE.dock) return; try{ bangPost(DK.ids.tt, { op: 'theme', theme: theme() }); pushSelection([...selEnts]); }catch(_){}
+          kinds().then(() => { pushMembers(); pushProject(); }).catch(() => {}); }).catch(() => {}); return; } send(); };   // G7: cây bảng Dự án đủ loại sau khi bắt tay lại
     if(!f.__dvdCoreLoad){ f.__dvdCoreLoad = true; f.addEventListener('load', () => { if(CORE.frame === f && CORE.onLoad) CORE.onLoad(); }); }
     CORE.timer = setInterval(send, 500);
   });
@@ -173,7 +174,9 @@ async function call(method, params, ms){
   try{ return await escable(pr); }
   catch(err){ if(err && err.code === 'denied' && !CORE.dock) CORE.stale = true; throw err; }   // W2: lõi trong bảng neo đọc tài khoản ngay khi đăng nhập trong bảng — không cần nạp lại   // bị chặn: lệnh sau nạp lại lõi để đọc tài khoản vừa đăng nhập trong bảng
 }
-async function kinds(){ if(CORE.kinds && CORE.ready) return CORE.kinds; const k = await call('kinds'); CORE.kinds = Array.isArray(k) ? k : []; return CORE.kinds; }
+// G7: không nhớ danh sách rỗng (lõi chưa sẵn sàng hẳn trả rỗng → trước đây kẹt rỗng tới khi nạp lại lõi); lần đầu có danh sách → gửi lại cây bảng Dự án
+async function kinds(){ if(CORE.kinds && CORE.kinds.length && CORE.ready) return CORE.kinds; const had = !!(CORE.kinds && CORE.kinds.length); const k = await call('kinds'); CORE.kinds = Array.isArray(k) ? k : [];
+  if(!had && CORE.kinds.length) setTimeout(() => { try{ pushMembers(); }catch(_){} }, 0); return CORE.kinds; }
 // lỗi lõi → câu cho người dùng (dòng lệnh + thông báo); huỷ bằng Esc thì im
 function report(C, err, what){
   if(!err) return; if(err.code === 'cancel' || err.cancel){ C.log('*Huỷ*'); return; }
