@@ -1192,7 +1192,8 @@ if (CADDIR) {
             // 1. ERASE một thanh thống kê của D1 (không có bản chép) → Thống kê giảm
             const er = await ev(`(async () => { try { const L = __g4.counted('D1').filter(b => !__g4.bars().some(x => +__g4.kv(x).CPYD === 1 && String(__g4.kv(x).SRC || '').toUpperCase() === __g4.h(b)));
               const b = L.find(b => b.type === 'LINE' || (b.type === 'POLYLINE' && (b.vertices || []).length === 2)) || L[0]; if (!b) return null; const h = __g4.h(b), k = __g4.kv(b);
-              __g4.sel([b]); await __g4.run('ERASE'); return { h, mark: k.MARK, gone: !__g4.byH(h) }; } catch (x) { return { err: String(x && x.stack || x).slice(0, 300) }; } })()`, 60000);
+              for (let t = 0; t < 2 && __g4.byH(h); t++) { await __g4.idle(); if (DVDAcad.busy()) { DVDAcad.cancel(true); await __e.w(200); } __g4.sel([b]); await __g4.run('ERASE'); }   /* G7c: bảng Thống kê mở sẵn tự tính lại → chờ rảnh, thử lại một lần */
+              return { h, mark: k.MARK, gone: !__g4.byH(h) }; } catch (x) { return { err: String(x && x.stack || x).slice(0, 300) }; } })()`, 60000);
             if (!er || !er.gone) return { ok: false, detail: "ERASE không xoá được thanh: " + JSON.stringify(er) + " · " + JSON.stringify(await ev("(() => { try { const B = __dvdrebarBridge; const m = {}; for (const e of B.rebarObjs()) { const k = __g4.kv(e); const key = k.TYPE + ':' + k.MEMBER + ':' + (+k.DETAIL === 1 ? 'det' : 'cnt') + ':' + e.type; m[key] = (m[key] || 0) + 1; } return { g4: typeof __g4, m }; } catch (x) { return { err: String(x) }; } })()")) };
             const p1 = await panelAfter(p0); const kg1 = await ev("__g4.kg()", 60000);
             // 2. kéo nắm đầu thanh (chuột thật) → editBar{path}
