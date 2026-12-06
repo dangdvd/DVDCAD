@@ -1294,6 +1294,23 @@ if (CADDIR) {
                 await B.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 950, deviceScaleFactor: 1, mobile: false }).catch(() => { });
             }
         });
+        // G7c (06/12): thẻ 3D / DVDMOHINH3D mở hộp thoại thật (bài m177 chạy im lặng nên không thấy khung 3D trống khi CSP /cad/ chặn three.js từ CDN)
+        await step("W2", "G7c thẻ 3D: DVDMOHINH3D mở hộp thoại → khung 3D có canvas WebGL đủ lớn (three.js nạp được dưới CSP của /cad/), không lỗi CSP", async () => {
+            await w2(); await ev("__e.fresh()");
+            const n0 = csp().length;
+            await ev("(async () => { DVDCmd.run('DVDVEDAM'); return 1; })()");
+            if (!await ev("__e.clickOk('Vẽ', 120000)", 130000)) return { ok: false, detail: "không thấy hộp thoại DVDVEDAM: " + await ev("__e.dlgText().slice(0, 200)") };
+            await waitFor("DVDAcad.busy() && /Điểm chèn/.test(window.__prompt || '')", 60000);
+            await ev("(async () => { DVDCmd.run('0,0'); await __e.idle(60000); return 1; })()", 70000);
+            await ev("(() => { if (window.__dvdrebarM177) window.__dvdrebarM177.state.quiet = false; document.querySelector('[data-vb=\"3d\"], .dvd-vb [data-id=\"3d\"]'); DVDCmd.run('DVDMOHINH3D'); return 1; })()");
+            const r = await waitFor(`(() => { const h = document.getElementById('dvdr3d177'); if (!h) return null; const c = h.querySelector('canvas'); const t = h.innerText.trim();
+              if (!c && !t) return null; const b = (c || h).getBoundingClientRect(); return { canvas: !!c, w: Math.round(b.width), h: Math.round(b.height), text: t.slice(0, 200) }; })()`, 90000);
+            await sleep(1500);
+            await B.shot(join(SHOTS, "g7c_3d.png"));
+            const v = csp().slice(n0);
+            await ev("(() => { const b = [...document.querySelectorAll('.overlay.show button')].find(x => /^Đóng$/.test(x.textContent.trim())); if (b) b.click(); return 1; })()");
+            return { ok: !!r && r.canvas && r.w > 400 && r.h > 250 && !v.length, detail: JSON.stringify(r) + " · CSP vi phạm: " + (v.length ? v.join(" | ") : 0) };
+        });
         // ---- Đợt 176 T (W3): hai chiều AutoCAD ↔ DVDCAD, vẽ lại giữ sửa tay — --t176 <thư mục T176_acad.dwg của bài tự kiểm AutoCAD "Đợt 176 T"> (tools/e2e/t176.mjs)
         if (arg("--t176")) { const { t176Tests } = await import("./t176.mjs"); await t176Tests({ step, ev, waitFor, sleep, getBig, HELP, W2H, CBASE, login, LIC, FAKE, DIR: resolve(arg("--t176")), DWG, B }); }
         // ---- Đợt 176 G: Thuộc tính DVD Rebar = mục trong bảng Thuộc tính của DVDCAD (DVDCAD.propSection) — --g176 [thư mục ảnh g176_*.png] (tools/e2e/g176.mjs)

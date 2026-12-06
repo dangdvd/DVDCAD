@@ -2831,7 +2831,7 @@ async function cmdModel3d177(C){
     const html = '<div translate="no" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
       + ['iso', 'top', 'front', 'side'].map(v => '<button type="button" data-v="' + v + '">' + ({ iso: 'Phối cảnh', top: 'Bằng', front: 'Đứng', side: 'Cạnh' })[v] + '</button>').join('')
       + '<label><input type="checkbox" data-c checked> Bê tông</label><label><input type="checkbox" data-l checked> Chữ</label><span style="color:#9aa4b2">' + esc(res.counts) + '</span></div>'
-      + '<div class="v3" style="height:min(70vh,640px);position:relative;--panel:#232c3b;--panel2:#1b2230;--line:#3a4658;--muted:#9aa4b2"><div id="' + id + '" class="v3-host" style="height:100%"></div></div>'
+      + '<div class="v3" style="flex:none;height:min(70vh,640px);position:relative;--panel:#232c3b;--panel2:#1b2230;--line:#3a4658;--muted:#9aa4b2"><div id="' + id + '" class="v3-host" style="height:100%"></div></div>'
       + '<div style="color:#9aa4b2;font-size:11px;white-space:normal">Kéo trái: xoay · kéo phải / Shift: dời · lăn: phóng · nhấp thanh: số hiệu, Φ, chiều dài. Cấu kiện chưa có vị trí 3D xếp lưới theo loại (như "Cả dự án" của bản web).</div></div>';
     let V = null;
     A.dialog({ title: 'DVD Rebar — mô hình 3D (DVDMOHINH3D)', wide: true, html, noCancel: true, okText: 'Đóng', help: false, ok: () => { try{ if(V) V.dispose(id); }catch(_){} },

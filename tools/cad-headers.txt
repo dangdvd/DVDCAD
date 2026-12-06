@@ -5,6 +5,7 @@
 # DVDCAD cần (đã rà mã 30/11/2026):
 #   script   'self' + 'unsafe-inline' (index.html có mã nội tuyến) + 'unsafe-eval' (add-in JavaScript chạy bằng new Function, hộp thoại đọc biến bằng eval)
 #            + 'wasm-unsafe-eval' (bộ đọc DWG LibreDWG là WebAssembly) + Google (Drive / đăng nhập, chỉ khi cấu hình dvd-config.js)
+#            + https://cdn.jsdelivr.net (G7c 06/12: khung 3D của trang chủ — DVDMOHINH3D / thẻ 3D — nạp three.js bản cố định từ CDN như trang chính)
 #   worker   'self' (service worker sw.js, phạm vi /cad/) · blob: (không bắt buộc)
 #   style    'self' 'unsafe-inline' (mọi giao diện dựng bằng style nội tuyến)
 #   font     'self' data: (vendor/fonts, vendor/lff)
@@ -19,7 +20,7 @@
 
 /cad/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.googleusercontent.com https://drive.google.com; connect-src 'self' data: blob: https://www.googleapis.com https://content.googleapis.com https://docs.google.com https://tile.openstreetmap.org; frame-src 'self' https://accounts.google.com https://content.googleapis.com https://docs.google.com; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.googleusercontent.com https://drive.google.com; connect-src 'self' data: blob: https://www.googleapis.com https://content.googleapis.com https://docs.google.com https://tile.openstreetmap.org; frame-src 'self' https://accounts.google.com https://content.googleapis.com https://docs.google.com; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(self)
