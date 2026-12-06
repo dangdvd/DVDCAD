@@ -1411,6 +1411,10 @@ function ensureDocks(){
   // bảng đã có (nạp lại add-in, lõi nạp lại): giữ nguyên trạng thái người dùng đặt; chỉ đổi trang khi địa chỉ DVD Rebar đổi
   const mk = (id, o) => { const cur = DVDCAD.docks().find(d => d.id === id); if(!cur) return DVDCAD.dock(id, o); const h = DVDCAD.dock(id); if(cur.url !== new URL(o.url, location.href).href) h.navigate(o.url); return h; };
   try{
+    // G7b (06/12): mỗi lần mở app ở trang chủ DVD Rebar luôn mở bảng Dự án (trái) + Thống kê thép (dưới) — DVDCAD nhớ trạng thái đóng của lần trước theo trình duyệt
+    // (người dùng thấy vùng trái / dưới trống, chỉ còn nút ở thanh trạng thái); trong phiên vẫn đóng được. Chỉ khi bảng vừa dựng lần đầu trong trang (show() sau khi
+    // dựng — DVDCAD.dock ưu tiên trạng thái đã nhớ), màn hẹp (bảng là ngăn trượt) thì không tự mở.
+    const fresh = HOST_DOCKS ? [DK.ids.duan, DK.ids.tk].filter(id => !DVDCAD.docks().some(d => d.id === id)) : [];
     mk(DK.ids.duan, { side: 'left', title: 'Dự án DVD Rebar', url: bangUrl('bang-neo/du-an.html'), width: 270, min: 180 });
     if(hasSec()){
       // G176: bỏ bảng neo phải W2 (cả bố cục đã nhớ) → mục "DVD Rebar" trong bảng Properties
@@ -1422,7 +1426,8 @@ function ensureDocks(){
       // bảng Properties mở mặc định ở trang chủ DVD Rebar: lần đầu sau bản này mở lại một lần (người dùng đã đóng bảng Thuộc tính DVD Rebar cũ)
       if(get(KEY.propsOnce, null) == null){ put(KEY.propsOnce, '1'); try{ DVDCAD.propertiesPalette(true); }catch(_){} }
     } else tt = mk(DK.ids.tt, { side: 'right', title: 'Thuộc tính DVD Rebar', url: bangUrl('bang'), width: 340, min: 240 });
-    mk(DK.ids.tk, { side: 'bottom', title: 'Thống kê thép', url: bangUrl('bang-neo/thong-ke.html'), height: 230, min: 100, open: false });
+    mk(DK.ids.tk, { side: 'bottom', title: 'Thống kê thép', url: bangUrl('bang-neo/thong-ke.html'), height: innerHeight < 900 ? 170 : 230, min: 100, open: !!HOST_DOCKS });
+    if(fresh.length && !(window.matchMedia && matchMedia('(max-width: 900px)').matches)) for(const id of fresh){ try{ const h = DVDCAD.dock(id); if(h && h.show && (!h.open || h.collapsed)) h.show(); }catch(_){} }
   }catch(err){ DVDCAD.log('DVD Rebar: không dựng được bảng neo — ' + (err.message || err)); return null; }
   for(const id of [DK.ids.duan, DK.ids.tk]) peerHello(id);
   if(!DK.on){ DK.on = true; DVDCAD.on('selectionChanged', onSelChanged); DVDCAD.on('themeChanged', onTheme); DVDCAD.on('dockChanged', onDockChanged);

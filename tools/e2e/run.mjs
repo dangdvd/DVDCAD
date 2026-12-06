@@ -483,14 +483,16 @@ const LIC = arg("--lic"), ACCT = arg("--acct"), EMAIL = arg("--email"), KEYS = a
 async function login(base) {   // đăng nhập bản quyền thử trên trang DVD Rebar ở nguồn base (bộ nhớ trang theo nguồn)
         const pw = JSON.parse(readFileSync(ACCT, "utf8")).accounts.find(a => a.email === EMAIL)?.cadPassword, pem = JSON.parse(readFileSync(KEYS, "utf8")).JWT_PUBLIC_KEY;
         await B.go(base + "/dang-nhap");
-        await waitFor("document.readyState === 'complete' && !!document.querySelector('input[type=email]')", 90000);
+        // G7b: đã đăng nhập (bước trước, cùng nguồn) → trang không có ô nhập mà có "Đã đăng nhập" — trả về ngay (trước đây chờ hết hạn 40 s)
+        const st0 = await waitFor("document.readyState === 'complete' && (document.querySelector('input[type=email]') ? 'form' : document.querySelector('button.danger') && /Đã đăng nhập/.test(document.body.innerText) ? 'in' : null)", 90000);
+        if (st0 === 'in') return 'Đã đăng nhập (sẵn).';
         await ev(`localStorage.setItem('dvdrebar.web.auth.dev', ${JSON.stringify(JSON.stringify({ server: LIC, publicKeyPem: pem }))}); 1`);
         for (let k = 0; k < 4; k++) {   // Đợt 176 T: trang đăng nhập có thể dựng lại giữa chừng (Blazor / gói AOT) — ô nhập mất ngay lúc điền → thử lại
           await B.go(base + "/dang-nhap"); await waitFor("!!document.querySelector('input[type=email]') && !!document.querySelector('input[type=password]')", 90000); await sleep(800 + 700 * k);
           const done = await ev(`(() => { const set = (el, v) => { const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
           const em = document.querySelector('input[type=email]'), pw = document.querySelector('input[type=password]'); if (!em || !pw) return 0; set(em, ${JSON.stringify(EMAIL)}); set(pw, ${JSON.stringify(pw || "")}); [...document.querySelectorAll('button[type=submit]')].find(b => b.innerText.includes('Đăng nhập'))?.click(); return 1; })()`).catch(() => 0);
           if (done) break; }
-        const msg = await waitFor(`(() => { const t = [...document.querySelectorAll('.msg, .say, [role=status], [role=alert]')].map(e => e.innerText.trim()).filter(Boolean).join(' | '); return /Đã đăng nhập/.test(t) ? t : null; })()`, 40000);
+        const msg = await waitFor(`(() => { const t = [...document.querySelectorAll('.msg, .say, [role=status], [role=alert]')].map(e => e.innerText.trim()).filter(Boolean).join(' | '); if (/Đã đăng nhập/.test(t)) return t; const h = [...document.querySelectorAll('h2')].some(e => /Đã đăng nhập/.test(e.innerText)); return h && document.querySelector('button.danger') ? 'Đã đăng nhập (sẵn).' : null; })()`, 40000);
     return msg;
 }
 if (WURL) {
@@ -845,21 +847,28 @@ if (CADDIR) {
         }; return 1; })()`;
         const w2 = async () => { await ev(HELP); await ev(W2H); };
         await step("W2", "trang chủ / → DVDCAD (/cad/) với bảng neo Dự án + Thống kê và mục DVD Rebar trong bảng Thuộc tính (G176, kiêm lõi ?nhung=bang&muc=1); /du-an = giao diện cũ", async () => {
-            const lg = !FAKE && LIC ? await login(CBASE) : null;
+            const T0 = Date.now(), tm = {};
+            const lg = !FAKE && LIC ? await login(CBASE) : null; tm.login = Date.now() - T0;
             await B.go(CBASE + "/du-an");
             const old = await waitFor("location.pathname === '/du-an' && !!document.querySelector('nav.navstrip') && /Dự án/.test(document.querySelector('nav.navstrip').innerText) ? 1 : 0", 90000);
             await B.go(CBASE + "/");
             const red = await waitFor("location.pathname === '/cad/' && !!(window.DVDAcad && window.DVDCAD && window.DVDCAD.docks) && document.readyState === 'complete' ? 1 : 0", 90000);
+            tm.duan = Date.now() - T0;
             if (!red) return { ok: false, detail: "không chuyển sang /cad/: " + await ev("location.href") };
+            tm.cad = Date.now() - T0;
+            // chẩn đoán: số lần khung lõi (mục Thuộc tính) nạp lại, có service worker điều khiển không
+            await ev(`(() => { window.__coreT = { t0: performance.now(), loads: [], sw: [] }; const hook = () => { const f = document.querySelector('iframe[src*="nhung=bang"]'); if (!f) { setTimeout(hook, 50); return; } if (f.__t7) return; f.__t7 = 1; f.addEventListener('load', () => { const c = (() => { try { return !!f.contentWindow.navigator.serviceWorker.controller; } catch (_) { return null; } })(); __coreT.loads.push(Math.round(performance.now() - __coreT.t0) + (c ? 'sw' : '')); }); }; hook(); return 1; })()`);
             const ready = await waitFor("(() => { const B = window.__dvdrebarBridge; return B && B.core.ready && B.core.dock && B.dk.peers['dvdrebar-duan'] && B.dk.peers['dvdrebar-duan'].ready ? 1 : 0; })()", 150000);
             // lần đầu mở /cad/ service worker của DVDCAD cài xong có thể tải lại trang: đọc lại tới khi trang ổn định (hàm trợ giúp cài lại sau mỗi lần nạp)
             const r = await waitFor(`(() => { const B = window.__dvdrebarBridge; if (!window.DVDCAD || !B || !B.core.ready || !(B.dk.peers['dvdrebar-duan'] || {}).ready) return null; ${W2H};
               const tt = __w2.txt('dvdrebar-thuoctinh'), da = __w2.txt('dvdrebar-duan'); if (!/Thuộc tính/i.test(tt) || !/DẦM/.test(da) || __w2.da().querySelectorAll('#tree .cat').length < 10) return null;   // G7: cây đủ loại khi lõi đã trả danh sách (mở thẳng bản vẽ gần nhất: cây có thể tới sau)
               return { docks: DVDCAD.docks().map(d => d.id + ':' + d.side + ':' + (d.open ? 'mở' : 'đóng')), secs: DVDCAD.propSections().map(s => s.id), pal: DVDCAD.propertiesPalette(), core: B.core.url, tt: tt.slice(0, 160), da: da.slice(0, 160), daOk: /DẦM/.test(da) && __w2.da().querySelectorAll('#tree .cat').length >= 10, home: DVD_HOST.home, cats: __w2.da().querySelectorAll('#tree .cat').length, kn: (B.core.kinds || []).length, g6: B.g6 && B.g6.start, daT: da.slice(-200), dbg: { kN: B.dk.kindsN, kP: !!B.dk.kindsP, peers: Object.keys(B.dk.peers || {}), ready: B.core.ready, stale: B.core.stale, cats: B.core.kinds && B.core.kinds.length }, sb: [...document.querySelectorAll('#dvdDockSB [data-dock]')].map(b => b.textContent) }; })()`, 120000) || {};
+            tm.ready = ready ? Date.now() - T0 : null; tm.r = Date.now() - T0;
+            const ct = await ev("JSON.stringify(window.__coreT || null)").catch(() => null);
             await w2();
-            const ok = !!old && !!ready && !!r.docks && ["dvdrebar-duan:left:mở", "dvdrebar-thongke:bottom:đóng"].every(x => r.docks.includes(x)) && !r.docks.some(x => /thuoctinh/.test(x)) && (r.secs || []).includes("dvdrebar") && r.pal === true
+            const ok = !!old && !!ready && !!r.docks && ["dvdrebar-duan:left:mở", "dvdrebar-thongke:bottom:mở"].every(x => r.docks.includes(x)) && !r.docks.some(x => /thuoctinh/.test(x)) && (r.secs || []).includes("dvdrebar") && r.pal === true
               && /nhung=bang/.test(r.core) && /muc=1/.test(r.core) && /Thuộc tính/i.test(r.tt) && r.daOk && r.home === "/du-an" && r.sb.length === 2;
-            return { ok, detail: `cây ${!!r.daOk} (${r.cats} nhóm, lõi ${r.kn} loại, mở ${r.g6}, cuối bảng ${JSON.stringify(r.daT)}, add-in ${JSON.stringify(r.dbg)}) · home ${r.home} · thanh trạng thái ${JSON.stringify(r.sb)} · ` + (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
+            return { ok, detail: `thời gian ${JSON.stringify(tm)} · khung lõi ${ct} · cây ${!!r.daOk} (${r.cats} nhóm, lõi ${r.kn} loại, mở ${r.g6}, cuối bảng ${JSON.stringify(r.daT)}, add-in ${JSON.stringify(r.dbg)}) · home ${r.home} · thanh trạng thái ${JSON.stringify(r.sb)} · ` + (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
         });
         // G2 (05/12): "+" mở cấu kiện mới trong bảng Thuộc tính (cùng ParamSheet như /du-an), "Lưu · chèn…" mới hỏi điểm chèn
         await step("W2", "bảng Dự án › DẦM ＋ → bảng Thuộc tính (cấu kiện mới) → Huỷ bỏ được; ＋ lại → sửa b → Lưu · chèn… → điểm chèn → D1 trên bản vẽ + bảng Dự án", async () => {
@@ -920,9 +929,9 @@ if (CADDIR) {
             const u = await ev("editUndoStack.length - __w2b.u");
             return { ok: !!ok1 && u === 1, detail: `thanh ${h}: Φ ${d0} → ${nd} (${!!ok1}) · bước UNDO +${u} · ` + String(tt).replace(/\s+/g, " ").slice(0, 160) };
         });
-        await step("W2", "bảng Thống kê (dưới): mở bằng nút thanh trạng thái → bảng thống kê thép của bản vẽ, tổng kg", async () => {
+        await step("W2", "bảng Thống kê (dưới, mở sẵn từ G7b; đóng thì mở bằng nút thanh trạng thái) → bảng thống kê thép của bản vẽ, tổng kg", async () => {
             await w2();
-            await ev("document.querySelector('#dvdDockSB [data-dock=dvdrebar-thongke]').click(), 1");
+            await ev("(() => { const d = DVDCAD.docks().find(x => x.id === 'dvdrebar-thongke'); if (!d || !d.open || d.collapsed) document.querySelector('#dvdDockSB [data-dock=dvdrebar-thongke]').click(); return 1; })()");
             const t1 = await waitFor("(() => { const d = __w2.tk(); const t = d && d.getElementById('total'); return t && /kg/.test(t.textContent) ? t.textContent : null; })()", 60000);
             if (!t1) return { ok: false, detail: "chưa có thống kê: " + await ev("__w2.txt('dvdrebar-thongke').slice(0, 200)") };
             const rows = await ev("__w2.tk().querySelectorAll('tbody tr').length");
@@ -1243,7 +1252,7 @@ if (CADDIR) {
             return { ok, detail: JSON.stringify(r) };
         });
         // G6 (06/12): mở trang — bản dựng có DVD_HOST.lang 'vi' + start 'recent' (build-cad.ps1 -Lang vi -Start recent)
-        await step("W2", "G6 mở trang ở 1366×768, trình duyệt tiếng Anh: / → DVDCAD mở thẳng bản vẽ gần nhất (không trang Bắt đầu), giao diện tiếng Việt (DVD_HOST.lang); xoá hết bản vẽ gần đây + dự án web → / mở bản vẽ mới + \"Dự án mới\"; bảng không tràn màn hình", async () => {
+        await step("W2", "G6 mở trang ở 1366×768, trình duyệt tiếng Anh: / → DVDCAD mở thẳng bản vẽ gần nhất (không trang Bắt đầu), giao diện tiếng Việt (DVD_HOST.lang); xoá hết bản vẽ gần đây + dự án web → / mở bản vẽ mới + \"Dự án mới\"; bảng Dự án + Thống kê luôn mở dù lần trước đã đóng (G7b); bảng không tràn màn hình", async () => {
             const ua = await ev("navigator.userAgent");
             await B.send("Network.enable").catch(() => { });
             await B.send("Network.setUserAgentOverride", { userAgent: ua, acceptLanguage: "en-US" });
@@ -1251,11 +1260,12 @@ if (CADDIR) {
             const host = await ev("JSON.stringify({ lang: (window.DVD_HOST || {}).lang, start: (window.DVD_HOST || {}).start })");
             const opened = `(() => { const B = window.__dvdrebarBridge; if (location.pathname !== '/cad/' || !window.DVDAcad || !B || !B.g6 || !B.g6.start || !B.core.ready || !(B.dk.peers['dvdrebar-duan'] || {}).ready) return null;
               let nm = ''; try { nm = currentName; } catch (_) { }
-              return { start: B.g6.start, project: B.g6.project, shown: DVDAcad.startShown(), doc: DVDAcad.hasDoc(), name: nm, lang: DVDI18N.lang, rib: DVDAcad.ribbon.lang, nav: navigator.language, html: document.documentElement.lang,
+              const dk = id => { const d = DVDCAD.docks().find(x => x.id === id); return !!(d && d.open && !d.collapsed); };
+              return { docksOpen: dk('dvdrebar-duan') && dk('dvdrebar-thongke'), start: B.g6.start, project: B.g6.project, shown: DVDAcad.startShown(), doc: DVDAcad.hasDoc(), name: nm, lang: DVDI18N.lang, rib: DVDAcad.ribbon.lang, nav: navigator.language, html: document.documentElement.lang,
                 tabs: (document.getElementById('acTabs') || {}).innerText || '' }; })()`;
             try {
                 // a) còn bản vẽ gần đây (các bước trước) → mở bản mới nhất
-                await ev("localStorage.removeItem('dvd:riblang'), 1");
+                await ev("localStorage.removeItem('dvd:riblang'); for (const id of ['dvdrebar-duan', 'dvdrebar-thongke']) localStorage.setItem('dvd:dock:' + id, JSON.stringify({ w: 270, h: 200, open: false, collapsed: false })); 1");   // G7b: lần trước người dùng đã đóng hai bảng
                 const last = await ev("(async () => { const a = (await idbAll()).filter(f => f && f.name).sort((x, y) => (y.savedAt || 0) - (x.savedAt || 0)); return a.length ? a[0].name : null; })()");
                 await B.go(CBASE + "/");
                 const a = await waitFor(opened, 150000); await sleep(1500);
@@ -1276,7 +1286,7 @@ if (CADDIR) {
                 await B.shot(join(SHOTS, "g6_open_1366.png"));
                 const vn = x => !!x && x.lang === "vi" && x.rib === "vi" && x.html === "vi" && /^en/i.test(x.nav) && /[àáảãạăâđêôơưệồ]/i.test(x.tabs);
                 const fitOk = fit.sw <= fit.iw + 1 && fit.sh <= fit.ih + 1 && !fit.out.length && !!fit.cv && fit.cv.w >= 500 && fit.cv.h >= 250 && (!fit.daw || fit.daw.sw <= fit.daw.cw + 2);
-                const ok = /"vi"/.test(host) && /"recent"/.test(host) && !!a && a.start === "recent" && !a.shown && a.doc && (!last || a.name === last) && vn(a)
+                const ok = /"vi"/.test(host) && /"recent"/.test(host) && !!a && a.docksOpen && b && b.docksOpen && a.start === "recent" && !a.shown && a.doc && (!last || a.name === last) && vn(a)
                     && !!b && b.start === "new" && b.project === true && !b.shown && b.doc && vn(b) && proj === "Dự án mới" && fitOk;
                 return { ok, detail: `DVD_HOST ${host} · gần nhất ${last} → ${JSON.stringify(a && Object.assign({}, a, { tabs: a.tabs.slice(0, 60) }))} · trống → ${JSON.stringify(b && Object.assign({}, b, { tabs: b.tabs.slice(0, 60) }))} · bảng Dự án "${proj}" · 1366×768 ${JSON.stringify(fit)}` };
             } finally {
