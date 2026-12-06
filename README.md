@@ -6,6 +6,11 @@
 Đọc **DXF** trực tiếp và **DWG** trực tiếp (qua LibreDWG biên dịch WebAssembly); ghi DXF (2000 → 2018) và **DWG 2018 / 2013 / 2010 / 2007 / 2004 / 2000** ngay trong app.
 Sau lần nạp đầu, app **chạy hoàn toàn offline** và **cài lên màn hình chính** iPhone như một app.
 
+## Chế độ nhúng (?embed=1) cho DVD Civil
+- `dvd-embed.js`: trang khác mở `index.html?embed=1` trong iframe rồi gửi `{ type: 'dvdcivil:open', name, buf }` (ArrayBuffer, chuyển quyền) bằng `postMessage`.
+- Con trả `{ type: 'dvdcad:loaded' }` khi nạp xong, `dvdcad:opened` / `dvdcad:error` sau khi mở. Chỉ nhận từ `*.dvdpm.net`, `*.workers.dev`, `localhost`.
+- Mở thẳng `loadDWG` / `loadDXF`, không ghi vào danh sách gần đây.
+
 ## v6o: vết can (TRACE), Design Feed, SHAREVIEW, PUSHTODOCS, 3DDWF (glTF), VIEWCOMPONENT, VIEWSYMBOLSKETCH
 - Dữ liệu theo bản vẽ của các mô-đun: `A.docExt[k] = { get() }` → khoá `dx` trong XRECORD `DVDCAD_DATA` (`dvd-acad-dxf.js`). Mở tệp: `A._dxFile` → `apply(v)`; tệp không có dữ liệu → `local()` (localStorage theo tên bản vẽ).
 - `dvd-acad-x39.js`:
