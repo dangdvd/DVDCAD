@@ -1452,6 +1452,12 @@ function status(id, text, bad){ bangPost(id, { op: 'status', text: String(text |
 // ---- dữ liệu cho bảng
 function pushMembers(){
   if(!DK.peers[DK.ids.duan] || !DK.peers[DK.ids.duan].ready) return;
+  // G7: bảng sẵn sàng trước khi lõi trả danh sách loại (G6 mở thẳng bản vẽ gần nhất) → hỏi lõi rồi gửi lại, không thì cây chỉ có loại đang có trong bản vẽ
+  if(!(CORE.kinds && CORE.kinds.length) && !DK.kindsP && (DK.kindsN || 0) < 20){
+    DK.kindsN = (DK.kindsN || 0) + 1;
+    DK.kindsP = (async () => { if(!CORE.ready) await core(); return kinds(); })()
+      .then(k => { DK.kindsP = null; if(k && k.length) pushMembers(); else setTimeout(pushMembers, 1500); }, () => { DK.kindsP = null; setTimeout(pushMembers, 1500); });
+  }
   const members = present().map(x => ({ kind: x.r.kind, catalog: x.r.catalog, name: x.r.name, n: x.l ? x.n - 1 : x.n, loose: x.l, src: x.s, data: !!x.r.src }));
   const ks = (CORE.kinds || []).filter(k => k.create && k.draw).map(k => ({ id: k.kind, catalog: k.catalog }));
   // G1 (04/12): mọi loại theo thứ tự của lõi (cây như /du-an — cả loại chưa có cấu kiện, "+" chỉ khi bản web tạo + vẽ được)

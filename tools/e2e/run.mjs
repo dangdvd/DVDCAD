@@ -859,7 +859,7 @@ if (CADDIR) {
             await w2();
             const ok = !!old && !!ready && !!r.docks && ["dvdrebar-duan:left:mở", "dvdrebar-thongke:bottom:đóng"].every(x => r.docks.includes(x)) && !r.docks.some(x => /thuoctinh/.test(x)) && (r.secs || []).includes("dvdrebar") && r.pal === true
               && /nhung=bang/.test(r.core) && /muc=1/.test(r.core) && /Thuộc tính/i.test(r.tt) && r.daOk && r.home === "/du-an" && r.sb.length === 2;
-            return { ok, detail: (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
+            return { ok, detail: `cây ${!!r.daOk} · home ${r.home} · thanh trạng thái ${JSON.stringify(r.sb)} · ` + (lg ? lg.slice(0, 50) + " · " : "") + `/du-an ${!!old} · lõi sẵn sàng ${!!ready} · ` + JSON.stringify(r) };
         });
         // G2 (05/12): "+" mở cấu kiện mới trong bảng Thuộc tính (cùng ParamSheet như /du-an), "Lưu · chèn…" mới hỏi điểm chèn
         await step("W2", "bảng Dự án › DẦM ＋ → bảng Thuộc tính (cấu kiện mới) → Huỷ bỏ được; ＋ lại → sửa b → Lưu · chèn… → điểm chèn → D1 trên bản vẽ + bảng Dự án", async () => {
