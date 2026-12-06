@@ -355,6 +355,10 @@ Người dùng chọn **một bảng** (như AutoCAD): bảng neo phải "Thuộ
 - Bảng Thuộc tính **mở mặc định** ở trang chủ DVD Rebar: lần đầu sau bản này (`localStorage` `dvdrebar:g176props` chưa có) add-in mở bảng một lần (người dùng trước đó đã đóng bảng Thuộc tính DVD Rebar cũ); sau đó theo lựa chọn của người dùng (Ctrl+1 / nút trên thanh trạng thái).
 - Bảng neo trái "Dự án DVD Rebar" và dưới "Thống kê thép" giữ nguyên; thanh trạng thái còn hai nút; `DVDBANGNEO` / DVDCAIDAT bật / tắt cả hai bảng + mục; bố cục cũ của bảng phải (`dvd:dock:dvdrebar-thuoctinh`) được xoá.
 
+### G6 (06/12) — mở trang
+
+Bản dựng của trang chủ (`build-cad.ps1 -Lang vi -Start recent`): vào `/` → DVDCAD mở thẳng bản vẽ gần nhất trong trình duyệt, không qua trang Bắt đầu (tab Bắt đầu vẫn mở được); chưa có bản vẽ nào → bản vẽ mới, và nếu trình duyệt chưa có dự án web thì add-in tạo luôn **"Dự án mới"** (bản vẽ + dự án đi cùng nhau; `DVDCAD.hostStart()` = `'new'`). Mở lại bản vẽ gần nhất thì giữ dự án web đang có. Giao diện tiếng Việt mặc định dù trình duyệt tiếng Anh (`DVD_HOST.lang`); người dùng đã chọn English thì giữ. e2e (`--w2`): "G6 mở trang…" ở 1366×768; ảnh `g6_open_1366.png`.
+
 ### G5 (05/12) — thanh thẻ trên vùng vẽ
 
 Khi có bảng neo, add-in đặt nhóm thẻ `DVDCAD.viewBar('dvdrebar', …)` (ADDIN-API.md › "Thanh thẻ trên vùng vẽ") giữa mép trên vùng vẽ, như thanh thẻ của trang `/du-an`:

@@ -60,6 +60,8 @@
   const commit = (ch, msg) => { A.commit(ch, msg); return ch.add || null; };
   const API = {
     version: VERSION,
+    /** G6: cách app mở khi chạy nhúng (DVD_HOST.start) → Promise 'doc' | 'recent' | 'new' | 'start' */
+    hostStart(){ return A.hostStart ? A.hostStart() : Promise.resolve('start'); },
     /** đăng ký lệnh mới; fn(DVDCAD) chạy như lệnh DVDCAD (có lời nhắc, Esc để huỷ) */
     addCommand(name, description, fn, opt){
       const key = String(name).toUpperCase().trim(); if(!/^[A-Z0-9_\-]{1,32}$/.test(key)) throw new Error('Tên lệnh không hợp lệ: ' + name);

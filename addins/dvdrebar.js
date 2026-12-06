@@ -4956,5 +4956,16 @@ ribbon();
 startWatch();
 // W2: trang chủ DVD Rebar (DVD_HOST.config.dvdrebar.docks) / DVDBANGNEO: dựng bảng neo + nạp lõi ngay (bảng Thuộc tính)
 if(docksOn()){ try{ ensureDocks(); core().catch(() => {}); }catch(err){ console.warn('dvdrebar docks', err); } }
+// G6 (06/12): trang chủ mở thẳng bản vẽ (DVD_HOST.start) — mở bằng bản vẽ mới mà trình duyệt chưa có dự án web → tạo "Dự án mới" đi cùng (bản vẽ + dự án);
+// mở lại bản vẽ gần nhất thì giữ dự án web đang có. G6.start = kết quả DVDCAD.hostStart(), G6.project = đã tạo dự án.
+const G6 = { start: null, project: false };
+(async () => {
+  try{ G6.start = typeof DVDCAD.hostStart === 'function' ? await DVDCAD.hostStart() : 'start'; }catch(_){ G6.start = 'start'; }
+  if(G6.start !== 'new' || !HOST_DOCKS) return;
+  try{ if(!CORE.ready) await core(); if(!has('projectList') || !has('projectNew')) return;
+    const p = await call('projectList'); if(p && p.saved) return;
+    await call('projectNew', { title: 'Dự án mới' }); G6.project = true; pushProject(); }
+  catch(err){ if(!err || err.code !== 'cancel') console.warn('dvdrebar G6', err); }
+})();
 window.__dvdrebarBridge = { dispose(){ try{ DVDCAD.off('beforeSaveNod', onSaveNod179N); }catch(_){} window.removeEventListener('message', onMessage); stopWatch(); closePanel(); dropCore(); docksDetach(); clearTimeout(NODT.t); try{ DVDCAD.off('drawingLoaded', onLoadedNod); DVDCAD.off('beforeSaveNod', onBeforeSaveNod); }catch(_){} }, nod: NODT, nodRefresh, schedData, dk: DK, pushSelection, pushSchedule, pushMembers, state: S, core: CORE, db: DB, call, recOfEnt, insertsOf, hitOf, srcEnts, present,
-  insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd, buildV3, rebarObjs, barOf, byH, hOf, geomOf, ev: EV, idle: () => EV.q, looseEnts, memberItems176, g3: G3, gripsList, originOf177, g5: G5, prevBuild5, vbClick5 };
+  insertCad: (d, at) => insertCadLoose(DVDCAD, d, at), buildV2, ensureStd, buildV3, rebarObjs, barOf, byH, hOf, geomOf, ev: EV, idle: () => EV.q, looseEnts, memberItems176, g3: G3, gripsList, originOf177, g5: G5, prevBuild5, vbClick5, g6: G6 };

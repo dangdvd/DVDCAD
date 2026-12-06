@@ -1242,6 +1242,48 @@ if (CADDIR) {
                 && !!kp && kp.done && kp.comparable && kp.erased >= 1 && kp.shape >= 1 && kp.copyLive && kp.copySrcOk !== "mất nguồn" && kp.free && !!p5;
             return { ok, detail: JSON.stringify(r) };
         });
+        // G6 (06/12): mở trang — bản dựng có DVD_HOST.lang 'vi' + start 'recent' (build-cad.ps1 -Lang vi -Start recent)
+        await step("W2", "G6 mở trang ở 1366×768, trình duyệt tiếng Anh: / → DVDCAD mở thẳng bản vẽ gần nhất (không trang Bắt đầu), giao diện tiếng Việt (DVD_HOST.lang); xoá hết bản vẽ gần đây + dự án web → / mở bản vẽ mới + \"Dự án mới\"; bảng không tràn màn hình", async () => {
+            const ua = await ev("navigator.userAgent");
+            await B.send("Network.enable").catch(() => { });
+            await B.send("Network.setUserAgentOverride", { userAgent: ua, acceptLanguage: "en-US" });
+            await B.send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+            const host = await ev("JSON.stringify({ lang: (window.DVD_HOST || {}).lang, start: (window.DVD_HOST || {}).start })");
+            const opened = `(() => { const B = window.__dvdrebarBridge; if (location.pathname !== '/cad/' || !window.DVDAcad || !B || !B.g6 || !B.g6.start || !B.core.ready || !(B.dk.peers['dvdrebar-duan'] || {}).ready) return null;
+              let nm = ''; try { nm = currentName; } catch (_) { }
+              return { start: B.g6.start, project: B.g6.project, shown: DVDAcad.startShown(), doc: DVDAcad.hasDoc(), name: nm, lang: DVDI18N.lang, rib: DVDAcad.ribbon.lang, nav: navigator.language, html: document.documentElement.lang,
+                tabs: (document.getElementById('acTabs') || {}).innerText || '' }; })()`;
+            try {
+                // a) còn bản vẽ gần đây (các bước trước) → mở bản mới nhất
+                await ev("localStorage.removeItem('dvd:riblang'), 1");
+                const last = await ev("(async () => { const a = (await idbAll()).filter(f => f && f.name).sort((x, y) => (y.savedAt || 0) - (x.savedAt || 0)); return a.length ? a[0].name : null; })()");
+                await B.go(CBASE + "/");
+                const a = await waitFor(opened, 150000); await sleep(1500);
+                // b) không còn gì → bản vẽ mới + "Dự án mới" đi cùng
+                await ev("(async () => { for (const f of await idbAll()) await idbDel(f.key); localStorage.removeItem('dvdrebar.web.project.v1'); localStorage.removeItem('dvd:riblang'); return 1; })()");
+                await B.go(CBASE + "/");
+                const b = await waitFor(opened, 150000);
+                const proj = b ? await waitFor(`(() => { ${W2H}; const d = __w2.da(); const t = d && d.getElementById('title'); return t && t.value === 'Dự án mới' ? t.value : null; })()`, 60000) : null;
+                await sleep(1200);
+                // c) 1366×768: trang không cuộn, mọi bảng nằm trong màn hình, vùng vẽ còn đủ rộng, nội dung bảng Dự án không tràn ngang
+                const fit = await ev(`(() => { ${W2H}; const iw = innerWidth, ih = innerHeight, de = document.documentElement, out = [];
+                  const R = el => { const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
+                  const vis = el => el && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden' && el.getBoundingClientRect().width > 0;
+                  const box = {};
+                  for (const s of ['#cv', '#dvdDockL', '#dvdDockR', '#dvdDockB', '#dvdCmd', '#acadStatus', '.ac-ribbon', '.ac-tabs']) { const el = document.querySelector(s); if (!vis(el)) continue; const r = R(el); box[s] = r; if (r.l < -1 || r.t < -1 || r.r > iw + 1 || r.b > ih + 1) out.push(s); }
+                  const dd = __w2.da(), dw = dd && dd.body ? { sw: dd.body.scrollWidth, cw: dd.body.clientWidth } : null;
+                  return { iw, ih, sw: de.scrollWidth, sh: de.scrollHeight, out, cv: box['#cv'], L: box['#dvdDockL'], daw: dw }; })()`);
+                await B.shot(join(SHOTS, "g6_open_1366.png"));
+                const vn = x => !!x && x.lang === "vi" && x.rib === "vi" && x.html === "vi" && /^en/i.test(x.nav) && /[àáảãạăâđêôơưệồ]/i.test(x.tabs);
+                const fitOk = fit.sw <= fit.iw + 1 && fit.sh <= fit.ih + 1 && !fit.out.length && !!fit.cv && fit.cv.w >= 500 && fit.cv.h >= 250 && (!fit.daw || fit.daw.sw <= fit.daw.cw + 2);
+                const ok = /"vi"/.test(host) && /"recent"/.test(host) && !!a && a.start === "recent" && !a.shown && a.doc && (!last || a.name === last) && vn(a)
+                    && !!b && b.start === "new" && b.project === true && !b.shown && b.doc && vn(b) && proj === "Dự án mới" && fitOk;
+                return { ok, detail: `DVD_HOST ${host} · gần nhất ${last} → ${JSON.stringify(a && Object.assign({}, a, { tabs: a.tabs.slice(0, 60) }))} · trống → ${JSON.stringify(b && Object.assign({}, b, { tabs: b.tabs.slice(0, 60) }))} · bảng Dự án "${proj}" · 1366×768 ${JSON.stringify(fit)}` };
+            } finally {
+                await B.send("Network.setUserAgentOverride", { userAgent: ua, acceptLanguage: "vi-VN" }).catch(() => { });
+                await B.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 950, deviceScaleFactor: 1, mobile: false }).catch(() => { });
+            }
+        });
         // ---- Đợt 176 T (W3): hai chiều AutoCAD ↔ DVDCAD, vẽ lại giữ sửa tay — --t176 <thư mục T176_acad.dwg của bài tự kiểm AutoCAD "Đợt 176 T"> (tools/e2e/t176.mjs)
         if (arg("--t176")) { const { t176Tests } = await import("./t176.mjs"); await t176Tests({ step, ev, waitFor, sleep, getBig, HELP, W2H, CBASE, login, LIC, FAKE, DIR: resolve(arg("--t176")), DWG, B }); }
         // ---- Đợt 176 G: Thuộc tính DVD Rebar = mục trong bảng Thuộc tính của DVDCAD (DVDCAD.propSection) — --g176 [thư mục ảnh g176_*.png] (tools/e2e/g176.mjs)

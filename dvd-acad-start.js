@@ -188,9 +188,10 @@
   function openItem(x){
     if(!x) return;
     if(x.path){
-      if(!x.exists){ say('Không tìm thấy file ở đường dẫn cũ: ' + x.path); return; }
-      DK().openPath(x.path, x.name);
-    }else if(x.rec){ try{ window.openRecent(x.rec); }catch(err){ say('Không mở lại được file này.'); } }
+      if(!x.exists){ say('Không tìm thấy file ở đường dẫn cũ: ' + x.path); return Promise.resolve(false); }
+      return Promise.resolve(DK().openPath(x.path, x.name)).then(() => true, () => false);
+    }else if(x.rec){ try{ return Promise.resolve(window.openRecent(x.rec)).then(() => true, () => { say('Không mở lại được file này.'); return false; }); }catch(err){ say('Không mở lại được file này.'); return Promise.resolve(false); } }
+    return Promise.resolve(false);
   }
   async function removeItem(x){
     if(x.path){ try{ await DK().recentRemove(x.path); }catch(_){} }
@@ -266,5 +267,25 @@
   }, true);
   window.addEventListener('resize', () => { if(shown){ if(!desk()) hide(); else place(); } else if(!A.hasDoc() && desk()) show(); });
   if(DK() && DK().info) DK().info().then(i => { const v = $('stVer'); if(v && i) v.textContent = 'Windows · phiên bản ' + i.version; }).catch(() => {});
-  setTimeout(() => { if(!A.hasDoc()) show(); }, 0);
+  /* G6: chạy nhúng với DVD_HOST.start — mở app không qua trang Bắt đầu: 'recent' = bản vẽ gần nhất (chưa có / mở lỗi → bản vẽ mới), 'new' = bản vẽ mới.
+     Kết quả ('doc' đã có bản vẽ · 'recent' · 'new' · 'start' trang Bắt đầu) cho add-in qua A.hostStart (DVDCAD.hostStart()). Trang Bắt đầu vẫn mở được bằng tab Start. */
+  const HS = (() => { const s = window.DVD_HOST && window.DVD_HOST.start; return s === 'recent' || s === 'new' ? s : ''; })();
+  let hsRes = null; const hsDone = new Promise(r => { hsRes = r; });
+  A.hostStart = () => hsDone;
+  // chờ có bản vẽ (mở file / bản vẽ mới có thể nạp bất đồng bộ), tối đa ms
+  const hsWait = ms => new Promise(res => { const t0 = performance.now(); (function tick(){ if(A.hasDoc()) res(true); else if(performance.now() - t0 > ms) res(false); else setTimeout(tick, 100); })(); });
+  async function hsOpen(x){ let ok = false; try{ ok = await openItem(x); }catch(_){ ok = false; } return ok !== false && hsWait(15000); }
+  setTimeout(async () => {
+    if(A.hasDoc()){ hsRes('doc'); return; }
+    if(HS){
+      let x = null;
+      if(HS === 'recent'){ try{ x = (await items()).filter(i => i.exists !== false && (i.rec || i.path)).sort((a, b) => (b.time || 0) - (a.time || 0))[0] || null; }catch(_){ x = null; } }
+      if(A.hasDoc()){ hsRes('doc'); return; }
+      if(x && await hsOpen(x)){ hsRes('recent'); return; }
+      if(!A.hasDoc()){ try{ A.newDrawing(); }catch(err){ console.warn(err); } }
+      if(await hsWait(5000)){ hsRes('new'); return; }
+    }
+    if(!A.hasDoc()) show();
+    hsRes('start');
+  }, 0);
 })();

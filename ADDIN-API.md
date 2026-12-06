@@ -327,7 +327,9 @@ window.DVD_HOST = { home: '/', homeLabel: 'DVD Rebar', addins: ['addins/dvdrebar
 - `home` / `homeLabel`: nút "‹ Về …" ở trang Bắt đầu + lệnh `VETRANGCHU`.
 - `addins`: add-in nạp sẵn — lần đầu thêm vào danh sách APPLOAD (tự nạp khi mở app, `host: 1`), mỗi lần mở lấy bản mới của trang chủ; người dùng gỡ trong APPLOAD thì nhớ (`localStorage` `dvd:host-addin-off:<tên>`), không nạp lại; cài lại bằng Add-in mẫu. `DVDAcad.hostAddinOff(tên, bật)`.
 - `config`: cấu hình riêng của từng add-in (add-in đọc `window.DVD_HOST.config[...]`).
-- `tools/build-cad.ps1 [-Out <thư mục>] [-HomeUrl] [-HomeLabel] [-Addins] [-AddinConfig]` chép đúng tệp chạy (không `tools/`, `desktop/`, tài liệu nội bộ), thêm `SOURCE.txt` (nơi lấy mã nguồn GPL, commit), kiểm mỗi tệp ≤ 25 MiB. Tiêu đề HTTP / CSP cần cho thư mục đó: `tools/cad-headers.txt`.
+- `lang` (G6): ngôn ngữ giao diện mặc định `'vi'` | `'en'` khi người dùng chưa tự chọn (đã chọn ở công tắc ngôn ngữ thì giữ lựa chọn đó). `dvd-host.js` nạp trước `dvd-i18n.js` nên không có lúc hiện sai ngôn ngữ.
+- `start` (G6): mở app khi chưa có bản vẽ — `'recent'` mở bản vẽ gần nhất (chưa có / mở lỗi thì bản vẽ mới), `'new'` luôn bản vẽ mới; bỏ trống = trang Bắt đầu như bản thường. Tab Start vẫn mở được trang Bắt đầu; đóng bản vẽ cuối cùng vẫn về trang Bắt đầu. `DVDCAD.hostStart()` → Promise kết quả: `'doc'` (đã có bản vẽ, vd mở từ đường dẫn) · `'recent'` · `'new'` · `'start'` — add-in dùng để tạo dữ liệu đi kèm bản vẽ mới.
+- `tools/build-cad.ps1 [-Out <thư mục>] [-HomeUrl] [-HomeLabel] [-Addins] [-AddinConfig] [-Lang vi|en] [-Start recent|new]` chép đúng tệp chạy (không `tools/`, `desktop/`, tài liệu nội bộ), thêm `SOURCE.txt` (nơi lấy mã nguồn GPL, commit), kiểm mỗi tệp ≤ 25 MiB. Tiêu đề HTTP / CSP cần cho thư mục đó: `tools/cad-headers.txt`.
 - Gom sự kiện theo lệnh (v6p) bền hơn: lệnh bị huỷ mà hàm của nó không kết thúc (hộp thoại bị gỡ) không làm lệnh sau bị coi là lệnh lồng.
 
 ### Bảng neo (v6s)

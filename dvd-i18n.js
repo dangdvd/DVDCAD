@@ -10,7 +10,8 @@
   const KEY = 'dvd:riblang';
   const VIC = 'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ';
   const VI = new RegExp('[' + VIC + VIC.toUpperCase() + ']');
-  let LANG = (() => { try{ const l = localStorage.getItem(KEY); if(l === 'vi' || l === 'en') return l; }catch(_){} return /^vi\b/i.test(navigator.language || '') ? 'vi' : 'en'; })();
+  // thứ tự: người dùng đã chọn (localStorage) → trang chủ khi chạy nhúng (dvd-host.js: DVD_HOST.lang) → ngôn ngữ trình duyệt
+  let LANG = (() => { try{ const l = localStorage.getItem(KEY); if(l === 'vi' || l === 'en') return l; }catch(_){} const h = window.DVD_HOST && window.DVD_HOST.lang; if(h === 'vi' || h === 'en') return h; return /^vi\b/i.test(navigator.language || '') ? 'vi' : 'en'; })();
   const DICT = Object.create(null); let buckets = null;
   const ASCIIVI = /^\s*(Cao|Canh|Xem|Sau|Cung|Nhanh|Xoay|Hai ngang|Theo khung|Dung sai|Song song)\b/;   /* vài chữ Việt không dấu */
   const SAFE1 = new Set(['Đo']);   /* từ đơn luôn dịch được (đầu câu ghép: `Đo ${tên}: …`) */
