@@ -155,8 +155,7 @@ function core(){
     // tới hết hạn → bỏ lõi cũ (huỷ lời gọi đang chờ) rồi bắt tay lại với chính khung đó
     // (một bộ nghe cho mỗi khung — khung bảng neo dùng lại qua nhiều lần core(): CORE.onLoad trỏ tới lần nạp hiện hành)
     CORE.onLoad = () => { loadedAt = Date.now(); if(CORE.ready){ dropCore();
-        core().then(() => { if(!CORE.dock) return; try{ bangPost(DK.ids.tt, { op: 'theme', theme: theme() }); pushSelection([...selEnts]); }catch(_){}
-          kinds().then(() => { pushMembers(); pushProject(); }).catch(() => {}); }).catch(() => {}); return; } send(); };   // G7: cây bảng Dự án đủ loại sau khi bắt tay lại
+        core().then(() => { if(!CORE.dock) return; try{ bangPost(DK.ids.tt, { op: 'theme', theme: theme() }); pushSelection([...selEnts]); }catch(_){} }).catch(() => {}); return; } send(); };
     if(!f.__dvdCoreLoad){ f.__dvdCoreLoad = true; f.addEventListener('load', () => { if(CORE.frame === f && CORE.onLoad) CORE.onLoad(); }); }
     CORE.timer = setInterval(send, 500);
   });
